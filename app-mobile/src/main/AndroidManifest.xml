@@ -3,6 +3,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
@@ -134,12 +135,6 @@
             android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
-        <!-- The optional Node plugin supplies the implementation. Each project
-             is a native child process; this service keeps their owner alive. -->
-        <service
-            android:name=".node.projects.NodeProjectForegroundService"
-            android:exported="false"
-            android:stopWithTask="false" />
 
         <!-- DLNA 投屏用的 UPnP 服务（core 里的实现） -->
         <service

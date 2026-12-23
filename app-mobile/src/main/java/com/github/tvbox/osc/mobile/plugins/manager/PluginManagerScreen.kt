@@ -47,6 +47,7 @@ private data class ManagedPluginItem(
     val title: String,
     val description: String,
     val installed: PluginPackageInstaller.InstalledPlugin?,
+    val builtin: Boolean = false,
     val failure: String?,
     val availableVersion: String?,
 )
@@ -59,6 +60,8 @@ private val defaultPluginDescriptions = mapOf(
     "quickjs" to "运行 JavaScript 爬虫",
     "media3" to "Exo / Media3 播放引擎",
     "ijk" to "IJK 播放引擎",
+    "zhuiju" to "追剧推荐、追更周历、详情页追更与剧评",
+    "webpages" to "浏览网页，嗅探媒体资源搜索与播放",
 )
 
 private val groupOrder = listOf("界面", "运行环境", "播放引擎", "扩展功能")
@@ -126,7 +129,8 @@ internal fun PluginManagerScreen(
 
     val installedById = remember(state.installed) { state.installed.associateBy { it.id } }
     val managedItems = remember(state.installed, state.failures, availableUpdates) {
-        val ids = (installedById.keys + state.failures.keys).distinct()
+        val builtinIds = listOf("ui", "java", "node", "python", "quickjs", "media3", "ijk", "webpages", "zhuiju")
+        val ids = (builtinIds + installedById.keys + state.failures.keys).distinct()
         ids.map { id ->
             val plugin = installedById[id]
             ManagedPluginItem(
@@ -136,7 +140,8 @@ internal fun PluginManagerScreen(
                 description = plugin?.description?.ifBlank { null } ?: defaultPluginDescriptions[id] ?: "扩展插件",
                 installed = plugin,
                 failure = state.failures[id],
-                availableVersion = availableUpdates[id],
+                availableVersion = if (id in builtinIds) null else availableUpdates[id],
+                builtin = id in builtinIds,
             )
         }.sortedWith(compareBy<ManagedPluginItem>({ groupOrder.indexOf(it.group).takeIf { i -> i >= 0 } ?: 99 }, { it.title }))
     }
@@ -238,7 +243,7 @@ internal fun PluginManagerScreen(
                                 .padding(bottom = 16.dp),
                         ) {
                             InstalledSectionHeader(
-                                installedCount = state.installed.size,
+                                installedCount = managedItems.size,
                                 updatableCount = updatableCount,
                                 failureCount = failureCount,
                                 loading = state.loading,
@@ -289,7 +294,7 @@ internal fun PluginManagerScreen(
                             )
                         }
                         InstalledSectionHeader(
-                            installedCount = state.installed.size,
+                            installedCount = managedItems.size,
                             updatableCount = updatableCount,
                             failureCount = failureCount,
                             loading = state.loading,
@@ -446,7 +451,7 @@ private fun PluginCenterHeroCard(
                 label = "已装组件",
                 value = when {
                     state.loading -> "正在扫描…"
-                    installedCount > 0 -> "$installedCount 项运行中"
+                    installedCount > 0 -> "$installedCount 项已内置 · 运行中"
                     else -> "尚未安装"
                 },
                 dotColor = if (installedCount > 0) Color(0xFF22C55E) else colors.onSurfaceVariant.copy(alpha = 0.4f),
@@ -551,7 +556,7 @@ private fun InstalledSectionHeader(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            "已安装插件",
+            "已内置插件",
             fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold,
             color = colors.onSurface,
@@ -711,7 +716,9 @@ private fun ManagedPluginRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                if (item.installed != null) {
+                if (item.builtin) {
+                    PluginChip("已内置", tone = PluginTone.Accent)
+                } else if (item.installed != null) {
                     PluginChip("v${item.installed.version}", tone = PluginTone.Neutral)
                 }
                 if (item.failure != null) {
@@ -740,7 +747,7 @@ private fun ManagedPluginRow(
                 }
             }
         }
-        IconButton(onClick = onRemove, enabled = enabled, modifier = Modifier.size(38.dp)) {
+        if (!item.builtin) IconButton(onClick = onRemove, enabled = enabled, modifier = Modifier.size(38.dp)) {
             Icon(
                 Icons.Rounded.DeleteOutline,
                 contentDescription = "移除${item.title}",

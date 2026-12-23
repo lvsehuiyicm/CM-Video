@@ -47,6 +47,9 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Tune
@@ -206,6 +209,36 @@ fun ApiConfigScreen(
         }
     }
 
+    var incognitoApis by remember {
+        mutableStateOf((com.orhanobut.hawk.Hawk.get("cmvideo_incognito_apis", "") ?: "")
+            .split("\n").filter { it.isNotBlank() }.toSet())
+    }
+    fun toggleIncognito(url: String) {
+        incognitoApis = if (url in incognitoApis) incognitoApis - url else incognitoApis + url
+        com.orhanobut.hawk.Hawk.put("cmvideo_incognito_apis", incognitoApis.joinToString("\n"))
+        Toast.makeText(context, if (url in incognitoApis) "已闭眼：这个接口不记播放历史" else "已睁眼：这个接口记播放历史", Toast.LENGTH_SHORT).show()
+    }
+    val pickSourceFolder = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) {
+            val docId = android.provider.DocumentsContract.getTreeDocumentId(uri)
+            val path = when {
+                docId.startsWith("primary:") -> "/storage/emulated/0/" + docId.removePrefix("primary:")
+                docId.contains(':') -> "/storage/" + docId.substringBefore(':') + "/" + docId.substringAfter(':')
+                else -> null
+            }
+            val folder = path?.let { java.io.File(it) }
+            if (folder != null && folder.isDirectory) {
+                val added = com.github.tvbox.osc.mobile.data.LocalScriptSourceStore.importFolder(folder)
+                Toast.makeText(context, "文件夹接口已导入，新增 $added 个 py/js 源（直接读原文件夹）", Toast.LENGTH_SHORT).show()
+                syncLocalScripts()
+            } else {
+                Toast.makeText(context, "这个文件夹读不到，请先开启文件访问权限再选", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         vm.refresh()
         syncLocalScripts(activateIfAvailable = false, reloadIfActive = false, showFeedback = false)
@@ -228,6 +261,7 @@ fun ApiConfigScreen(
             SettingsTopIcon(Icons.Rounded.Refresh, "刷新本地 py/js 站源") { syncLocalScripts() }
             SettingsTopIcon(Icons.Rounded.Link, "添加自定义站源") { showCustomSourceDialog = true }
             SettingsTopIcon(Icons.Rounded.FolderOpen, "批量导入 py/js 站源", pickLocalScripts)
+            SettingsTopIcon(Icons.Rounded.CreateNewFolder, "文件夹接口：选文件夹导入全部 py/js") { pickSourceFolder.launch(null) }
             SettingsTopIcon(Icons.Rounded.Add, "新增接口") {
                 editing = null
                 showEdit = true
@@ -254,7 +288,7 @@ fun ApiConfigScreen(
                     .navigationBarsPadding()
                     .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
             ) {
-                SettingsIntro("点一下切换为当前接口，按住右侧手柄拖动排序，更多操作在 ⋮ 菜单里。")
+                SettingsIntro("在线接口、本地包接口、文件夹接口、单源接口都在这里。点一下切换，眼睛闭上不记历史，按住手柄排序，更多操作在 ⋮ 菜单里。")
                 Spacer(Modifier.height(12.dp))
                 lines.forEachIndexed { index, line ->
                     val current = line.url == activeUrl
@@ -297,6 +331,8 @@ fun ApiConfigScreen(
                             }
                         },
                         onNodeCacheSettings = { cacheSettings = line },
+                        incognito = line.url in incognitoApis,
+                        onToggleIncognito = { toggleIncognito(line.url) },
                         modifier = Modifier
                             .zIndex(if (index == draggingIndex) 1f else 0f)
                             .graphicsLayer {
@@ -669,6 +705,8 @@ private fun ApiConfigCard(
     onCopy: () -> Unit,
     onDelete: () -> Unit,
     onNodeCacheSettings: () -> Unit,
+    incognito: Boolean = false,
+    onToggleIncognito: () -> Unit = {},
     modifier: Modifier = Modifier,
     dragHandle: @Composable () -> Unit,
 ) {
@@ -727,6 +765,13 @@ private fun ApiConfigCard(
                     color = scheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.MiddleEllipsis,
+                )
+            }
+            IconButton(onClick = onToggleIncognito) {
+                Icon(
+                    if (incognito) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                    contentDescription = if (incognito) "无痕已开，点一下记历史" else "点一下无痕，不记历史",
+                    tint = if (incognito) scheme.primary else scheme.onSurfaceVariant,
                 )
             }
             Box(Modifier.padding(horizontal = 4.dp)) { dragHandle() }

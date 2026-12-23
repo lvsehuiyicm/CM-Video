@@ -365,9 +365,9 @@ private fun SkipPage(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             listOf(0, 15, 30, 60, 90).forEach { value ->
-                PanelChip(if (value == 0) "无" else "${value}s", intro == value) { intro = value }
+                PanelChip(if (value == 0) "清除" else "${value}s", intro == value) { intro = value }
             }
-            PanelChip("当前 ${currentSeconds}s", selected = false) { intro = currentSeconds }
+            PanelChip("记当前 ${currentSeconds}s", selected = false) { intro = currentSeconds }
         }
         PanelSection("片尾")
         Row(
@@ -375,8 +375,10 @@ private fun SkipPage(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             listOf(0, 15, 30, 60, 90).forEach { value ->
-                PanelChip(if (value == 0) "无" else "${value}s", outro == value) { outro = value }
+                PanelChip(if (value == 0) "清除" else "${value}s", outro == value) { outro = value }
             }
+            val remainSeconds = ((session.duration - session.position) / 1000).toInt().coerceAtLeast(0)
+            PanelChip("记当前 剩${remainSeconds}s", selected = false) { outro = remainSeconds }
         }
         PanelSpacer(8)
         PanelRow(title = "保存", detail = "片头 ${intro}s · 片尾 ${outro}s") {

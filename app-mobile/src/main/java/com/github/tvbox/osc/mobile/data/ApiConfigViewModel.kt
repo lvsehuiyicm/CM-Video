@@ -196,7 +196,7 @@ class ApiConfigViewModel : ViewModel() {
         onDone: (LocalScriptSourceStore.SyncResult) -> Unit = {},
     ) {
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { LocalScriptSourceStore.syncDirectory() }
+            val result = withContext(Dispatchers.IO) { LocalScriptSourceStore.syncDirectory().also { LocalScriptSourceStore.syncImportedFolders() } }
             if (!result.readable) {
                 onDone(result)
                 return@launch

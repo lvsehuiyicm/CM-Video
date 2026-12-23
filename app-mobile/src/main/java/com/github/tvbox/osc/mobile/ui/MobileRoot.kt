@@ -211,18 +211,18 @@ private class Tab private constructor(
     override fun hashCode() = key.hashCode()
 
     companion object {
-        val Home = Tab("home", "首页", Icons.Outlined.Home, Icons.Rounded.Home, 0)
+        val Home = Tab("home", "主页", Icons.Outlined.Home, Icons.Rounded.Home, 0)
         val Channel = Tab("channel", "频道", Icons.Outlined.LiveTv, Icons.Rounded.LiveTv, 30)
         val ShortDrama = Tab("shortDrama", "短剧", Icons.Outlined.Movie, Icons.Rounded.Movie, 40)
         val Settings = Tab("settings", "设置", Icons.Outlined.Settings, Icons.Rounded.Settings, 100)
-        private val builtins = listOf(Home, Channel, ShortDrama, Settings)
+        private val builtins = listOf(Home, Channel, Settings)
 
         fun of(tab: com.github.tvbox.osc.mobile.extension.NavTab) =
             Tab("ext:" + tab.id, tab.label, tab.icon, tab.activeIcon, tab.order, tab)
 
         /** 本体自带 + 已装扩展的全部 tab，按 order 排 */
         val all: List<Tab> by lazy {
-            (builtins + com.github.tvbox.osc.mobile.extension.MobileExtensions.registry.navTabs.map(::of)).sortedBy { it.order }
+            builtins.sortedBy { it.order }
         }
     }
 }
@@ -396,7 +396,7 @@ fun MobileRoot() {
             runCatching { entry.extension?.visible() ?: true }.getOrDefault(false)
         NavigationItem(entry.key, entry.label, entry.icon, entry.activeIcon, available,
             if (available) null else if (entry == Tab.ShortDrama) "添加短剧站源后可用" else "请先启用对应插件功能")
-    } + com.github.tvbox.osc.mobile.ui.navigation.libraryNavigationItems()
+    }
     LaunchedEffect(configurationReady, navigationItems.map { it.key to it.available }) {
         if (configurationReady && !startupNavigationResolved) {
             startupNavigationResolved = true
@@ -1162,6 +1162,7 @@ fun MobileRoot() {
                                     navForward = true
                                     page = Page.WallpaperSetting
                                 },
+                                onShortDrama = { tab = Tab.ShortDrama },
                                 onShortDramaSources = {
                                     navForward = true
                                     page = Page.ShortDramaSources

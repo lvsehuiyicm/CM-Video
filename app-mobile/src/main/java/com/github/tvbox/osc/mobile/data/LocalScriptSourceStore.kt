@@ -23,6 +23,7 @@ import java.security.MessageDigest
 /** 自定义站源的本地脚本聚合存储。 */
 object LocalScriptSourceStore {
     private const val STORAGE_KEY = "koreplay_local_script_sources"
+    private const val FOLDER_KEY = "cmvideo_imported_source_folders"
     private const val CUSTOM_CONFIG_NAME = "自定义站源"
     private val gson = Gson()
 
@@ -130,6 +131,51 @@ object LocalScriptSourceStore {
             }
         }
         return SyncResult(readable = true, added = added, removed = removed, total = kept.size)
+    }
+
+    /** 文件夹导入：选文件夹导全部 py/js，直接读原文件夹不复制，刷新时一起扫。 */
+    @Synchronized
+    fun importFolder(directory: File): Int {
+        if (!directory.isDirectory) return 0
+        val folders = (Hawk.get(FOLDER_KEY, "") ?: "").split('\n').filter { it.isNotBlank() }.toMutableSet()
+        folders += directory.absolutePath
+        Hawk.put(FOLDER_KEY, folders.joinToString("\n"))
+        return syncFolder(directory).added
+    }
+
+    fun importedFolders(): List<File> =
+        (Hawk.get(FOLDER_KEY, "") ?: "").split('\n').filter { it.isNotBlank() }.map { File(it) }
+
+    @Synchronized
+    fun syncImportedFolders(): SyncResult {
+        var added = 0; var removed = 0; var total = records().size; var readable = true
+        for (folder in importedFolders()) {
+            val result = syncFolder(folder)
+            added += result.added; removed += result.removed; total = result.total
+            if (!result.readable) readable = false
+        }
+        return SyncResult(readable = readable, added = added, removed = removed, total = total)
+    }
+
+    private fun syncFolder(directory: File): SyncResult {
+        val files = directory.walkTopDown().maxDepth(3)
+            .filter { it.isFile && !it.name.startsWith(".") && extension(it.name) != null }
+            .sortedBy { it.absolutePath.lowercase() }.toList()
+        if (files.isEmpty() && !directory.canRead()) return SyncResult(readable = false, total = records().size)
+        val current = records().toMutableList()
+        val known = current.map { canonicalPathOf(File(it.path)) }.toSet()
+        var added = 0
+        for (file in files) {
+            if (canonicalPathOf(file) in known) continue
+            val ext = extension(file.name) ?: continue
+            current += newRecord(file, ext, digest(canonicalPathOf(file)), current)
+            added++
+        }
+        if (added > 0) {
+            rebuildAggregate(current)
+            saveRecords(current)
+        }
+        return SyncResult(readable = true, added = added, total = current.size)
     }
 
     fun importUris(context: Context, uris: List<Uri>): Int = importSources(uris) { uri ->

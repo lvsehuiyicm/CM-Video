@@ -55,7 +55,16 @@ public class RoomDataManger {
         insertVodRecord(currentHistoryApi(), sourceKey, vodInfo);
     }
 
+    /** 无痕接口：眼睛闭着的接口不记播放历史（CM Video 按接口）。 */
+    public static boolean isIncognitoApi(String apiUrl) {
+        String raw = Hawk.get("cmvideo_incognito_apis", "");
+        if (raw == null || raw.isEmpty() || apiUrl == null) return false;
+        for (String item : raw.split("\n")) if (item.trim().equals(apiUrl.trim())) return true;
+        return false;
+    }
+
     public static void insertVodRecord(String apiUrl, String sourceKey, VodInfo vodInfo) {
+        if (isIncognitoApi(apiUrl)) return;
         AppDataBase database = AppDataManager.get();
         database.runInTransaction(() -> saveHistory(database.getVodRecordDao(), apiUrl, sourceKey, vodInfo));
     }
