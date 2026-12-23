@@ -1,0 +1,8 @@
+{
+  "release": "v1.6.0-build.13",
+  "version": "1.0.12",
+  "sha256": {
+    "arm64-v8a": "79a8a82fcdc95c7f48995c40057405c67db74db0e4088794376bb370e117d868",
+    "armeabi-v7a": "18a5b88145ff43274e0f674aba5fd2ab7c48e28bd98f754a7c8b02aea1e86cfc"
+  }
+}

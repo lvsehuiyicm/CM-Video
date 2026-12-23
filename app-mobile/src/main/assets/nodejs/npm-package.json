@@ -1,0 +1,8 @@
+{
+  "name": "npm",
+  "version": "10.9.2",
+  "source": "https://registry.npmjs.org/npm/-/npm-10.9.2.tgz",
+  "integrity": "sha512-iriPEPIkoMYUy3F6f3wwSZAU93E0Eg6cHwIR6jzzOXWSy+SD/rOODEs74cVONHKSx2obXtuUoyidVEhISrisgQ==",
+  "license": "Artistic-2.0",
+  "notice": "The unmodified official archive includes npm LICENSE and bundled dependency licenses."
+}

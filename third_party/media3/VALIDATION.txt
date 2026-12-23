@@ -1,0 +1,94 @@
+移动端内核移植验证结果 — 2026-11-03
+==================================
+
+构建
+----
+通过 :app-mobile:assembleJavaDebug（ARM32 + ARM64）。
+通过 :app-mobile:assembleJavaRelease（R8 混淆、资源压缩）。
+通过 :app-mobile:compilePythonDebugKotlin；未在此轮产出 Python 发行包。
+通过 :app-tv:assembleJavaDebug。
+通过 :app-mobile:testJavaDebugUnitTest：28 项，失败 0。
+Release APK 的 v2 签名通过 apksigner verify。
+构建日志仍有仓库原有 Chromium/Crosswalk final R 字段的资源压缩警告。
+
+安装包检查
+----------
+移动端包含 Media3 1.11.1、FfmpegVideoRenderer、两套 ARM libffmpegJNI/
+libavcodec/libavutil 等；没有 ExoPlayer 2 引擎类。
+TV debug 包包含旧 ExoPlayer 2 引擎，没有 Media3 或新版 FFmpeg 视频 renderer。
+移动端 APK 包含 assets/licenses/mobile-media3 的许可证和来源信息。
+
+Release APK：app-mobile/build/outputs/apk/java/release/Koreplay_Mobile_release-java.apk
+版本：1.1.2（versionCode 10）。
+大小：105112702 字节。
+SHA-256：9d83b5bc46348b1a84a60b0284329ac5c6a792c2eda974633bae94ed140f39ce
+
+运行回归
+--------
+Android 16 / API 36，Pixel_9a x86_64 模拟器。
+共 25 项：23 通过，0 失败，2 项因需要 ARM 原生库明确跳过。
+跳过的是 ARM JNI 实际加载/解码器检查、FFmpeg 视频真实首帧输出。
+原有 AC3/EAC3/DTS 原生播放测试也未纳入这次 x86 回归，需 ARM 真机运行。
+
+通过的检查包括：
+- PGS 多对象位图、SUP 时间戳/持续时长、调色板复用、裁切。
+- 字幕实际像素、16:9 视频在方形容器内的视口对齐、全屏拉伸和立即清屏。
+- 外挂 SUP 替换已选中文字字幕、拖动后位图输出、暂停/进度保持。
+- UDF/BDMV 两个播放列表和章节解析、ISO 实际起播、章节跳转与标题切换。
+- 合并外挂 SUP 后仍可查询和选择 ISO 章节/标题。
+- M2TS 在碎片化 extents 及非对齐 Range 读取时正确移除 4 字节头。
+- ISO URL 查询参数与大小写、显式格式标记。
+- 解码模式切换保留手选音轨/字幕、进度和暂停状态。
+- HLS/DASH 实际播放，清单和分片携带源请求头。
+- DASH/HLS/RTSP/RTMP/普通文件识别及显式格式覆盖。
+- 音轨切换、字幕正向延时、seek 后恢复、倍速和循环。
+- 暂停预加载、短剧切换、首帧/双播放器上限、离开后释放及音频焦点。
+
+完整源码重新导入
+----------------
+从新空目录重建，导入 671 个上游文件/资源输入，应用本地补丁后冲突为零，
+全部 1561 个源码、资源、原生依赖文件与 reviewed snapshot 的 SHA-256 一致。
+
+尚待真机与实盘验证
+------------------
+用户原始 HEVC/Dolby Vision/TrueHD 影片与故障手机未连接到本机。
+没有依据把整机重启归因于确定的 codec/驱动，也不能宣称该事故已解决。
+自动软件恢复只覆盖应用能收到的 renderer 错误；整机重启没有此回调。
+应在故障手机上先手选“FFmpeg 软解”验证，再比较系统/自动模式与解码诊断。
+4K 高码率软解速度、DV/HDR 色彩、各厂商 Surface 行为仍需真机检查。
+DVD/SACD 读取代码已接入，但未在本轮使用对应实盘夹具回归。
+BD-J 交互菜单和 libass 原生复杂字幕渲染没有接入此公开源码版本。
+
+详细构建和运行日志位于本地 .local/media3-* 文件中，不进入 Git。
+
+全屏章节入口更新
+----------------
+影院和经典全屏底部工具栏增加“章节”按钮，位于“选集”左侧。
+存在章节或可切换标题时显示，点击直接打开现有章节/标题面板。
+本次界面变更的 ARM Debug、Release 构建通过；未新增或重跑播放回归测试。
+
+现代详情页更新
+--------------
+“详情”固定在信息行最右侧；来源名过长时仅截断左侧来源名。
+选集列表中选中的长标题循环跑马灯，覆盖普通列表和带剧照列表。
+本次界面变更的 ARM Debug、Release 构建通过；未新增或重跑播放回归测试。
+
+主题精细设置更新
+----------------
+主题与外观增加独立的详情文字标题字号（12–36 sp）、首页分类横向间距、
+筛选栏每行选项横向间距（均为 0–32 dp，默认 8 dp）。
+滑条按整数调整，加减按钮单次 1 sp/dp，各项可单独恢复默认。
+配置即时更新、持久化，并随主题代码导入/导出；旧配置保留原始默认外观。
+标题设置覆盖经典/现代、壁纸/沉浸、横屏信息区及详情正文中的文字片名；
+图片 Logo 保持原样，大字号同步调整行高，经典简介区允许内容自然撑高。
+本次 ARM Debug、Release 构建与 Release v2 签名验证通过。
+未进行真机视觉验证，未新增或重跑播放回归测试。
+构建日志：.local/theme-fine-settings-final-build.log。
+
+版本更新与提交前检查
+------------------
+移动端版本升级到 1.1.2，versionCode 从 9 增至 10。
+重新通过 :app-mobile:assembleJavaRelease 和 Release v2 签名验证；
+使用 aapt 核对实际 APK 的版本名、版本代码及 ARM32/ARM64 架构。
+暂存区的 1561 个 Media3 快照文件与记录的 SHA-256 全部一致。
+构建日志：.local/mobile-1.1.2-release-build.log。

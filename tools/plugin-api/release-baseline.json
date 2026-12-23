@@ -1,0 +1,62 @@
+{
+  "hostFingerprint": "f261273c75ed2933daa0ebc24a053fb9809ee09eb26d892395d4a1a1ac2f5ffe",
+  "hostVersion": "1.0.0",
+  "plugins": {
+    "ijk/arm64-v8a": {
+      "fingerprint": "092690bbaa1279ea72bcef3b0ffb5d5f97a4f4120e5f510f2e25b5a02c1e7ea4",
+      "version": "1.0.0"
+    },
+    "ijk/armeabi-v7a": {
+      "fingerprint": "b522c605854486275df8d2ac086e26f9785124fbbe9689fc6759cd20c703226d",
+      "version": "1.0.0"
+    },
+    "java/arm64-v8a": {
+      "fingerprint": "6d6f746c44eb3afb0de01b63683424404f060c2dabd866e9ac9836abc63257ff",
+      "version": "1.0.0"
+    },
+    "java/armeabi-v7a": {
+      "fingerprint": "6d6f746c44eb3afb0de01b63683424404f060c2dabd866e9ac9836abc63257ff",
+      "version": "1.0.0"
+    },
+    "media3/arm64-v8a": {
+      "fingerprint": "17d4bcaa820ddd614ee0e772910cae988f31835d56812a4c5dc8e09234a9ee1b",
+      "version": "1.0.0"
+    },
+    "media3/armeabi-v7a": {
+      "fingerprint": "2c4dee90ac1e7702f644a5bfe1817c92b4a6399943d6e9e6f2ea18f57e389dfd",
+      "version": "1.0.0"
+    },
+    "node/arm64-v8a": {
+      "fingerprint": "cbcee14f5df7037fc2aa974b4d83c1cb474f48b52b4b447f15625da51befa691",
+      "version": "1.0.0"
+    },
+    "node/armeabi-v7a": {
+      "fingerprint": "a6f7673449f55e6eec24cb101bc98503d77a896d7f28fd6476eb75da3ac060f7",
+      "version": "1.0.0"
+    },
+    "python/arm64-v8a": {
+      "fingerprint": "c1044b28c49979e92660c84668126a1a5d460bcb442ffa23cde7ce9cb8118dc2",
+      "version": "1.0.0"
+    },
+    "python/armeabi-v7a": {
+      "fingerprint": "83895f6eaef549aed1d60269bf9b74bcaf16114412f4956f8bf28b80d7b03b86",
+      "version": "1.0.0"
+    },
+    "quickjs/arm64-v8a": {
+      "fingerprint": "c242d2c4148a4017b4ad7cb4aa472ce35a700db8c06acbf7e49c42e8dc8f08e3",
+      "version": "1.0.0"
+    },
+    "quickjs/armeabi-v7a": {
+      "fingerprint": "ae0804b13bcc119eb91a240afb384cb13604f664134f5be15a209e2d077c0d7e",
+      "version": "1.0.0"
+    },
+    "ui/arm64-v8a": {
+      "fingerprint": "7ac26140250e2b144cfb0d588c7049c65884e39929b8e2b067cd0563e5b39aaf",
+      "version": "1.0.0"
+    },
+    "ui/armeabi-v7a": {
+      "fingerprint": "c82b8def85f93af43497d50b90aa867060f4a6f51ca032a96000691f2dcb0532",
+      "version": "1.0.0"
+    }
+  }
+}

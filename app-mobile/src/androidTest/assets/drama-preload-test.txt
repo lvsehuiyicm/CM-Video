@@ -1,0 +1,5 @@
+drama-preload-test.mp4 is a generated, silent thirty-second test pattern.
+It exercises real H.264 decoding and paused first-frame rendering without network access.
+
+Reproduce with ffmpeg:
+ffmpeg -f lavfi -i testsrc2=size=128x192:rate=12 -t 30 -an -c:v libx264 -pix_fmt yuv420p -preset veryfast -crf 32 -movflags +faststart drama-preload-test.mp4

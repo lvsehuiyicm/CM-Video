@@ -1,0 +1,25 @@
+Mobile Media3 fork in Koreplay
+
+Official source base: AndroidX Media3 1.11.1 (Apache License 2.0).
+https://github.com/androidx/media/tree/1.11.1
+Selected customized sources and ARM native dependencies:
+https://github.com/FongMi/media/tree/3c2cbe8ac742c2fe15eff52f03eeb3b1b648848d
+
+FFmpeg native libraries identify their license as GPL version 3 or later.
+They were built with --enable-gpl --enable-version3. Corresponding source:
+https://github.com/FongMi/FFmpeg/tree/04482c8d13ac27b2a9fe93f5d388929eef8af5f4
+Build scripts and dependency recipes:
+https://github.com/FongMi/mpv-android/tree/99a60ad2141d5ace94453590903c2c6b9a0a2443/buildscripts
+JNI wrapper and the application's local modifications are included in the
+Koreplay source tree under third_party/media3 and tools/media3-import.
+
+libplacebo (LGPL 2.1 or later) is statically linked into libffmpegJNI.so:
+https://github.com/FongMi/libplacebo/tree/04b3a0918fb32b8f374193aaead8b509274aae97
+dav1d:
+https://github.com/videolan/dav1d/tree/54706fc6bc0cdecab7e9593974a4039cc038fca7
+
+The paired build provenance and binary hashes are in native-dependencies.properties.
+The accompanying license texts must be retained when redistributing the binaries.
+Preserve and provide corresponding sources and relink/build materials as required
+by the licenses, including the native dependency recipes above. This notice does
+not replace those license obligations.

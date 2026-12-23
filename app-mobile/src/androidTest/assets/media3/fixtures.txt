@@ -1,0 +1,34 @@
+Generated test media; no downloaded movies or third-party content.
+
+bitmap-subtitles.sup: authored white/red PGS objects on a 192x108 plane,
+including two objects, reused palette/bitmap, cropped replacement and timed clear.
+chapters-and-editions.iso: generated UDF 2.60 image with 60s and 120s AAC tone
+M2TS clips, two MPLS playlists and chapter marks at 0s / 30s. Regenerate with
+tools/generate-mobile-playback-fixtures.py (pycdlib and FFmpeg required).
+
+audio-{ac3,eac3,dts}.mka: one second of a 440 Hz sine wave, 48 kHz,
+encoded at 192 kbit/s using FFmpeg's ac3, eac3 and dca encoders.
+audio-opus.mka: the same tone encoded by libopus at 96 kbit/s; checks
+platform fallback for codecs not included in the FFmpeg extension.
+
+Example (replace ac3 with eac3 or dca; dca needs -strict -2):
+ffmpeg -f lavfi -i sine=frequency=440:sample_rate=48000:duration=1 -c:a ac3 -b:a 192k audio-ac3.mka
+
+tracks-and-subtitles.mkv: the first 8 seconds of the existing generated
+drama-preload-test.mp4 (H.264, stream copied), with 440 Hz and 880 Hz
+AAC audio tracks at 48 kbit/s, tagged zho and eng, and a zho SRT track:
+
+1
+00:00:01,000 --> 00:00:02,000
+migration-one
+
+2
+00:00:04,000 --> 00:00:05,000
+migration-two
+
+All fixtures were generated with FFmpeg 9.0.2.
+
+hls/ and dash/: two seconds of a 440 Hz, 48 kHz sine wave encoded as
+AAC at 48 kbit/s, segmented at 0.5 seconds. Recreate from their directories:
+ffmpeg -f lavfi -i sine=frequency=440:sample_rate=48000:duration=2 -c:a aac -b:a 48k -f hls -hls_time 0.5 -hls_list_size 0 -hls_segment_filename segment-%02d.ts index.m3u8
+ffmpeg -f lavfi -i sine=frequency=440:sample_rate=48000:duration=2 -c:a aac -b:a 48k -f dash -seg_duration 0.5 -use_template 1 -use_timeline 1 index.mpd

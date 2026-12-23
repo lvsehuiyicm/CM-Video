@@ -1,0 +1,24 @@
+// Use only for local emulator verification. Normal builds retain their ARM ABI filters.
+allprojects {
+    ['com.android.application', 'com.android.library'].each { pluginId ->
+        plugins.withId(pluginId) {
+            extensions.getByName('androidComponents').finalizeDsl { android ->
+                if (project.name == 'mobile-media3-decoder-ffmpeg') {
+                    // The pinned video renderer SDK is ARM only. Emulator tests cover
+                    // Java playback/subtitles; native decoding is verified on ARM.
+                    android.externalNativeBuild.cmake.path = null
+                }
+                android.defaultConfig.ndk.abiFilters.clear()
+                android.defaultConfig.ndk.abiFilters.add('x86_64')
+                android.productFlavors.all { flavor ->
+                    flavor.ndk.abiFilters.clear()
+                    flavor.ndk.abiFilters.add('x86_64')
+                }
+                android.buildTypes.all { type ->
+                    type.ndk.abiFilters.clear()
+                    type.ndk.abiFilters.add('x86_64')
+                }
+            }
+        }
+    }
+}

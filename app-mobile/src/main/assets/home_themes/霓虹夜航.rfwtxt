@@ -1,0 +1,622 @@
+// NIGHTWAVE：完全由用户 TXT 组合的暗色霓虹流媒体首页。
+import core.widgets;
+import peek.home;
+
+widget HeroSlide = GestureDetector(
+  onTap: event "openRecommend" { index: args.item.index },
+  child: Container(
+    margin: [ 5.0, 0.0 ],
+    decoration: {
+      type: "box",
+      color: 0xFF101524,
+      borderRadius: [ { x: 22.0 } ],
+      border: [ { color: 0x5539F5FF, width: 1.0 } ],
+      boxShadow: [
+        { color: 0x6600D9FF, blurRadius: 26.0, spreadRadius: 1.0, offset: { x: 0.0, y: 8.0 } },
+        { color: 0x442B3CFF, blurRadius: 42.0, offset: { x: 0.0, y: 16.0 } },
+      ],
+    },
+    child: ClipRRect(
+      borderRadius: [ { x: 22.0 } ],
+      child: Stack(
+        fit: "expand",
+        children: [
+          T4Image(url: args.item.pic),
+          Container(
+            decoration: {
+              type: "box",
+              gradient: {
+                type: "linear",
+                begin: { x: 0.0, y: -1.0 },
+                end: { x: 0.0, y: 1.0 },
+                colors: [ 0x08000000, 0x20060A14, 0xEE060A14 ],
+                stops: [ 0.0, 0.48, 1.0 ],
+              },
+            },
+          ),
+          Align(
+            alignment: { x: -1.0, y: 1.0 },
+            child: Padding(
+              padding: [ 24.0, 20.0, 90.0, 24.0 ],
+              child: Column(
+                mainAxisSize: "min",
+                crossAxisAlignment: "start",
+                children: [
+                  Text(
+                    text: args.item.name,
+                    maxLines: 1,
+                    overflow: "ellipsis",
+                    style: {
+                      color: 0xFFFFFFFF,
+                      fontSize: 27.0,
+                      fontWeight: "w800",
+                      letterSpacing: 0.5,
+                      shadows: [ { color: 0xCC000000, blurRadius: 12.0 } ],
+                    },
+                  ),
+                  Padding(
+                    padding: [ 0.0, 7.0, 0.0, 0.0 ],
+                    child: Text(
+                      text: [ args.item.remarks, "   ", args.item.year, "   ", args.item.typeName ],
+                      maxLines: 1,
+                      overflow: "ellipsis",
+                      style: { color: 0xFFD2DBEA, fontSize: 12.0, fontWeight: "w500" },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  ),
+);
+
+widget CategoryChip = GestureDetector(
+  onTap: event "selectType" { typeId: args.item.typeId },
+  child: Container(
+    margin: [ 0.0, 10.0, 10.0, 8.0 ],
+    padding: [ 16.0, 8.0 ],
+    decoration: {
+      type: "box",
+      gradient: switch args.item.selected {
+        true: { type: "linear", colors: [ 0xFF00E5FF, 0xFF8B5CFF ] },
+        false: { type: "linear", colors: [ 0xFF171D2C, 0xFF111622 ] },
+      },
+      borderRadius: [ { x: 18.0 } ],
+      border: [ { color: switch args.item.selected { true: 0xFF73F7FF, false: 0xFF293247 }, width: 1.0 } ],
+      boxShadow: switch args.item.selected {
+        true: [ { color: 0x7700E5FF, blurRadius: 15.0 } ],
+        false: [],
+      },
+    },
+    child: Text(
+      text: args.item.typeName,
+      maxLines: 1,
+      style: {
+        color: switch args.item.selected { true: 0xFF07111A, false: 0xFFB7C2D6 },
+        fontSize: 13.0,
+        fontWeight: "w700",
+      },
+    ),
+  ),
+);
+
+widget TinyToolButton = GestureDetector(onTap: args.action, child: Container(width: 24.0, height: 28.0, alignment: { x: 0.0, y: 0.0 }, child: Icon(icon: args.icon, fontFamily: "MaterialIcons", size: 17.0, color: 0xFF39F5FF)));
+widget ActionButton = GestureDetector(
+  onTap: args.action,
+  child: Container(
+    width: 39.0,
+    height: 39.0,
+    margin: [ 3.0 ],
+    alignment: { x: 0.0, y: 0.0 },
+    decoration: {
+      type: "box",
+      gradient: switch args.active {
+        true: { type: "linear", colors: [ 0xFF00E5FF, 0xFF795CFF ] },
+        false: { type: "linear", colors: [ 0xFF1A2131, 0xFF101521 ] },
+      },
+      borderRadius: [ { x: 13.0 } ],
+      border: [ { color: switch args.active { true: 0xFF83F8FF, false: 0xFF2B354A }, width: 1.0 } ],
+      boxShadow: switch args.active {
+        true: [ { color: 0x8800E5FF, blurRadius: 16.0 } ],
+        false: [],
+      },
+    },
+    child: Icon(
+      icon: args.icon,
+      fontFamily: "MaterialIcons",
+      size: 20.0,
+      color: switch args.active { true: 0xFF061018, false: 0xFFAAB7CD },
+    ),
+  ),
+);
+
+widget FilterRow = Row(
+  children: [
+    Expanded(
+      child: ListView(
+        scrollDirection: "horizontal",
+        children: [
+          ...for option in args.group.options:
+            GestureDetector(
+              onTap: event "selectFilter" { key: option.filterKey, value: option.value },
+              child: Container(
+                margin: [ 0.0, 8.0, 8.0, 8.0 ],
+                padding: [ 10.0, 2.0 ],
+                decoration: {
+                  type: "box",
+                  color: switch option.selected { true: 0x3339F5FF, false: 0x00000000 },
+                  borderRadius: [ { x: 14.0 } ],
+                  border: [ { color: switch option.selected { true: 0xFF39F5FF, false: 0x002B354A }, width: 1.0 } ],
+                },
+                child: Text(
+                  text: option.name,
+                  style: {
+                    color: switch option.selected { true: 0xFF70F6FF, false: 0xFF8996AB },
+                    fontSize: 12.0,
+                    fontWeight: switch option.selected { true: "w700", false: "w400" },
+                  },
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+    switch args.canExpand {
+      true: ActionButton(
+        icon: data.home.icons.expand,
+        active: false,
+        action: event "showFilterPicker" { key: args.filterKey },
+      ),
+      false: SizedBoxShrink(),
+    },
+  ],
+);
+
+widget NeonPoster = GestureDetector(
+  onTap: event "openItem" { index: args.item.index },
+  onLongPress: event "longPressItem" { index: args.item.index },
+  child: Container(
+    margin: [ 1.0, 2.0, 1.0, 11.0 ],
+    decoration: {
+      type: "box",
+      color: 0xFF101622,
+      borderRadius: [ { x: 14.0 } ],
+      border: [ { color: 0xFF26334A, width: 1.0 } ],
+      boxShadow: [ { color: 0x5500B8D4, blurRadius: 12.0, offset: { x: 0.0, y: 5.0 } } ],
+    },
+    child: ClipRRect(
+      borderRadius: [ { x: 14.0 } ],
+      child: Column(
+        crossAxisAlignment: "start",
+        children: [
+          Expanded(
+            child: Stack(
+              fit: "expand",
+              children: [
+                T4Image(url: args.item.pic),
+                Container(
+                  decoration: {
+                    type: "box",
+                    gradient: {
+                      type: "linear",
+                      begin: { x: 0.0, y: -1.0 },
+                      end: { x: 0.0, y: 1.0 },
+                      colors: [ 0x00000000, 0x22000000, 0xCC080B12 ],
+                      stops: [ 0.45, 0.72, 1.0 ],
+                    },
+                  },
+                ),
+                Align(
+                  alignment: { x: 1.0, y: 1.0 },
+                  child: Container(
+                    margin: [ 7.0 ],
+                    padding: [ 7.0, 3.0 ],
+                    decoration: {
+                      type: "box",
+                      gradient: { type: "linear", colors: [ 0xDD00CFE8, 0xDD705BFF ] },
+                      borderRadius: [ { x: 8.0 } ],
+                    },
+                    child: Text(
+                      text: args.item.remarks,
+                      maxLines: 1,
+                      overflow: "ellipsis",
+                      style: { color: 0xFFFFFFFF, fontSize: 9.0, fontWeight: "w700" },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: [ 10.0, 9.0, 10.0, 11.0 ],
+            child: Text(
+              text: args.item.name,
+              maxLines: 1,
+              overflow: "ellipsis",
+              style: { color: 0xFFF3F7FF, fontSize: 13.0, fontWeight: "w700" },
+            ),
+          ),
+        ],
+      ),
+    ),
+  ),
+);
+
+// 图文列表：布局选择器切到 list/list2 时使用。
+widget NeonListRow = GestureDetector(
+  onTap: event "openItem" { index: args.item.index },
+  child: Container(
+    padding: [ 10.0 ],
+    decoration: { type: "box", color: 0xFF101622, borderRadius: [ { x: 12.0 } ], border: [ { color: 0xFF263A50, width: 1.0 } ] },
+    child: Row(children: [
+      Container(width: 150.0, child: ClipRRect(borderRadius: [ { x: 9.0 } ], child: T4Image(url: args.item.pic))),
+      Expanded(child: Padding(padding: [ 18.0, 10.0 ], child: Column(mainAxisSize: "min", crossAxisAlignment: "start", children: [
+        Text(text: args.item.name, maxLines: 1, overflow: "ellipsis", style: { color: 0xFFF3F7FF, fontSize: 17.0, fontWeight: "w800" }),
+        Padding(padding: [ 0.0, 7.0, 0.0, 0.0 ], child: Text(text: args.item.remarks, style: { color: 0xFF39F5FF, fontSize: 11.0 })),
+      ]))),
+    ]),
+  ),
+);
+
+// 纯文字模式：完全不绘制图片，证明主题能制作榜单/目录。
+widget NeonTextRow = GestureDetector(
+  onTap: event "openItem" { index: args.item.index },
+  child: Container(
+    padding: [ 18.0, 12.0 ],
+    decoration: { type: "box", gradient: { type: "linear", colors: [ 0xFF101622, 0xFF090D15 ] }, borderRadius: [ { x: 10.0 } ], border: [ { color: 0xFF23384C, width: 1.0 } ] },
+    child: Row(children: [
+      Container(width: 48.0, child: Text(text: args.item.rankLabel, style: { color: 0xFF39F5FF, fontSize: 20.0, fontWeight: "w900" })),
+      Expanded(child: Text(text: args.item.name, maxLines: 1, overflow: "ellipsis", style: { color: 0xFFF3F7FF, fontSize: 15.0, fontWeight: "w700" })),
+      Text(text: args.item.remarks, style: { color: 0xFF69778F, fontSize: 10.0 }),
+    ]),
+  ),
+);
+
+// 横幅卡片：banner/card 模式使用宽图比例。
+widget NeonWideCard = GestureDetector(
+  onTap: event "openItem" { index: args.item.index },
+  child: ClipRRect(
+    borderRadius: [ { x: 12.0 } ],
+    child: Stack(fit: "expand", children: [
+      T4Image(url: args.item.pic),
+      Container(decoration: { type: "box", gradient: { type: "linear", begin: { x: -1.0, y: 0.0 }, end: { x: 1.0, y: 0.0 }, colors: [ 0xEE060A14, 0x55060A14, 0x00000000 ] } }),
+      Align(alignment: { x: -1.0, y: 1.0 }, child: Padding(padding: [ 16.0 ], child: Column(mainAxisSize: "min", crossAxisAlignment: "start", children: [
+        Text(text: args.item.name, maxLines: 1, overflow: "ellipsis", style: { color: 0xFFFFFFFF, fontSize: 16.0, fontWeight: "w800" }),
+        Text(text: args.item.remarks, style: { color: 0xFF39F5FF, fontSize: 10.0 }),
+      ]))),
+    ]),
+  ),
+);
+
+widget ThemeItem = switch data.home.displayStyle {
+  "banner": NeonWideCard(item: args.item),
+  "list": NeonListRow(item: args.item),
+  "list2": NeonListRow(item: args.item),
+  "textList": NeonTextRow(item: args.item),
+  "card": NeonWideCard(item: args.item),
+  default: NeonPoster(item: args.item),
+};
+
+widget HeroArea = switch data.home.hasRecommend {
+  true: Container(
+    color: 0xFF070A11,
+    padding: [ 8.0, 10.0, 8.0, 6.0 ],
+    child: PeekCarousel(
+      autoPlay: true,
+      interval: 4200,
+      viewportFraction: 0.94,
+      activeColor: 0xFF39F5FF,
+      inactiveColor: 0x557A8BA6,
+      children: [
+        ...for item in data.home.home.recommend:
+          HeroSlide(item: item),
+      ],
+    ),
+  ),
+  false: SizedBoxShrink(),
+};
+
+widget PinnedControls = Container(
+  color: 0xFF070A11,
+  child: Column(
+    children: [
+      Container(
+        height: 54.0,
+        padding: [ 16.0, 0.0 ],
+        child: Row(
+          children: [
+            switch data.home.canNavigateBack {
+              true: ActionButton(icon: data.home.icons.back, active: false, action: event "navigateBack" {}),
+              false: SizedBoxShrink(),
+            },
+            Expanded(
+              child: ListView(
+                scrollDirection: "horizontal",
+                children: [
+                  ...for item in data.home.classes:
+                    CategoryChip(item: item),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      switch data.home.hasFilters {
+        true: switch data.home.showFilters {
+          true: Container(
+            height: data.home.filterPanelHeight,
+            margin: [ 16.0, 4.0, 16.0, 6.0 ],
+            padding: [ 12.0, 4.0 ],
+            decoration: {
+              type: "box",
+              gradient: { type: "linear", colors: [ 0xEE121A29, 0xEE0B101A ] },
+              borderRadius: [ { x: 16.0 } ],
+              border: [ { color: 0xFF24344C, width: 1.0 } ],
+              boxShadow: [ { color: 0x4400D9FF, blurRadius: 18.0 } ],
+            },
+            child: ListView(
+              children: [
+                ...for group in data.home.filters:
+                  Container(
+                    height: 39.0,
+                    child: FilterRow(group: group, filterKey: group.key, canExpand: group.canExpand),
+                  ),
+              ],
+            ),
+          ),
+          false: SizedBoxShrink(),
+        },
+        false: SizedBoxShrink(),
+      },
+    ],
+  ),
+);
+
+widget SectionTitleSource = GestureDetector(
+  onTap: event "showSourcePicker" {},
+  child: Column(
+    mainAxisSize: "min",
+    crossAxisAlignment: "start",
+    children: [
+      Text(
+        text: data.home.source.name,
+        maxLines: 1,
+        overflow: "ellipsis",
+        style: { color: 0xFFF3F7FF, fontSize: 17.0, fontWeight: "w900" },
+      ),
+      Padding(
+        padding: [ 0.0, 3.0, 0.0, 0.0 ],
+        child: Text(
+          text: [ data.home.totalLabel, " 部内容 · 点击站源名切换站源" ],
+          maxLines: 1,
+          overflow: "ellipsis",
+          style: { color: 0xFF69778F, fontSize: 9.0, letterSpacing: 0.2 },
+        ),
+      ),
+    ],
+  ),
+);
+
+widget SectionActionsCompact = Row(
+  mainAxisSize: "min",
+  mainAxisAlignment: "end",
+  children: [
+    switch data.home.hasFilters {
+      true: Padding(
+        padding: [ 0.0, 0.0, 3.0, 0.0 ],
+        child: TinyToolButton(
+          icon: data.home.icons.filter,
+          action: event "toggleFilters" {},
+        ),
+      ),
+      false: SizedBoxShrink(),
+    },
+    Padding(
+      padding: [ 0.0, 0.0, 3.0, 0.0 ],
+      child: TinyToolButton(
+        icon: data.home.icons.api,
+        action: event "showApiConfigPicker" {},
+      ),
+    ),
+    Padding(
+      padding: [ 0.0, 0.0, 3.0, 0.0 ],
+      child: TinyToolButton(
+        icon: data.home.icons.search,
+        action: event "openSearch" {},
+      ),
+    ),
+    Padding(
+      padding: [ 0.0, 0.0, 3.0, 0.0 ],
+      child: TinyToolButton(
+        icon: data.home.icons.push,
+        action: event "openPush" {},
+      ),
+    ),
+    Padding(
+      padding: [ 0.0, 0.0, 3.0, 0.0 ],
+      child: TinyToolButton(
+        icon: data.home.icons.history,
+        action: event "openHistory" {},
+      ),
+    ),
+    Padding(
+      padding: [ 0.0, 0.0, 3.0, 0.0 ],
+      child: TinyToolButton(
+        icon: data.home.icons.favorite,
+        action: event "openFavorite" {},
+      ),
+    ),
+    Padding(
+      padding: [ 0.0, 0.0, 3.0, 0.0 ],
+      child: TinyToolButton(
+        icon: data.home.icons.layout,
+        action: event "showDisplayStylePicker" {},
+      ),
+    ),
+    TinyToolButton(
+      icon: data.home.icons.refresh,
+      action: event "refresh" {},
+    ),
+  ],
+);
+
+widget SectionActionsWide = Row(
+  mainAxisSize: "min",
+  mainAxisAlignment: "end",
+  children: [
+    switch data.home.hasManyClasses {
+      true: Padding(
+        padding: [ 0.0, 0.0, 4.0, 0.0 ],
+        child: TinyToolButton(
+          icon: data.home.icons.expand,
+          action: event "showCategoryPicker" {},
+        ),
+      ),
+      false: SizedBoxShrink(),
+    },
+    switch data.home.hasFilters {
+      true: Padding(
+        padding: [ 0.0, 0.0, 4.0, 0.0 ],
+        child: TinyToolButton(
+          icon: data.home.icons.filter,
+          action: event "toggleFilters" {},
+        ),
+      ),
+      false: SizedBoxShrink(),
+    },
+    Padding(
+      padding: [ 0.0, 0.0, 4.0, 0.0 ],
+      child: TinyToolButton(
+        icon: data.home.icons.layout,
+        action: event "showDisplayStylePicker" {},
+      ),
+    ),
+    Padding(
+      padding: [ 0.0, 0.0, 4.0, 0.0 ],
+      child: TinyToolButton(
+        icon: data.home.icons.source,
+        action: event "showSourcePicker" {},
+      ),
+    ),
+    Padding(
+      padding: [ 0.0, 0.0, 4.0, 0.0 ],
+      child: TinyToolButton(
+        icon: data.home.icons.api,
+        action: event "showApiConfigPicker" {},
+      ),
+    ),
+    Padding(
+      padding: [ 0.0, 0.0, 4.0, 0.0 ],
+      child: TinyToolButton(
+        icon: data.home.icons.search,
+        action: event "openSearch" {},
+      ),
+    ),
+    Padding(
+      padding: [ 0.0, 0.0, 4.0, 0.0 ],
+      child: TinyToolButton(
+        icon: data.home.icons.push,
+        action: event "openPush" {},
+      ),
+    ),
+    Padding(
+      padding: [ 0.0, 0.0, 4.0, 0.0 ],
+      child: TinyToolButton(
+        icon: data.home.icons.history,
+        action: event "openHistory" {},
+      ),
+    ),
+    Padding(
+      padding: [ 0.0, 0.0, 4.0, 0.0 ],
+      child: TinyToolButton(
+        icon: data.home.icons.favorite,
+        action: event "openFavorite" {},
+      ),
+    ),
+    TinyToolButton(
+      icon: data.home.icons.refresh,
+      action: event "refresh" {},
+    ),
+  ],
+);
+
+widget SectionBar = Container(
+  color: 0x00000000,
+  padding: switch data.home.gridColumns {
+    3: [ 16.0, 8.0, 16.0, 10.0 ],
+    default: [ 20.0, 5.0, 20.0, 8.0 ],
+  },
+  child: Row(
+    children: [
+      Expanded(
+        child: SectionTitleSource(),
+      ),
+      Container(
+        width: switch data.home.isLandscape {
+          true: 312.0,
+          false: 214.0,
+        },
+        height: 28.0,
+        child: switch data.home.isLandscape {
+          true: SectionActionsWide(),
+          false: SectionActionsCompact(),
+        },
+      ),
+    ],
+  ),
+);
+
+widget StatusState = switch data.home.loading {
+  true: Center(child: Text(text: "SIGNAL LOADING…", style: { color: 0xFF39F5FF, fontSize: 13.0, letterSpacing: 2.0 })),
+  false: switch data.home.errorMessage {
+    "": Center(child: Text(text: "暂无内容", style: { color: 0xFF607089, fontSize: 13.0 })),
+    default: GestureDetector(
+      onTap: event "refresh" {},
+      child: Center(child: Text(text: data.home.errorMessage, style: { color: 0xFFFF6B9A, fontSize: 13.0 })),
+    ),
+  },
+};
+
+widget root = Container(
+  color: 0xFF070A11,
+  child: PeekStickyGrid(
+    heroHeight: switch data.home.hasRecommend { true: data.home.heroHeight, false: 0.0 },
+    pinnedHeight: data.home.stickyHeaderHeight,
+    sectionHeight: 64.0,
+    crossAxisCount: switch data.home.displayStyle {
+      "grid": data.home.gridColumns,
+      "largeGrid": data.home.largeGridColumns,
+      "banner": data.home.bannerColumns,
+      "list": 1,
+      "list2": 1,
+      "textList": 1,
+      "card": 1,
+      default: data.home.gridColumns,
+    },
+    childAspectRatio: switch data.home.displayStyle {
+      "grid": 0.58,
+      "largeGrid": 0.58,
+      "banner": 1.25,
+      "list": data.home.wideListRatio,
+      "list2": data.home.wideListRatio,
+      "textList": data.home.textListRatio,
+      "card": data.home.wideListRatio,
+      default: 0.58,
+    },
+    mainAxisSpacing: 8.0,
+    crossAxisSpacing: 12.0,
+    horizontalPadding: 16.0,
+    bottomPadding: 90.0,
+    hero: HeroArea(),
+    pinnedHeader: PinnedControls(),
+    sectionHeader: SectionBar(),
+    empty: StatusState(),
+    children: [
+      ...for item in data.home.items:
+        ThemeItem(item: item),
+    ],
+  ),
+);

@@ -1,0 +1,11 @@
+Mobile playback layout
+
+- app-mobile selects playbackEngine=media3 and the universal runtime flavor.
+- core and player expose only the Media3 playback implementation.
+- Media3 library sources are under third_party/media3/libraries.
+- The mobile app minimum SDK is 26; Media3 libraries require at least API 23.
+
+Validate the packaged player dependency with:
+
+  .\gradlew.bat :app-mobile:assembleUniversalDebug
+  .\gradlew.bat :app-mobile:testUniversalDebugUnitTest

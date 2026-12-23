@@ -1,0 +1,1018 @@
+// 渐变天蓝色主题
+import core.widgets;
+import peek.home;
+
+// --------------------- Hero 推荐卡片（带元数据）---------------------
+widget HeroPoster = GestureDetector(
+onTap: event "openRecommend" { index: args.item.index },
+child: Center(
+child: AspectRatio(
+aspectRatio: switch data.home.gridColumns {
+3: 0.66,
+4: 0.62,
+5: 0.68,
+6: 0.70,
+default: 0.56,
+},
+child: Container(
+margin: [8.0, 10.0],
+decoration: {
+type: "box",
+color: 0xFFFFFFFF,
+borderRadius: [ { x: 24.0 } ],
+border: [ { color: 0xFF90CAF9, width: 1.0 } ], // 浅粉边框 -> 浅蓝
+boxShadow: [
+{ color: 0x3D2196F3, blurRadius: 28.0, offset: { x: 0.0, y: 16.0 }, spreadRadius: 1.0 }, // 透明粉阴影 -> 透明蓝
+{ color: 0x332196F3, blurRadius: 18.0, offset: { x: 0.0, y: 5.0 } }, // 透明粉阴影 -> 透明蓝
+],
+},
+child: ClipRRect(
+borderRadius: [ { x: 24.0 } ],
+child: Stack(
+fit: "expand",
+children: [
+T4Image(url: args.item.pic),
+Container(
+decoration: {
+type: "box",
+gradient: {
+type: "linear",
+begin: { x: 0.0, y: -1.0 },
+end: { x: 0.0, y: 1.0 },
+colors: [0x00000000, 0x05000000, 0xC901579B], // 透明粉蒙层 -> 透明深蓝
+},
+},
+),
+Align(
+alignment: { x: -1.0, y: 1.0 },
+child: Padding(
+padding: [12.0, 12.0, 12.0, 13.0],
+child: Column(
+mainAxisSize: "min",
+crossAxisAlignment: "start",
+children: [
+switch args.item.year {
+"": switch args.item.typeName {
+"": SizedBoxShrink(),
+default: Padding(
+padding: [0.0, 0.0, 0.0, 4.0],
+child: Text(
+text: args.item.typeName,
+maxLines: 1,
+overflow: "ellipsis",
+style: { color: 0xFF90CAF9, fontSize: 10.0, fontWeight: "w600" }, // 浅粉 -> 浅蓝
+),
+),
+},
+default: Padding(
+padding: [0.0, 0.0, 0.0, 4.0],
+child: Text(
+text: switch args.item.typeName {
+"": args.item.year,
+default: [args.item.year, " / ", args.item.typeName],
+},
+maxLines: 1,
+overflow: "ellipsis",
+style: { color: 0xFF90CAF9, fontSize: 10.0, fontWeight: "w600" }, // 浅粉 -> 浅蓝
+),
+),
+},
+Text(
+text: args.item.name,
+maxLines: 2,
+overflow: "ellipsis",
+style: { color: 0xFFFFFFFF, fontSize: 14.0, fontWeight: "w900", height: 1.05 },
+),
+switch args.item.remarks {
+"": SizedBoxShrink(),
+default: Padding(
+padding: [0.0, 5.0, 0.0, 0.0],
+child: Text(
+text: args.item.remarks,
+maxLines: 1,
+overflow: "ellipsis",
+style: { color: 0xFF90CAF9, fontSize: 10.0, fontWeight: "w600" }, // 浅粉 -> 浅蓝 Remarks
+),
+),
+},
+],
+),
+),
+),
+],
+),
+),
+),
+),
+),
+);
+
+// --------------------- 分类 ---------------------
+widget CategoryChip = GestureDetector(
+onTap: event "selectType" { typeId: args.item.typeId },
+child: Container(
+height: 42.0,
+margin: [0.0, 6.0, 8.0, 6.0],
+padding: [16.0, 0.0],
+alignment: { x: 0.0, y: 0.0 },
+decoration: {
+type: "box",
+gradient: switch args.item.selected {
+true: {
+type: "linear",
+begin: { x: -1.0, y: -1.0 },
+end: { x: 1.0, y: 1.0 },
+colors: [0xFF00BFFF, 0xFF01579B], // 选中景：粉/深粉 -> DeepSkyBlue/DarkerBlue
+},
+false: {
+type: "linear",
+colors: [0xFFFFFFFF, 0xFFE1F5FE], // 未选中景：白/浅粉 -> 白/LightSkyBlue
+},
+},
+borderRadius: [ { x: 18.0 } ],
+border: [
+{
+color: switch args.item.selected { true: 0xFF90CAF9, false: 0xFFBBDEFB }, // 边框：浅粉 -> 浅蓝
+width: 1.0,
+},
+],
+boxShadow: switch args.item.selected {
+true: [ { color: 0x3D2196F3, blurRadius: 14.0, offset: { x: 0.0, y: 5.0 } } ], // 透明粉阴影 -> 透明蓝
+false: [ { color: 0x1F2196F3, blurRadius: 8.0, offset: { x: 0.0, y: 3.0 } } ], // 透明粉阴影 -> 透明蓝
+},
+},
+child: Text(
+text: args.item.typeName,
+maxLines: 1,
+overflow: "ellipsis",
+style: {
+color: switch args.item.selected { true: 0xFFFFFFFF, false: 0xFF01579B }, // 文本：暗色 -> DarkerBlue
+fontSize: 14.0,
+fontWeight: "w900",
+height: 1.0,
+},
+),
+),
+);
+
+// --------------------- 工具按钮 ---------------------
+widget ToolButton = GestureDetector(
+onTap: args.action,
+child: Container(
+width: 36.0,
+height: 36.0,
+margin: [5.0, 0.0, 0.0, 0.0],
+alignment: { x: 0.0, y: 0.0 },
+decoration: {
+type: "box",
+gradient: {
+type: "linear",
+begin: { x: -1.0, y: -1.0 },
+end: { x: 1.0, y: 1.0 },
+colors: [0xFFFFFFFF, 0xFFE1F5FE], // 景: 白/浅粉 -> 白/LightSkyBlue
+},
+borderRadius: [ { x: 18.0 } ],
+border: [ { color: 0xFFBBDEFB, width: 1.0 } ], // 浅粉边框 -> 浅蓝边框
+boxShadow: [ { color: 0x3D2196F3, blurRadius: 10.0, offset: { x: 0.0, y: 5.0 } } ], // 透明粉阴影 -> 透明蓝
+},
+child: Icon(
+icon: args.icon,
+fontFamily: "MaterialIcons",
+size: 18.0,
+color: 0xFF2196F3, // 粉色图标 -> 主天蓝图标
+),
+),
+);
+
+// 小型工具按钮
+widget TinyToolButton = GestureDetector(
+onTap: args.action,
+child: Container(
+width: 36.5,
+height: 36.5,
+margin: [1.0, 0.0, 0.0, 0.0],
+alignment: { x: 0.0, y: 0.0 },
+decoration: {
+type: "box",
+gradient: {
+type: "linear",
+colors: [0xFFFFFFFF, 0xFFE1F5FE], // 景: 白/浅粉 -> 白/LightSkyBlue
+},
+borderRadius: [ { x: 14.0 } ],
+border: [ { color: 0xFFBBDEFB, width: 1.0 } ], // 浅粉边框 -> 浅蓝边框
+boxShadow: [ { color: 0x2D2196F3, blurRadius: 6.0, offset: { x: 0.0, y: 3.0 } } ], // 透明粉阴影 -> 透明蓝
+},
+child: Icon(
+icon: args.icon,
+fontFamily: "MaterialIcons",
+size: 18.0,
+color: 0xFF2196F3, // 粉色图标 -> 主天蓝图标
+),
+),
+);
+
+// --------------------- 过滤器选项与行（支持展开）---------------------
+widget FilterOption = GestureDetector(
+onTap: event "selectFilter" { key: args.item.filterKey, value: args.item.value },
+child: Container(
+height: 30.0,
+margin: [0.0, 4.0, 7.0, 4.0],
+padding: [11.0, 0.0],
+alignment: { x: 0.0, y: 0.0 },
+decoration: {
+type: "box",
+color: switch args.item.selected { true: 0xFF2196F3, false: 0xFFFFFFFF }, // 景: 粉色 -> 主天蓝
+borderRadius: [ { x: 13.0 } ],
+border: [
+{
+color: switch args.item.selected { true: 0xFF90CAF9, false: 0xFFBBDEFB }, // 边框: 浅粉 -> 浅蓝
+width: 1.0,
+},
+],
+},
+child: Text(
+text: args.item.name,
+maxLines: 1,
+overflow: "ellipsis",
+style: {
+color: switch args.item.selected { true: 0xFFFFFFFF, false: 0xFF01579B }, // 文本: 暗色 -> DarkerBlue
+fontSize: 12.0,
+fontWeight: "w800",
+height: 1.0,
+},
+),
+),
+);
+
+widget FilterRow = Row(
+children: [
+Container(
+width: 62.0,
+child: Text(
+text: args.group.name,
+maxLines: 1,
+overflow: "ellipsis",
+style: { color: 0xFF2196F3, fontSize: 12.0, fontWeight: "w900" }, // 粉色 -> 主天蓝 (过滤器名称)
+),
+),
+Expanded(
+child: ListView(
+scrollDirection: "horizontal",
+children: [
+...for option in args.group.options:
+FilterOption(item: option),
+],
+),
+),
+switch args.group.canExpand {
+true: ToolButton(
+icon: data.home.icons.expand,
+action: event "showFilterPicker" { key: args.group.key },
+),
+false: SizedBoxShrink(),
+},
+],
+);
+
+// --------------------- 分类头（分类滚动条 + 筛选面板）---------------------
+widget CategoryHeader = Container(
+decoration: {
+type: "box",
+color: 0xFAE1F5FE, // 透明极浅粉背景 -> 透明 LightSkyBlue
+boxShadow: [ { color: 0x282196F3, blurRadius: 16.0, offset: { x: 0.0, y: 8.0 } } ], // 透明粉阴影 -> 透明蓝
+},
+child: Column(
+children: [
+Container(
+height: 54.0,
+padding: [14.0, 0.0],
+child: ListView(
+scrollDirection: "horizontal",
+children: [
+...for item in data.home.classes:
+CategoryChip(item: item),
+],
+),
+),
+switch data.home.showFilters {
+true: Container(
+height: data.home.filterPanelHeight,
+margin: [14.0, 4.0, 14.0, 6.0],
+padding: [10.0, 4.0],
+decoration: {
+type: "box",
+gradient: {
+type: "linear",
+begin: { x: -1.0, y: -1.0 },
+end: { x: 1.0, y: 1.0 },
+colors: [0xFFFFFFFF, 0xFFE1F5FE], // 景: 白/浅粉 -> 白/LightSkyBlue (过滤器面板)
+},
+borderRadius: [ { x: 16.0 } ],
+border: [ { color: 0xFFBBDEFB, width: 1.0 } ], // 浅粉边框 -> 浅蓝边框 (过滤器面板)
+boxShadow: [ { color: 0x282196F3, blurRadius: 14.0 } ], // 透明粉阴影 -> 透明蓝 (过滤器面板)
+},
+child: ListView(
+children: [
+...for group in data.home.filters:
+Container(height: 39.0, child: FilterRow(group: group)),
+],
+),
+),
+false: SizedBoxShrink(),
+},
+],
+),
+);
+
+// --------------------- 顶部栏（站源名 + 所有工具按钮）---------------------
+// 站源名组件（带"切换站源"提示）
+widget SectionTitleSource = GestureDetector(
+onTap: event "showSourcePicker" {},
+child: Column(
+mainAxisSize: "min",
+crossAxisAlignment: "start",
+children: [
+Text(
+text: switch data.home.source.name {
+"": "蓝调片库", // 粉色片库 -> 蓝调片库
+default: data.home.source.name,
+},
+maxLines: 1,
+overflow: "ellipsis",
+style: { color: 0xFF01579B, fontSize: 16.0, fontWeight: "w900" }, // 暗色文本 -> DarkerBlue
+),
+Padding(
+padding: [0.0, 1.0, 0.0, 0.0],
+child: Text(
+text: "💙切换站源", // 💗切换站源 -> 💙切换站源
+maxLines: 1,
+overflow: "ellipsis",
+style: { color: 0xFF2196F3, fontSize: 12.0, fontWeight: "w600" }, // 粉色文案 -> 主天蓝
+),
+),
+],
+),
+);
+
+// 紧凑工具栏（竖屏）- 横向滚动
+widget SectionActionsCompact = ListView(
+scrollDirection: "horizontal",
+shrinkWrap: true,
+children: [
+switch data.home.hasManyClasses {
+true: Padding(padding: [0.0, 0.0, 1.0, 0.0], child: TinyToolButton(icon: data.home.icons.expand, action: event "showCategoryPicker" {})),
+false: SizedBoxShrink(),
+},
+switch data.home.hasFilters {
+true: Padding(padding: [0.0, 0.0, 1.0, 0.0], child: TinyToolButton(icon: data.home.icons.filter, action: event "toggleFilters" {})),
+false: SizedBoxShrink(),
+},
+Padding(padding: [0.0, 0.0, 1.0, 0.0], child: TinyToolButton(icon: data.home.icons.api, action: event "showApiConfigPicker" {})),
+Padding(padding: [0.0, 0.0, 1.0, 0.0], child: TinyToolButton(icon: data.home.icons.search, action: event "openSearch" {})),
+Padding(padding: [0.0, 0.0, 1.0, 0.0], child: TinyToolButton(icon: data.home.icons.push, action: event "openPush" {})),
+Padding(padding: [0.0, 0.0, 1.0, 0.0], child: TinyToolButton(icon: data.home.icons.history, action: event "openHistory" {})),
+Padding(padding: [0.0, 0.0, 1.0, 0.0], child: TinyToolButton(icon: data.home.icons.favorite, action: event "openFavorite" {})),
+TinyToolButton(icon: data.home.icons.refresh, action: event "refresh" {}),
+],
+);
+
+// 宽屏工具栏（横屏/平板）- 横向滚动
+widget SectionActionsWide = ListView(
+scrollDirection: "horizontal",
+shrinkWrap: true,
+children: [
+switch data.home.hasManyClasses {
+true: Padding(padding: [0.0, 0.0, 3.0, 0.0], child: TinyToolButton(icon: data.home.icons.expand, action: event "showCategoryPicker" {})),
+false: SizedBoxShrink(),
+},
+switch data.home.hasFilters {
+true: Padding(padding: [0.0, 0.0, 3.0, 0.0], child: TinyToolButton(icon: data.home.icons.filter, action: event "toggleFilters" {})),
+false: SizedBoxShrink(),
+},
+Padding(padding: [0.0, 0.0, 3.0, 0.0], child: TinyToolButton(icon: data.home.icons.layout, action: event "showDisplayStylePicker" {})),
+Padding(padding: [0.0, 0.0, 3.0, 0.0], child: TinyToolButton(icon: data.home.icons.source, action: event "showSourcePicker" {})),
+Padding(padding: [0.0, 0.0, 3.0, 0.0], child: TinyToolButton(icon: data.home.icons.api, action: event "showApiConfigPicker" {})),
+Padding(padding: [0.0, 0.0, 3.0, 0.0], child: TinyToolButton(icon: data.home.icons.search, action: event "openSearch" {})),
+Padding(padding: [0.0, 0.0, 3.0, 0.0], child: TinyToolButton(icon: data.home.icons.push, action: event "openPush" {})),
+Padding(padding: [0.0, 0.0, 3.0, 0.0], child: TinyToolButton(icon: data.home.icons.history, action: event "openHistory" {})),
+Padding(padding: [0.0, 0.0, 3.0, 0.0], child: TinyToolButton(icon: data.home.icons.favorite, action: event "openFavorite" {})),
+TinyToolButton(icon: data.home.icons.refresh, action: event "refresh" {}),
+],
+);
+
+// 顶部栏主体
+widget RecommendToolbar = Container(
+padding: [14.0, 8.0],
+decoration: {
+type: "box",
+color: 0xFFE3F2FD, // LavenderBlue/AliceBlueish background -> AliceBlueish / Light Pale Blue
+border: [ { color: 0x55BBDEFB, width: 1.0 } ], // 浅粉边框 -> 浅蓝边框
+},
+child: Row(
+children: [
+Container(
+width: 4.0,
+height: 26.0,
+decoration: {
+type: "box",
+gradient: {
+type: "linear",
+begin: { x: 0.0, y: -1.0 },
+end: { x: 0.0, y: 1.0 },
+colors: [0xFF00BFFF, 0xFF01579B], // 粉/深粉渐变 -> DeepSkyBlue/DarkerBlue (顶部栏侧边条)
+},
+borderRadius: [ { x: 2.0 } ],
+},
+),
+Flexible(
+fit: "tight",
+child: Padding(
+padding: [10.0, 0.0],
+child: SectionTitleSource(),
+),
+),
+Expanded(
+child: switch data.home.isLandscape {
+true: SectionActionsWide(),
+false: SectionActionsCompact(),
+},
+),
+],
+),
+);
+
+// --------------------- 卡片样式（片名横向滚动）---------------------
+// 1. PosterCard
+widget PosterCard = GestureDetector(
+onTap: event "openItem" { index: args.item.index },
+onLongPress: event "longPressItem" { index: args.item.index },
+child: Container(
+decoration: {
+type: "box",
+color: 0xFFFFFFFF,
+borderRadius: [ { x: 17.0 } ],
+border: [ { color: 0xFFBBDEFB, width: 1.0 } ], // 浅粉边框 -> 浅蓝边框 (Grid卡片)
+boxShadow: [ { color: 0x3D2196F3, blurRadius: 15.0, offset: { x: 0.0, y: 8.0 } } ], // 透明粉阴影 -> 透明蓝
+},
+child: ClipRRect(
+borderRadius: [ { x: 17.0 } ],
+child: Stack(
+fit: "expand",
+children: [
+T4Image(url: args.item.pic),
+Container(
+decoration: {
+type: "box",
+gradient: {
+type: "linear",
+begin: { x: 0.0, y: -1.0 },
+end: { x: 0.0, y: 1.0 },
+colors: [0x00000000, 0x05000000, 0xC901579B], // 透明粉蒙层结束 -> 透明深蓝
+},
+},
+),
+Align(
+alignment: { x: -1.0, y: 1.0 },
+child: Padding(
+padding: [12.0, 12.0, 12.0, 13.0],
+child: Column(
+mainAxisSize: "min",
+crossAxisAlignment: "start",
+children: [
+SingleChildScrollView(
+scrollDirection: "horizontal",
+child: Text(
+text: args.item.name,
+maxLines: 1,
+style: { color: 0xFFFFFFFF, fontSize: 13.0, fontWeight: "w900", height: 1.05 },
+),
+),
+switch args.item.remarks {
+"": SizedBoxShrink(),
+default: Padding(
+padding: [0.0, 5.0, 0.0, 0.0],
+child: Text(
+text: args.item.remarks,
+maxLines: 1,
+overflow: "ellipsis",
+style: { color: 0xFF90CAF9, fontSize: 11.0, fontWeight: "w600" }, // 浅粉 -> 浅蓝 (remarks文本 Grid)
+),
+),
+},
+],
+),
+),
+),
+],
+),
+),
+),
+);
+
+// 2. LargePosterCard
+widget LargePosterCard = GestureDetector(
+onTap: event "openItem" { index: args.item.index },
+onLongPress: event "longPressItem" { index: args.item.index },
+child: Container(
+decoration: {
+type: "box",
+color: 0xFFFFFFFF,
+borderRadius: [ { x: 21.0 } ],
+border: [ { color: 0xFF90CAF9, width: 1.0 } ], // 浅粉边框 -> 浅蓝边框 (LargeGrid卡片)
+boxShadow: [ { color: 0x3D2196F3, blurRadius: 20.0, offset: { x: 0.0, y: 10.0 } } ], // 透明粉阴影 -> 透明蓝
+},
+child: ClipRRect(
+borderRadius: [ { x: 21.0 } ],
+child: Stack(
+fit: "expand",
+children: [
+T4Image(url: args.item.pic),
+Container(
+decoration: {
+type: "box",
+gradient: {
+type: "linear",
+begin: { x: 0.0, y: -1.0 },
+end: { x: 0.0, y: 1.0 },
+colors: [0x00000000, 0x11000000, 0xDA01579B], // 透明粉蒙层结束 -> 透明深蓝
+},
+},
+),
+Align(
+alignment: { x: -1.0, y: 1.0 },
+child: Padding(
+padding: [15.0],
+child: Column(
+mainAxisSize: "min",
+crossAxisAlignment: "start",
+children: [
+SingleChildScrollView(
+scrollDirection: "horizontal",
+child: Text(
+text: args.item.name,
+maxLines: 1,
+style: { color: 0xFFFFFFFF, fontSize: 16.0, fontWeight: "w900", height: 1.08 },
+),
+),
+switch args.item.remarks {
+"": SizedBoxShrink(),
+default: Padding(
+padding: [0.0, 5.0, 0.0, 0.0],
+child: Text(
+text: args.item.remarks,
+maxLines: 1,
+overflow: "ellipsis",
+style: { color: 0xFF90CAF9, fontSize: 9.0 }, // 浅粉 -> 浅蓝 (remarks文本 LargeGrid)
+),
+),
+},
+],
+),
+),
+),
+],
+),
+),
+),
+);
+
+// 3. BannerCard
+widget BannerCard = GestureDetector(
+onTap: event "openItem" { index: args.item.index },
+onLongPress: event "longPressItem" { index: args.item.index },
+child: Container(
+padding: [9.0],
+decoration: {
+type: "box",
+gradient: {
+type: "linear",
+begin: { x: -1.0, y: 0.0 },
+end: { x: 1.0, y: 0.0 },
+colors: [0xFFFFFFFF, 0xFFE1F5FE], // 景: 白/浅粉 -> 白/LightSkyBlue (Banner卡片景)
+},
+borderRadius: [ { x: 16.0 } ],
+border: [ { color: 0xFFBBDEFB, width: 1.0 } ], // 浅粉边框 -> 浅蓝边框 (Banner卡片)
+boxShadow: [ { color: 0x3D2196F3, blurRadius: 12.0, offset: { x: 0.0, y: 5.0 } } ], // 透明粉阴影 -> 透明蓝
+},
+child: Row(
+children: [
+AspectRatio(
+aspectRatio: 0.60,
+child: ClipRRect(
+borderRadius: [ { x: 11.0 } ],
+child: T4Image(url: args.item.pic),
+),
+),
+Expanded(
+child: Padding(
+padding: [14.0, 3.0],
+child: Column(
+mainAxisSize: "min",
+crossAxisAlignment: "start",
+children: [
+SingleChildScrollView(
+scrollDirection: "horizontal",
+child: Text(
+text: args.item.name,
+maxLines: 1,
+style: { color: 0xFF01579B, fontSize: 15.0, fontWeight: "w900" }, // 暗色文本 -> DarkerBlue (卡片名 Banner)
+),
+),
+switch args.item.remarks {
+"": SizedBoxShrink(),
+default: Padding(
+padding: [0.0, 6.0, 0.0, 0.0],
+child: Text(
+text: args.item.remarks,
+maxLines: 1,
+overflow: "ellipsis",
+style: { color: 0xFF2196F3, fontSize: 10.0 }, // 粉色 -> 主天蓝 (remarks文本 Banner列表)
+),
+),
+},
+],
+),
+),
+),
+Icon(
+icon: data.home.icons.open,
+fontFamily: "MaterialIcons",
+size: 19.0,
+color: 0xFF2196F3, // 粉色图标 -> 主天蓝图标
+),
+],
+),
+),
+);
+
+// 4. ListCard
+widget ListCard = GestureDetector(
+onTap: event "openItem" { index: args.item.index },
+onLongPress: event "longPressItem" { index: args.item.index },
+child: Container(
+padding: [10.0],
+decoration: {
+type: "box",
+color: 0xFFFFFFFF,
+borderRadius: [ { x: 15.0 } ],
+border: [ { color: 0xFFBBDEFB, width: 1.0 } ], // 浅粉边框 -> 浅蓝边框 (List卡片)
+boxShadow: [ { color: 0x3D2196F3, blurRadius: 10.0, offset: { x: 0.0, y: 5.0 } } ], // 透明粉阴影 -> 透明蓝
+},
+child: Row(
+children: [
+AspectRatio(
+aspectRatio: 0.60,
+child: ClipRRect(
+borderRadius: [ { x: 11.0 } ],
+child: T4Image(url: args.item.pic),
+),
+),
+Expanded(
+child: Padding(
+padding: [15.0, 5.0],
+child: Column(
+mainAxisSize: "min",
+crossAxisAlignment: "start",
+children: [
+SingleChildScrollView(
+scrollDirection: "horizontal",
+child: Text(
+text: args.item.name,
+maxLines: 1,
+style: { color: 0xFF01579B, fontSize: 15.0, fontWeight: "w900" }, // 暗色文本 -> DarkerBlue (卡片名 List)
+),
+),
+switch args.item.remarks {
+"": SizedBoxShrink(),
+default: Padding(
+padding: [0.0, 7.0, 0.0, 0.0],
+child: Text(
+text: args.item.remarks,
+maxLines: 1,
+overflow: "ellipsis",
+style: { color: 0xFF2196F3, fontSize: 10.0 }, // 粉色 -> 主天蓝 (remarks文本 List列表)
+),
+),
+},
+],
+),
+),
+),
+],
+),
+),
+);
+
+// 5. CompactCard
+widget CompactCard = GestureDetector(
+onTap: event "openItem" { index: args.item.index },
+onLongPress: event "longPressItem" { index: args.item.index },
+child: Container(
+padding: [8.0],
+decoration: {
+type: "box",
+color: 0xFFFFFFFF,
+borderRadius: [ { x: 12.0 } ],
+border: [ { color: 0xFFBBDEFB, width: 1.0 } ], // 浅粉边框 -> 浅蓝边框 (Compact卡片)
+},
+child: Row(
+children: [
+AspectRatio(
+aspectRatio: 0.60,
+child: ClipRRect(
+borderRadius: [ { x: 8.0 } ],
+child: T4Image(url: args.item.pic),
+),
+),
+Container(
+width: 46.0,
+alignment: { x: 0.0, y: 0.0 },
+child: Text(
+text: args.item.rankLabel,
+style: { color: 0xFF2196F3, fontSize: 14.0, fontWeight: "w900" }, // 粉色 -> 主天蓝 (排名文案 Compact)
+),
+),
+Expanded(
+child: SingleChildScrollView(
+scrollDirection: "horizontal",
+child: Text(
+text: args.item.name,
+maxLines: 1,
+style: { color: 0xFF01579B, fontSize: 12.0, fontWeight: "w800" }, // 暗色文本 -> DarkerBlue (卡片名 Compact)
+),
+),
+),
+switch args.item.remarks {
+"": SizedBoxShrink(),
+default: Padding(
+padding: [8.0, 0.0],
+child: Text(
+text: args.item.remarks,
+maxLines: 1,
+overflow: "ellipsis",
+style: { color: 0xFF2196F3, fontSize: 9.0 }, // 粉色 -> 主天蓝 (remarks文本 Compact卡片)
+),
+),
+},
+Icon(
+icon: data.home.icons.open,
+fontFamily: "MaterialIcons",
+size: 17.0,
+color: 0xFF2196F3, // 粉色图标 -> 主天蓝图标
+),
+],
+),
+),
+);
+
+// 6. TextOnlyCard
+widget TextOnlyCard = GestureDetector(
+onTap: event "openItem" { index: args.item.index },
+onLongPress: event "longPressItem" { index: args.item.index },
+child: Container(
+padding: [15.0, 9.0],
+decoration: {
+type: "box",
+gradient: {
+type: "linear",
+begin: { x: -1.0, y: 0.0 },
+end: { x: 1.0, y: 0.0 },
+colors: [0xFFFFFFFF, 0xFFE1F5FE], // 景: 白/浅粉 -> 白/LightSkyBlue (TextOnly卡片景)
+},
+borderRadius: [ { x: 11.0 } ],
+border: [ { color: 0xFFBBDEFB, width: 1.0 } ], // 浅粉边框 -> 浅蓝边框 (TextOnly卡片)
+},
+child: Row(
+children: [
+Container(
+width: 45.0,
+child: Text(
+text: args.item.rankLabel,
+style: { color: 0xFF2196F3, fontSize: 18.0, fontWeight: "w900" }, // 粉色 -> 主天蓝 (排名文案 TextOnly)
+),
+),
+Expanded(
+child: SingleChildScrollView(
+scrollDirection: "horizontal",
+child: Padding(
+padding: [10.0, 0.0],
+child: Text(
+text: args.item.name,
+maxLines: 1,
+style: { color: 0xFF01579B, fontSize: 13.0, fontWeight: "w800" }, // 暗色文本 -> DarkerBlue (卡片名 TextOnly)
+),
+),
+),
+),
+switch args.item.remarks {
+"": SizedBoxShrink(),
+default: Text(
+text: args.item.remarks,
+maxLines: 1,
+overflow: "ellipsis",
+style: { color: 0xFF2196F3, fontSize: 9.0 }, // 粉色 -> 主天蓝 (remarks文本 TextOnly卡片)
+),
+},
+],
+),
+),
+);
+
+// 7. WideCollectionCard
+widget WideCollectionCard = GestureDetector(
+onTap: event "openItem" { index: args.item.index },
+onLongPress: event "longPressItem" { index: args.item.index },
+child: Container(
+decoration: {
+type: "box",
+gradient: {
+type: "linear",
+begin: { x: -1.0, y: -1.0 },
+end: { x: 1.0, y: 1.0 },
+colors: [0xFFFFFFFF, 0xFFE1F5FE], // 景: 白/浅粉 -> 白/LightSkyBlue (WideCollection卡片景)
+},
+borderRadius: [ { x: 18.0 } ],
+border: [ { color: 0xFF90CAF9, width: 1.0 } ], // 浅粉边框 -> 浅蓝边框 (WideCollection卡片)
+boxShadow: [ { color: 0x3D2196F3, blurRadius: 15.0, offset: { x: 0.0, y: 7.0 } } ], // 透明粉阴影 -> 透明蓝
+},
+child: ClipRRect(
+borderRadius: [ { x: 18.0 } ],
+child: Row(
+children: [
+AspectRatio(
+aspectRatio: 0.60,
+child: T4Image(url: args.item.pic),
+),
+Expanded(
+child: Padding(
+padding: [10.0],
+child: Column(
+mainAxisSize: "min",
+crossAxisAlignment: "start",
+children: [
+SingleChildScrollView(
+scrollDirection: "horizontal",
+child: Text(
+text: args.item.name,
+maxLines: 1,
+style: { color: 0xFF01579B, fontSize: 16.0, fontWeight: "w900", height: 1.05 }, // 暗色文本 -> DarkerBlue (卡片名 WideCollection)
+),
+),
+switch args.item.remarks {
+"": SizedBoxShrink(),
+default: Padding(
+padding: [0.0, 5.0, 0.0, 0.0],
+child: Text(
+text: args.item.remarks,
+maxLines: 1,
+overflow: "ellipsis",
+style: { color: 0xFF2196F3, fontSize: 10.0 }, // 粉色 -> 主天蓝 (remarks文本 WideCollection列表)
+),
+),
+},
+],
+),
+),
+),
+Padding(
+padding: [14.0],
+child: Icon(
+icon: data.home.icons.open,
+fontFamily: "MaterialIcons",
+size: 21.0,
+color: 0xFF2196F3, // 粉色图标 -> 主天蓝图标
+),
+),
+],
+),
+),
+),
+);
+
+// --------------------- 卡片选择器 ---------------------
+widget ThemeItem = switch data.home.displayStyle {
+"grid": PosterCard(item: args.item),
+"largeGrid": LargePosterCard(item: args.item),
+"banner": BannerCard(item: args.item),
+"list": ListCard(item: args.item),
+"list2": CompactCard(item: args.item),
+"textList": TextOnlyCard(item: args.item),
+"card": WideCollectionCard(item: args.item),
+default: PosterCard(item: args.item),
+};
+
+// --------------------- 空状态 ---------------------
+widget EmptyState = switch data.home.loading {
+true: Center(
+child: Text(
+text: "正在准备蓝调片单…", // 粉色片单 -> 蓝调片单
+style: { color: 0xFF2196F3, fontSize: 13.0, fontWeight: "w800" }, // 粉色 -> 主天蓝
+),
+),
+false: switch data.home.errorMessage {
+"": Center(
+child: Text(
+text: "暂无可展示内容",
+style: { color: 0xFF2196F3, fontSize: 13.0 }, // 粉色 -> 主天蓝
+),
+),
+default: GestureDetector(
+onTap: event "refresh" {},
+child: Center(
+child: Text(
+text: data.home.errorMessage,
+maxLines: 2,
+overflow: "ellipsis",
+style: { color: 0xFF2196F3, fontSize: 12.0 }, // 粉色 -> 主天蓝
+),
+),
+),
+},
+};
+
+// --------------------- 根布局 ---------------------
+widget root = Container(
+decoration: {
+type: "box",
+gradient: {
+type: "linear",
+begin: { x: -1.0, y: -1.0 },
+end: { x: 1.0, y: 1.0 },
+colors: [
+0xFFE1F5FE, // 浅粉 -> LightSkyBlue
+0xFFFFFFFF, // 白
+0xFFBBDEFB, // 浅粉 -> PaleBlue
+],
+stops: [0.0, 0.5, 1.0],
+},
+},
+child: AnimationDefaults(
+duration: 360,
+curve: "easeOutCubic",
+child: PeekStickyGrid(
+heroHeight: switch data.home.hasRecommend {
+true: switch data.home.gridColumns {
+3: 270.0,
+4: 280.0,
+5: 290.0,
+6: 300.0,
+default: 230.0,
+},
+false: 0.0,
+},
+pinnedHeight: data.home.stickyHeaderHeight,
+sectionHeight: 64.0,
+crossAxisCount: switch data.home.displayStyle {
+"grid": data.home.gridColumns,
+"largeGrid": data.home.largeGridColumns,
+"banner": 1,
+"list": 1,
+"list2": 1,
+"textList": 1,
+"card": 1,
+default: data.home.gridColumns,
+},
+childAspectRatio: switch data.home.displayStyle {
+"grid": 0.63,
+"largeGrid": 0.56,
+"banner": data.home.wideListRatio,
+"list": data.home.wideListRatio,
+"list2": data.home.textListRatio,
+"textList": data.home.textListRatio,
+"card": data.home.wideListRatio,
+default: 0.55,
+},
+mainAxisSpacing: 13.0,
+crossAxisSpacing: 11.0,
+horizontalPadding: 14.0,
+bottomPadding: 96.0,
+hero: switch data.home.hasRecommend {
+true: PeekCarousel(
+autoPlay: true,
+style: "stack",
+showIndicators: false,
+interval: 4300,
+viewportFraction: 1.0,
+stackScale: 0.84,
+stackOpacity: 1.0,
+stackOffset: 0.24,
+stackRotation: 0.022,
+activeColor: 0xFF2196F3, // 轮播指示器：粉色 -> 主天蓝
+inactiveColor: 0x55BBDEFB, // 轮播指示器：浅粉 -> 浅蓝
+children: [
+...for item in data.home.home.recommend:
+HeroPoster(item: item),
+],
+),
+false: SizedBoxShrink(),
+},
+pinnedHeader: CategoryHeader(),
+sectionHeader: RecommendToolbar(),
+empty: EmptyState(),
+children: [
+...for item in data.home.items:
+ThemeItem(item: item),
+],
+),
+),
+);

@@ -1,0 +1,43 @@
+插件独立升级规则（schema 2）
+
+1. 本体 versionCode 与插件版本独立。普通本体升级不改变 hostApi，不要求重装插件。
+2. 发布版本与接口版本分开管理。`dist/versions.json` 记录本体版本，以及每种插件、每个 ABI 的独立语义版本。发布脚本根据上次基线中的实际文件摘要自动递增变化项的 patch 号；接口版本只在接口语义不兼容时提升。
+3. hostApi、插件 api 仅在接口语义发生不兼容变化时提升。实际 DEX 接口与资源依赖还会自动检查，防止漏改版本导致启动崩溃。
+4. 界面、运行时之间允许缺省安装；同时安装时，实际互相调用的接口必须兼容。新插件如果要调用旧本体没有的方法，则需要先更新本体。
+5. 共享二进制名称保持稳定，关闭跨边界优化。R8 继续裁剪无用代码；独立能力包继续加密并由发行证书签名。不要重新打开全局名称混淆或资源裁剪，否则会破坏已发布插件。
+6. resource-ids.txt 保留已分配的 Android 资源编号。package-mobile.ps1 会合并本次新增编号，发布时应把这个文件与代码一起提交。不要删除历史编号或手工重排。
+7. 加密材料从同一发行私钥稳定派生，clean、换构建机不会让已装插件失效。更换发行密钥属于显式不兼容迁移。
+8. 插件加载缓存按插件内容摘要命名，更新本体不会清空用户安装的插件。安装新版插件会原位替换同一个插件文件。
+9. schema 1 是此前按整批构建锁定的测试格式，需换成 schema 2 一次。不能直接放宽旧格式校验，因为旧混淆符号不保证兼容。
+10. 构建工具可能在本体和可选能力之间共享 synthetic 类。打包时按内容摘要重命名，并向各组件放入其需要的传递依赖；旧插件保有旧实现，不依赖本体恰好带着同名生成类。不要恢复“所有 synthetic 都只放本体”的规则。
+11. synthetic 类按“自身内容 + 所引用 synthetic 的新名”逐个命名（互相引用的一组一起算），不再用全应用一个哈希；否则任意新增一个 lambda 都会让所有插件改名、全量升版。每个组件的 DEX 按类名重新打包，不沿用 R8 的分片。
+12. 发布比较用插件清单里的 contentSha256：逐类摘要（重新推导 synthetic 名、const-string/jumbo 视同 const-string）加非 DEX 文件摘要，与 DEX 布局无关。基线 state.json 带 "fingerprintScheme": "content-v1"；没有这个标记的旧基线，CI 会下载对应 Release 的插件，用 `:app-mobile:pluginContentDigests` 解密算出摘要后迁移，版本号保持不变。
+13. 更新日志 ChangelogData 由 git log 生成，属于界面插件；只改本体的提交也会让 ui 升一次版。release 包不写入 VCS 信息，避免每个提交都被当作本体变化。
+
+每次发布运行 `tools/package-mobile.ps1`。脚本默认从 GitHub 最新正式 Release 恢复组件基线，并先生成与 CI 相同的更新日志；没有正式 Release 时从无指纹基线的 `1.0.0` 开始，首次发布会包含本体和全部插件。需要离线排查时可传 `-LocalBaseline` 使用本地 `dist/` 状态。之后新版本只在 `dist/releases/<时间>/` 放有变化的组件；仅插件变化时不附带本体 APK。`dist/baseline/` 保存本地已有的组件包，`dist/versions.json` 保存已发布版本。无内容变化时会生成包含 `release.json`、`mobile-release-state.json`、`SHA256SUMS` 的空增量目录，不会重复发布二进制。
+
+自动 Release 标签的流水号从当前软件版本对应的最高正式标签递增；清空该版本全部 Release 和标签后，下一次发布从 `build.1` 重新开始。流水号与本体、插件的语义版本独立。
+
+本地与 CI 发布统一使用 Temurin JDK `21.0.13+9`、`SOURCE_DATE_EPOCH=0` 和 `PYTHONHASHSEED=0`。前者消除 Python `.pyc` 的源码时间戳变化，后者固定 Python 3.10 对集合常量的序列化顺序，避免无内容变化也误增 Python 插件版本。CI 打 `jsonpath` wheel 时固定 `pip==26.2`、`setuptools==84.1.0` 并关闭构建隔离；否则 pip 会自动安装最新 setuptools，wheel 字节随 runner 镜像漂移，同样会误增 Python 插件版本。Windows 本地可通过 `JAVA_HOME` 指定 JDK；脚本会在 `.jdks` 和 Eclipse Adoptium 默认安装目录中查找。不要改变这些构建参数。
+
+插件管理页显示本体版本及已安装插件的语义版本和 ABI。`versionCode`、`versionName`、`hostApi`、`pluginApi` 与发布版本各自用途不同，勿混为一谈。
+
+验证重点：先安装旧构建本体和所需插件，记录插件摘要；只覆盖安装新本体，检查摘要完全不变、插件仍加载，再执行各运行时并进入设置页。之后只更新一个插件，确认其余插件摘要不变。
+
+边界回归：gradlew.bat :app-mobile:testIndependentPluginBoundary --offline。该任务用真实 DEX 验证共享类的传递依赖、空本体不依赖可选 UI、类型引用重写、不同实现共存，以及接口声明不受内部生成类变化影响。
+
+扩展插件（插件市场的基础）
+
+14. 扩展插件是本体清单之外的功能插件，例如「追剧」。代码放在 `app-mobile/src/main/java/com/github/tvbox/osc/mobile/ext/<id>/`，`<id>` 只用小写字母和数字。打包时这个包自动成为插件 `<id>`，gradle 和发布脚本都不用改。
+15. 每个扩展目录必须有：`PluginEntry.kt`（类名固定 `com.github.tvbox.osc.mobile.ext.<id>.PluginEntry`，无参构造，实现 `MobileExtension`）和 `plugin.properties`（`title`、`description`，写进插件签名清单，插件管理页显示）。首次发布前在 `versions.json` 的 `extensions` 里加一行该扩展的版本。
+16. 扩展通过 `ExtensionRegistry` 登记入口：设置项（`settingsEntry`）、整页（`page`）、底部/侧边导航（`navTab`）、站源详情页签（`detailTab`）、TMDB 影片页玻璃按钮和面板（`tmdbAction`）、播放进度（`playbackListener`）、无站源时的优先搜索源（`playSource`）。界面插件只读这个登记表，不写死任何扩展的名字；没装扩展，对应入口不存在。
+17. 本体和界面插件、其他插件都不能引用扩展里的类，否则打包会失败（"must not reference extension"）。扩展可以引用本体和界面插件的公开类，这些引用会记进扩展的 imports，界面插件删掉或改签名时扩展会被判为不兼容、启动时跳过，不会闪退。
+18. `com.github.tvbox.osc.mobile.extension` 是本体与所有扩展之间的接口：只能新增，不能删除、改名或改签名。需要不兼容修改时提升 `versions.json` 的 `extensionApi`，所有扩展需要重新发布。
+19. 正式包启动时，本体扫描已安装插件目录里不在本体清单中的 `.koreplugin` 文件，签名清单 `kind` 为 `extension` 的作为扩展加载；本体 APK 里不出现任何扩展的 id。扩展依赖的插件（通常是界面插件）没装时，它会被跳过，并在插件管理页显示原因。
+20. debug 包不拆插件：`BuildConfig.DEBUG_EXTENSIONS` 由构建脚本按 `ext/` 下的目录生成，源码里的扩展全部加载。
+21. 新增扩展的首个版本从 1.0.0 开始，发布脚本不要求迁移；删除或新增内置插件仍需显式迁移。
+22. 目前扩展仍须用官方发行证书签名并用发行密钥加密，第三方开发者写的插件需要经官方打包签发后才能安装。
+
+播放器增量发布：media3/ijk 按源码及真实依赖输入判断是否需要比较新包。输入不变且已发布包与新本体、最终插件组合兼容时，保留原版本、原包和原指纹，不能把整包 R8 漂移当作插件功能更新。native/资源或解密 guard 变化属于真实依赖变化，正常重新封包；新接口要求也正常使用新构建。完整规则、历史证据和回归方法见 docs/player-plugin-release.md。
+
+发布基线必须来自最近含 mobile-release-state.json 的产品 Release，并按每个插件的精确版本跨历史 Release 恢复原包；工具链或不含状态的新 Release 不得清空版本历史。发布计划的 pluginDecisions 和 ignoredBuildDrift 记录更新或复用依据，CI 将计划保存为 component-release-decisions 构建产物。

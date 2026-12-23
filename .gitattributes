@@ -1,0 +1,4 @@
+# Runtime bytecode and raw asset fingerprints must match Windows and Linux builds.
+pyramid/src/python/** text eol=lf
+app-mobile/src/main/assets/** text=auto eol=lf
+core/src/main/assets/** text=auto eol=lf

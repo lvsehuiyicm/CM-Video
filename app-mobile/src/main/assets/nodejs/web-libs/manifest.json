@@ -1,0 +1,44 @@
+[
+  {
+    "file": "react.production.min.js",
+    "request": "https://lib.baomitu.com/react/18.2.0/umd/react.production.min.js",
+    "source": "https://lib.baomitu.com/react/18.2.0/umd/react.production.min.js",
+    "bytes": 10737,
+    "sha256": "4b4969fa4ef3594324da2c6d78ce8766fbbc2fd121fff395aedf997db0a99a06"
+  },
+  {
+    "file": "react-dom.production.min.js",
+    "request": "https://lib.baomitu.com/react-dom/18.2.0/umd/react-dom.production.min.js",
+    "source": "https://lib.baomitu.com/react-dom/18.2.0/umd/react-dom.production.min.js",
+    "bytes": 131882,
+    "sha256": "21758ed084cd0e37e735722ee4f3957ea960628a29dfa6c3ce1a1d47a2d6e4f7"
+  },
+  {
+    "file": "axios.min.js",
+    "request": "https://lib.baomitu.com/axios/0.26.0/axios.min.js",
+    "source": "https://lib.baomitu.com/axios/0.26.0/axios.min.js",
+    "bytes": 17753,
+    "sha256": "9de7375b7afd386e037872a35af5aa58e089986cfe9e5e2c783976528efb5f2f"
+  },
+  {
+    "file": "dayjs.min.js",
+    "request": "https://lib.baomitu.com/dayjs/1.10.8/dayjs.min.js",
+    "source": "https://lib.baomitu.com/dayjs/1.10.8/dayjs.min.js",
+    "bytes": 6494,
+    "sha256": "0cb46af5dfac6a4f8315df6d367b620e16e2b76029d8306555f87b97da3e2cd3"
+  },
+  {
+    "file": "antd.min.js",
+    "request": "https://lib.baomitu.com/antd/5.25.0/antd.min.js",
+    "source": "https://lib.baomitu.com/antd/5.25.0/antd.min.js",
+    "bytes": 1546818,
+    "sha256": "6b78c074495ba9395628f85a7bb9af1d76acadff12d90cf1bfe1cd20023acd73"
+  },
+  {
+    "file": "reset.min.css",
+    "request": "https://lib.baomitu.com/antd/5.25.0/reset.min.css",
+    "source": "https://lib.baomitu.com/antd/5.25.0/reset.min.css",
+    "bytes": 2962,
+    "sha256": "032064be2fa88a51346e05fa5ca38b80429a1c6e61fcfff40df882932818a4f1"
+  }
+]

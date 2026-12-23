@@ -1,0 +1,15 @@
+rootProject.name = "Koreplay"
+include ':core'
+include ':app-mobile'
+include ':player'
+include ':quickjs'
+include ':pyramid'
+
+// Only the mobile playback flavor consumes these source modules.
+['common', 'container', 'datasource', 'database', 'decoder', 'extractor',
+ 'exoplayer', 'ui', 'datasource_rtmp', 'exoplayer_dash', 'exoplayer_hls',
+ 'exoplayer_rtsp', 'decoder_ffmpeg'].each { module ->
+    def projectName = ':mobile-media3-' + module.replace('_', '-')
+    include projectName
+    project(projectName).projectDir = file('third_party/media3/libraries/' + module)
+}

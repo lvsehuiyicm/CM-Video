@@ -1,0 +1,708 @@
+// ANIBK CYBER CATALOG
+// 用户主题示例：只使用 ModeShellPro 已开放的 RFW 数据和事件。
+// 风格参考：深海蓝黑背景、青色发光描边、资料库标题、三列高密度番组卡。
+// 没有伪造搜索框；分类、筛选、布局切换、刷新和详情点击都调用真实壳子能力。
+import core.widgets;
+import peek.home;
+
+// 顶部资料库招牌。右侧按钮只有分类较多时才显示，并打开原生分类选择器。
+widget BrandPanel = Container(
+  padding: [ 18.0, 18.0, 18.0, 14.0 ],
+  decoration: {
+    type: "box",
+    gradient: {
+      type: "linear",
+      begin: { x: -1.0, y: -1.0 },
+      end: { x: 1.0, y: 1.0 },
+      colors: [ 0xFF03111D, 0xFF061C2A, 0xFF020A12 ],
+    },
+    border: [ { color: 0x5539DDF5, width: 1.0 } ],
+    boxShadow: [ { color: 0x5521CBE7, blurRadius: 24.0 } ],
+  },
+  child: Column(
+    crossAxisAlignment: "start",
+    children: [
+      Row(
+        children: [
+          Expanded(
+            child: Column(
+              mainAxisSize: "min",
+              crossAxisAlignment: "start",
+              children: [
+                Text(
+                  text: "ANIBK 番组百科",
+                  maxLines: 1,
+                  overflow: "ellipsis",
+                  style: {
+                    color: 0xFF6DE7FF,
+                    fontSize: 28.0,
+                    fontWeight: "w900",
+                    letterSpacing: 1.0,
+                    shadows: [ { color: 0xAA20C7F2, blurRadius: 14.0 } ],
+                  },
+                ),
+                Padding(
+                  padding: [ 0.0, 10.0, 0.0, 0.0 ],
+                  child: Container(height: 1.0, color: 0x6649DDF4),
+                ),
+                Padding(
+                  padding: [ 0.0, 10.0, 0.0, 0.0 ],
+                  child: Text(
+                    text: "CYBER ANIME DATABASE / MODE SHELL",
+                    maxLines: 1,
+                    overflow: "ellipsis",
+                    style: {
+                      color: 0xFF83B6C7,
+                      fontSize: 10.0,
+                      fontWeight: "w700",
+                      letterSpacing: 1.4,
+                      fontFamily: "monospace",
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+          switch data.home.hasManyClasses {
+            true: GestureDetector(
+              onTap: event "showCategoryPicker" {},
+              child: Container(
+                width: 104.0,
+                height: 64.0,
+                margin: [ 14.0, 0.0, 0.0, 0.0 ],
+                alignment: { x: 0.0, y: 0.0 },
+                decoration: {
+                  type: "box",
+                  color: 0x44091F2D,
+                  border: [ { color: 0x9954DDF4, width: 1.0 } ],
+                  boxShadow: [ { color: 0x443ADAF3, blurRadius: 12.0 } ],
+                },
+                child: Text(
+                  text: "展开分类",
+                  style: { color: 0xFFE7FBFF, fontSize: 16.0, fontWeight: "w900" },
+                ),
+              ),
+            ),
+            false: SizedBoxShrink(),
+          },
+        ],
+      ),
+      Padding(
+        padding: [ 0.0, 15.0, 0.0, 0.0 ],
+        child: Row(
+          children: [
+            Container(
+              padding: [ 10.0, 6.0 ],
+              decoration: {
+                type: "box",
+                color: 0x3318CDEB,
+                border: [ { color: 0x7754DDF4, width: 1.0 } ],
+              },
+              child: Text(
+                text: "分类索引",
+                style: { color: 0xFF75DFF2, fontSize: 11.0, fontWeight: "w800" },
+              ),
+            ),
+            Padding(
+              padding: [ 10.0, 0.0, 0.0, 0.0 ],
+              child: Text(
+                text: "真实源数据 · 点击条目进入详情",
+                maxLines: 1,
+                overflow: "ellipsis",
+                style: { color: 0xFF557E8E, fontSize: 10.0 },
+              ),
+            ),
+          ],
+        ),
+      ),
+    ],
+  ),
+);
+
+widget CategoryTab = GestureDetector(
+  onTap: event "selectType" { typeId: args.item.typeId },
+  child: Container(
+    margin: [ 0.0, 6.0, 8.0, 6.0 ],
+    padding: [ 13.0, 7.0 ],
+    decoration: {
+      type: "box",
+      gradient: switch args.item.selected {
+        true: { type: "linear", colors: [ 0xFF59E5F8, 0xFF28BFD8 ] },
+        false: { type: "linear", colors: [ 0xFF081824, 0xFF06111B ] },
+      },
+      border: [
+        {
+          color: switch args.item.selected { true: 0xFF9AF4FF, false: 0x5547C8DD },
+          width: 1.0,
+        },
+      ],
+      boxShadow: switch args.item.selected {
+        true: [ { color: 0x7735DDF2, blurRadius: 12.0 } ],
+        false: [],
+      },
+    },
+    child: Text(
+      text: args.item.typeName,
+      maxLines: 1,
+      style: {
+        color: switch args.item.selected { true: 0xFF02131C, false: 0xFF86B6C5 },
+        fontSize: 12.0,
+        fontWeight: "w800",
+      },
+    ),
+  ),
+);
+
+widget ToolButton = GestureDetector(
+  onTap: args.action,
+  child: Container(
+    width: 38.0,
+    height: 38.0,
+    margin: [ 2.0 ],
+    alignment: { x: 0.0, y: 0.0 },
+    decoration: {
+      type: "box",
+      color: switch args.active { true: 0xFF32D5EC, false: 0xFF071721 },
+      border: [ { color: 0x7750DDF2, width: 1.0 } ],
+      boxShadow: switch args.active {
+        true: [ { color: 0x7732D5EC, blurRadius: 12.0 } ],
+        false: [],
+      },
+    },
+    child: Icon(
+      icon: args.icon,
+      fontFamily: "MaterialIcons",
+      size: 19.0,
+      color: switch args.active { true: 0xFF03141D, false: 0xFF62DDF2 },
+    ),
+  ),
+);
+
+widget FilterOption = GestureDetector(
+  onTap: event "selectFilter" {
+    key: args.item.filterKey,
+    value: args.item.value,
+  },
+  child: Container(
+    margin: [ 0.0, 4.0, 7.0, 4.0 ],
+    padding: [ 10.0, 5.0 ],
+    decoration: {
+      type: "box",
+      color: switch args.item.selected { true: 0xFF35D9EF, false: 0xFF071620 },
+      border: [ { color: 0x6646D7ED, width: 1.0 } ],
+    },
+    child: Text(
+      text: args.item.name,
+      maxLines: 1,
+      style: {
+        color: switch args.item.selected { true: 0xFF02131B, false: 0xFF75A7B8 },
+        fontSize: 10.0,
+        fontWeight: "w700",
+      },
+    ),
+  ),
+);
+
+widget FilterLine = Row(
+  children: [
+    Container(
+      width: 64.0,
+      child: Text(
+        text: args.group.name,
+        maxLines: 1,
+        overflow: "ellipsis",
+        style: { color: 0xFF53DDF2, fontSize: 10.0, fontWeight: "w800" },
+      ),
+    ),
+    Expanded(
+      child: ListView(
+        scrollDirection: "horizontal",
+        children: [
+          ...for option in args.group.options:
+            FilterOption(item: option),
+        ],
+      ),
+    ),
+    switch args.group.canExpand {
+      true: ToolButton(
+        icon: data.home.icons.expand,
+        active: false,
+        action: event "showFilterPicker" { key: args.group.key },
+      ),
+      false: SizedBoxShrink(),
+    },
+  ],
+);
+
+widget PinnedHeader = Container(
+  color: 0xFF020B12,
+  padding: [ 12.0, 0.0 ],
+  child: Column(
+    children: [
+      Container(
+        height: 54.0,
+        child: Row(
+          children: [
+            Expanded(
+              child: ListView(
+                scrollDirection: "horizontal",
+                children: [
+                  ...for item in data.home.classes:
+                    CategoryTab(item: item),
+                ],
+              ),
+            ),
+            switch data.home.hasManyClasses {
+              true: ToolButton(
+                icon: data.home.icons.expand,
+                active: false,
+                action: event "showCategoryPicker" {},
+              ),
+              false: SizedBoxShrink(),
+            },
+            switch data.home.hasFilters {
+              true: ToolButton(
+                icon: data.home.icons.filter,
+                active: data.home.showFilters,
+                action: event "toggleFilters" {},
+              ),
+              false: SizedBoxShrink(),
+            },
+            ToolButton(
+              icon: data.home.icons.layout,
+              active: false,
+              action: event "showDisplayStylePicker" {},
+            ),
+            ToolButton(
+              icon: data.home.icons.topBar,
+              active: false,
+              action: event "showNativeAppBar" {},
+            ),
+            ToolButton(
+              icon: data.home.icons.refresh,
+              active: false,
+              action: event "refresh" {},
+            ),
+          ],
+        ),
+      ),
+      switch data.home.showFilters {
+        true: Container(
+          height: data.home.filterPanelHeight,
+          padding: [ 4.0, 4.0, 4.0, 6.0 ],
+          decoration: {
+            type: "box",
+            color: 0xFF04121C,
+            border: [ { color: 0x4438D9EF, width: 1.0 } ],
+          },
+          child: ListView(
+            children: [
+              ...for group in data.home.filters:
+                Container(height: 39.0, child: FilterLine(group: group)),
+            ],
+          ),
+        ),
+        false: SizedBoxShrink(),
+      },
+    ],
+  ),
+);
+
+widget CatalogPoster = GestureDetector(
+  onTap: event "openItem" { index: args.item.index },
+  onLongPress: event "longPressItem" { index: args.item.index },
+  child: Container(
+    decoration: {
+      type: "box",
+      color: 0xFF040B14,
+      border: [ { color: 0x7752D8ED, width: 1.0 } ],
+      boxShadow: [ { color: 0x332ED8F0, blurRadius: 9.0 } ],
+    },
+    child: Column(
+      crossAxisAlignment: "start",
+      children: [
+        Expanded(
+          child: Stack(
+            fit: "expand",
+            children: [
+              T4Image(url: args.item.pic),
+              Container(
+                decoration: {
+                  type: "box",
+                  gradient: {
+                    type: "linear",
+                    begin: { x: 0.0, y: -1.0 },
+                    end: { x: 0.0, y: 1.0 },
+                    colors: [ 0x00000000, 0x08000000, 0x99020A11 ],
+                    stops: [ 0.55, 0.76, 1.0 ],
+                  },
+                },
+              ),
+              Align(
+                alignment: { x: -1.0, y: -1.0 },
+                child: Container(
+                  width: 48.0,
+                  height: 42.0,
+                  alignment: { x: 0.0, y: 0.0 },
+                  margin: [ 7.0 ],
+                  decoration: {
+                    type: "box",
+                    color: 0xD9031521,
+                    border: [ { color: 0xAA59E2F6, width: 1.0 } ],
+                    boxShadow: [ { color: 0x6636D8EF, blurRadius: 10.0 } ],
+                  },
+                  child: Text(
+                    text: [ "#", args.item.indexLabel ],
+                    style: {
+                      color: 0xFF8BEAFF,
+                      fontSize: 16.0,
+                      fontWeight: "w900",
+                      fontFamily: "monospace",
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: [ 9.0, 9.0, 9.0, 2.0 ],
+          child: Text(
+            text: args.item.name,
+            maxLines: 2,
+            overflow: "ellipsis",
+            style: { color: 0xFFF2FBFF, fontSize: 13.0, fontWeight: "w900" },
+          ),
+        ),
+        Padding(
+          padding: [ 9.0, 3.0, 9.0, 10.0 ],
+          child: Text(
+            text: args.item.remarks,
+            maxLines: 1,
+            overflow: "ellipsis",
+            style: { color: 0xFF658899, fontSize: 9.0 },
+          ),
+        ),
+      ],
+    ),
+  ),
+);
+
+widget CatalogRow = GestureDetector(
+  onTap: event "openItem" { index: args.item.index },
+  child: Container(
+    padding: [ 9.0 ],
+    decoration: {
+      type: "box",
+      color: 0xFF04101A,
+      border: [ { color: 0x6652D8ED, width: 1.0 } ],
+    },
+    child: Row(
+      children: [
+        Container(width: 112.0, child: T4Image(url: args.item.pic)),
+        Container(
+          width: 58.0,
+          alignment: { x: 0.0, y: 0.0 },
+          child: Text(
+            text: args.item.rankLabel,
+            style: { color: 0xFF58DFF4, fontSize: 21.0, fontWeight: "w900" },
+          ),
+        ),
+        Expanded(
+          child: Column(
+            mainAxisSize: "min",
+            crossAxisAlignment: "start",
+            children: [
+              Text(
+                text: args.item.name,
+                maxLines: 1,
+                overflow: "ellipsis",
+                style: { color: 0xFFF0FAFF, fontSize: 16.0, fontWeight: "w900" },
+              ),
+              Padding(
+                padding: [ 0.0, 6.0, 0.0, 0.0 ],
+                child: Text(
+                  text: args.item.remarks,
+                  maxLines: 1,
+                  overflow: "ellipsis",
+                  style: { color: 0xFF6C94A4, fontSize: 10.0 },
+                ),
+              ),
+            ],
+          ),
+        ),
+        Icon(
+          icon: data.home.icons.open,
+          fontFamily: "MaterialIcons",
+          size: 20.0,
+          color: 0xFF4EDBF1,
+        ),
+      ],
+    ),
+  ),
+);
+
+widget CatalogCompact = GestureDetector(
+  onTap: event "openItem" { index: args.item.index },
+  child: Container(
+    padding: [ 8.0 ],
+    decoration: {
+      type: "box",
+      color: 0xFF030D15,
+      border: [ { color: 0x443BD6EE, width: 1.0 } ],
+    },
+    child: Row(
+      children: [
+        Container(width: 66.0, child: T4Image(url: args.item.pic)),
+        Container(
+          width: 48.0,
+          alignment: { x: 0.0, y: 0.0 },
+          child: Text(
+            text: [ "#", args.item.indexLabel ],
+            style: { color: 0xFF58DFF4, fontSize: 12.0, fontWeight: "w900" },
+          ),
+        ),
+        Expanded(
+          child: Text(
+            text: args.item.name,
+            maxLines: 1,
+            overflow: "ellipsis",
+            style: { color: 0xFFDDEDF4, fontSize: 13.0, fontWeight: "w800" },
+          ),
+        ),
+        Text(
+          text: args.item.remarks,
+          maxLines: 1,
+          overflow: "ellipsis",
+          style: { color: 0xFF587888, fontSize: 9.0 },
+        ),
+      ],
+    ),
+  ),
+);
+
+widget CatalogText = GestureDetector(
+  onTap: event "openItem" { index: args.item.index },
+  child: Container(
+    padding: [ 16.0, 8.0 ],
+    decoration: {
+      type: "box",
+      gradient: { type: "linear", colors: [ 0xFF061521, 0xFF020A11 ] },
+      border: [ { color: 0x443FD8EE, width: 1.0 } ],
+    },
+    child: Row(
+      children: [
+        Container(
+          width: 54.0,
+          child: Text(
+            text: args.item.rankLabel,
+            style: { color: 0xFF57DFF4, fontSize: 18.0, fontWeight: "w900" },
+          ),
+        ),
+        Expanded(
+          child: Text(
+            text: args.item.name,
+            maxLines: 1,
+            overflow: "ellipsis",
+            style: { color: 0xFFE9F8FD, fontSize: 14.0, fontWeight: "w800" },
+          ),
+        ),
+        Text(
+          text: args.item.remarks,
+          maxLines: 1,
+          overflow: "ellipsis",
+          style: { color: 0xFF608393, fontSize: 9.0 },
+        ),
+      ],
+    ),
+  ),
+);
+
+widget CatalogWide = GestureDetector(
+  onTap: event "openItem" { index: args.item.index },
+  child: ClipRRect(
+    borderRadius: [ { x: 2.0 } ],
+    child: Stack(
+      fit: "expand",
+      children: [
+        T4Image(url: args.item.pic),
+        Container(
+          decoration: {
+            type: "box",
+            gradient: {
+              type: "linear",
+              begin: { x: -1.0, y: 0.0 },
+              end: { x: 1.0, y: 0.0 },
+              colors: [ 0xF5020B12, 0xAA03101A, 0x08000000 ],
+            },
+            border: [ { color: 0x8854DFF4, width: 1.0 } ],
+          },
+        ),
+        Align(
+          alignment: { x: -1.0, y: 1.0 },
+          child: Padding(
+            padding: [ 17.0, 12.0 ],
+            child: Column(
+              mainAxisSize: "min",
+              crossAxisAlignment: "start",
+              children: [
+                Text(
+                  text: [ "DATABASE ENTRY #", args.item.rankLabel ],
+                  maxLines: 1,
+                  overflow: "ellipsis",
+                  style: {
+                    color: 0xFF5BDFF3,
+                    fontSize: 9.0,
+                    fontWeight: "w800",
+                    fontFamily: "monospace",
+                    letterSpacing: 1.0,
+                  },
+                ),
+                Text(
+                  text: args.item.name,
+                  maxLines: 1,
+                  overflow: "ellipsis",
+                  style: { color: 0xFFFFFFFF, fontSize: 18.0, fontWeight: "w900" },
+                ),
+                Text(
+                  text: args.item.remarks,
+                  maxLines: 1,
+                  overflow: "ellipsis",
+                  style: { color: 0xFF7FA8B8, fontSize: 10.0 },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  ),
+);
+
+widget ThemeItem = switch data.home.displayStyle {
+  "grid": CatalogPoster(item: args.item),
+  "largeGrid": CatalogPoster(item: args.item),
+  "banner": CatalogWide(item: args.item),
+  "list": CatalogRow(item: args.item),
+  "list2": CatalogCompact(item: args.item),
+  "textList": CatalogText(item: args.item),
+  "card": CatalogWide(item: args.item),
+  default: CatalogPoster(item: args.item),
+};
+
+widget SectionHeader = Container(
+  padding: [ 14.0, 10.0 ],
+  decoration: {
+    type: "box",
+    color: 0xFF020B12,
+    border: [ { color: 0x5545D9EF, width: 1.0 } ],
+    boxShadow: [ { color: 0x4439D8EF, blurRadius: 10.0 } ],
+  },
+  child: Row(
+    children: [
+      Expanded(
+        child: Column(
+          mainAxisSize: "min",
+          crossAxisAlignment: "start",
+          children: [
+            Text(
+              text: "└ 全部条目",
+              maxLines: 1,
+              overflow: "ellipsis",
+              style: { color: 0xFF6DE7F9, fontSize: 15.0, fontWeight: "w900" },
+            ),
+            Padding(
+              padding: [ 0.0, 3.0, 0.0, 0.0 ],
+              child: Text(
+                text: data.home.source.name,
+                maxLines: 1,
+                overflow: "ellipsis",
+                style: { color: 0xFF557B8A, fontSize: 9.0 },
+              ),
+            ),
+          ],
+        ),
+      ),
+      Text(
+        text: [ data.home.totalLabel, " 部 · 第 ", data.home.pageLabel, " 页" ],
+        maxLines: 1,
+        overflow: "ellipsis",
+        style: {
+          color: 0xFF43E2C1,
+          fontSize: 13.0,
+          fontWeight: "w900",
+          fontFamily: "monospace",
+        },
+      ),
+    ],
+  ),
+);
+
+widget EmptyState = switch data.home.loading {
+  true: Center(
+    child: Text(
+      text: "DATABASE LOADING...",
+      style: { color: 0xFF52DFF4, fontSize: 12.0, fontFamily: "monospace" },
+    ),
+  ),
+  false: switch data.home.errorMessage {
+    "": Center(
+      child: Text(
+        text: "暂无条目",
+        style: { color: 0xFF527584, fontSize: 12.0 },
+      ),
+    ),
+    default: GestureDetector(
+      onTap: event "refresh" {},
+      child: Center(
+        child: Text(
+          text: data.home.errorMessage,
+          maxLines: 2,
+          overflow: "ellipsis",
+          style: { color: 0xFFFF6E86, fontSize: 12.0 },
+        ),
+      ),
+    ),
+  },
+};
+
+widget root = Container(
+  color: 0xFF010810,
+  child: PeekStickyGrid(
+    heroHeight: 174.0,
+    pinnedHeight: data.home.stickyHeaderHeight,
+    sectionHeight: 70.0,
+    crossAxisCount: switch data.home.displayStyle {
+      "grid": data.home.gridColumns,
+      "largeGrid": data.home.largeGridColumns,
+      "banner": data.home.bannerColumns,
+      "list": 1,
+      "list2": 1,
+      "textList": 1,
+      "card": 1,
+      default: data.home.gridColumns,
+    },
+    childAspectRatio: switch data.home.displayStyle {
+      "grid": 0.48,
+      "largeGrid": 0.52,
+      "banner": 1.15,
+      "list": data.home.wideListRatio,
+      "list2": data.home.textListRatio,
+      "textList": data.home.textListRatio,
+      "card": data.home.wideListRatio,
+      default: 0.48,
+    },
+    mainAxisSpacing: 10.0,
+    crossAxisSpacing: 10.0,
+    horizontalPadding: 12.0,
+    bottomPadding: 92.0,
+    hero: BrandPanel(),
+    pinnedHeader: PinnedHeader(),
+    sectionHeader: SectionHeader(),
+    empty: EmptyState(),
+    children: [
+      ...for item in data.home.items:
+        ThemeItem(item: item),
+    ],
+  ),
+);

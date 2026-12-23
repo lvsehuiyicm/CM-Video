@@ -1,0 +1,1727 @@
+// 百变Emby：八种风格随手切换（默认奶油，另有流光、雾蓝、青瓷、蜜桃、画廊、暮色，以及横屏专属的通透；流光的底色跟着当前海报自动变）。通透使用独立大背景，延伸至首分区竖海报的半高后融入深色纯色底。竖屏竖版海报主视觉、横屏横图；每个分类一行、预览前六部，点「全部」进二级筛选页；左上角站源胶囊轻点原地展开成控制面板，在里面换风格。开启 TMDB 集成和自动刮削后主视觉用 TMDB 海报、横图、标题 logo、评分和简介。
+//
+// 这套主题用到的壳子扩展，写同款可以直接照抄：
+//   widget skins { a: {...}, b: {...} } = SizedBoxShrink();   多风格表：第一套是默认，后面只写不同的键；dynamic: true 跟海报变色
+//   data.home.skin.xxx / data.home.skins / event "selectSkin" { id }   读当前风格、列出全部风格、切换（壳子会记住）
+//   widget X { open: false } = ...      组件本地状态；state.open 读，onTap: set state.open = true 写
+//   onTap: [ set state.menu = false, event "openSearch" {} ]   一次点击依次触发多个动作
+//   PeekMorph(open:, onDismiss:, collapsed:, expanded:, fillWidth:, hideWhenCollapsed:, damping:, ...)   同一块玻璃原地变形，不弹窗
+//   data.home.sections[]                 分区：typeId / typeName / items（前 6 部）/ allItems / loading / hasItems / phase
+//   event "openSectionItem" { typeId, index } · event "openCategory" { typeId } · event "navigateBack" {}
+//   widget categoryPage                  二级分类页的界面，打开时壳子自动收起底部导航
+//   data.home.metrics                    按视口算好的尺寸：posterHero / backdropHero / rowCardWidth / rowCardHeight / rowHeight / gridColumns / gridRatio …
+//   data.home.selectedTypeName / filterSummary / hasMoreFilters / sectionCountLabel
+//   PeekStickyGrid(heroHeight: -1.0, topPadding:, collapsedHeader:, collapsedHeight:, keepScrollWhenEmpty: true, onRefresh:, refreshing: data.home.refreshing)
+//   接口按钮（onTap 是 showApiConfigPicker / showNativeAppBar）长按自动 = 强制刷新接口；也可以自己写 event "refreshApi" {}
+//   PeekTrailerSlide(tmdbId:, isMovie:, poster:, child:) · 当前页停留后在海报和文案之间播放静音预告
+//   T4Image(fadeBottom:, fadeLeft:, drift: true) · PeekCarousel(style: "bleed", syncImmersivePalette: true)
+//   TMDB：item.tmdb / tmdbPoster / backdrop / titleLogo / rating / tmdbYear / genres / overview（要在设置里开 TMDB 集成 + 自动刮削）
+import core.widgets;
+import peek.home;
+
+// ================================================================ 风格表
+// 颜色：bg 底 · card 卡片占位 · skeleton 骨架 · ink / ink2 / ink3 正文三档 · accent 点缀 · onAccent 点缀上的字
+//       star 星标 · line 卡片细描边 · rule 分区上方横线 · glass / glassBorder 玻璃 · tile / tileBorder 面板格子
+//       scrim 遮罩 · shadow 卡片投影 · dotOff 轮播灰点 · groupLabel / groupLabelBg 筛选组名 · glyphA / glyphB 站源图标渐变
+// 形状：cardRadius · heroRadius · pillRadius · panelRadius · chipRadius · glyphRadius · tileRadius
+// 字：sectionSize · sectionWeight · sectionSpacing
+// 结构：more = pill / text / circle / caps（分区「全部」的样子）· rating = inline / score / soft / underline / plain / badge · title = plain / bar
+// hair：细分隔线颜色（不写就用 ink 的 25% 透明度）
+widget skins {
+  cream: {
+    name: "奶油",
+    bg: 0xFFF1EEE8, card: 0xFFE6E0D6, skeleton: 0xFFECE7DF,
+    ink: 0xFF2A2420, ink2: 0xFF6E685F, ink3: 0xFF9C9488,
+    accent: 0xFFB9572E, onAccent: 0xFFFFFFFF, star: 0xFFFFF4EA,
+    line: 0x14000000, rule: 0x00000000,
+    glass: 0xC7FBF7F1, glassBorder: 0x8CFFFFFF, tile: 0x8CFFFFFF, tileBorder: 0x73FFFFFF,
+    scrim: 0x292A2016, shadow: 0x1A3B2A1A, dotOff: 0x40B9572E,
+    groupLabel: 0xFF8A6A4E, groupLabelBg: 0xFFE9E1D3, glyphA: 0xFFE5965F, glyphB: 0xFFB9572E,
+    cardRadius: 10.0, heroRadius: 16.0, pillRadius: 22.0, panelRadius: 30.0, chipRadius: 14.0, glyphRadius: 15.0, tileRadius: 23.0,
+    sectionSize: 20.0, sectionWeight: "w700", sectionSpacing: 0.4,
+    more: "pill", rating: "inline", title: "plain", layout: "standard",
+  },
+  glow: {
+    name: "流光",
+    dynamic: true,
+  },
+  mist: {
+    name: "雾蓝",
+    bg: 0xFFEDF2F7, card: 0xFFD5DFEA, skeleton: 0xFFE1E8F0,
+    ink: 0xFF1B2430, ink2: 0xFF5B6878, ink3: 0xFF8A96A5,
+    accent: 0xFF2E6FD8, star: 0xFFFFFFFF,
+    line: 0x0F1B2430,
+    glass: 0xB8FFFFFF, glassBorder: 0x99FFFFFF, tile: 0xA6FFFFFF, tileBorder: 0x80FFFFFF,
+    scrim: 0x331B2430, shadow: 0x1F1E3C64, dotOff: 0x332E6FD8,
+    groupLabel: 0xFF5B6878, groupLabelBg: 0x00000000, glyphA: 0xFF6FA2F0, glyphB: 0xFF2E6FD8,
+    cardRadius: 12.0, heroRadius: 18.0, glyphRadius: 9.0, tileRadius: 16.0,
+    sectionSpacing: 0.2,
+    rating: "score",
+  },
+  celadon: {
+    name: "青瓷",
+    bg: 0xFFEAF1EC, card: 0xFFCFDDD4, skeleton: 0xFFDCE6DF,
+    ink: 0xFF18302A, ink2: 0xFF55695F, ink3: 0xFF84968C,
+    accent: 0xFF1F8A6E, star: 0xFF1F8A6E,
+    line: 0x1418302A,
+    glass: 0xD9FFFFFF, glassBorder: 0x1418302A, tile: 0xFFF5F9F6, tileBorder: 0x1418302A,
+    scrim: 0x2918302A, shadow: 0x00000000, dotOff: 0x331F8A6E,
+    groupLabel: 0xFF1F8A6E, groupLabelBg: 0x00000000, glyphA: 0xFF4FB596, glyphB: 0xFF1F8A6E,
+    cardRadius: 4.0, heroRadius: 6.0, pillRadius: 8.0, panelRadius: 12.0, chipRadius: 4.0, glyphRadius: 4.0, tileRadius: 8.0,
+    sectionSize: 19.0, sectionSpacing: 1.0,
+    more: "text", rating: "underline", title: "bar",
+  },
+  peach: {
+    name: "蜜桃",
+    bg: 0xFFFFF3EF, card: 0xFFF7D3C7, skeleton: 0xFFFBE2D9,
+    ink: 0xFF3A1F1A, ink2: 0xFF7A544B, ink3: 0xFFA8847A,
+    accent: 0xFFFF6A4D, star: 0xFFFF6A4D,
+    line: 0x00000000,
+    glass: 0xE6FFFFFF, glassBorder: 0x99FFFFFF, tile: 0xFFFFE6DE, tileBorder: 0x00000000,
+    scrim: 0x333A1F1A, shadow: 0x26FF6A4D, dotOff: 0x40FF6A4D,
+    groupLabel: 0xFFE0482C, groupLabelBg: 0xFFFFE0D6, glyphA: 0xFFFF9A7A, glyphB: 0xFFFF6A4D,
+    cardRadius: 18.0, heroRadius: 24.0, pillRadius: 24.0, panelRadius: 32.0, chipRadius: 18.0, tileRadius: 20.0,
+    sectionWeight: "w800", sectionSpacing: 0.2,
+    more: "circle", rating: "soft",
+  },
+  gallery: {
+    name: "画廊",
+    bg: 0xFFFFFFFF, card: 0xFFE6E6E6, skeleton: 0xFFF0F0F0,
+    ink: 0xFF111111, ink2: 0xFF555555, ink3: 0xFF8A8A8A,
+    accent: 0xFFE5322D, star: 0xFFE5322D,
+    line: 0x00000000, rule: 0xFF111111,
+    glass: 0xF2FFFFFF, glassBorder: 0xFF111111, tile: 0xFFF4F4F4, tileBorder: 0x00000000,
+    scrim: 0x40000000, shadow: 0x00000000, dotOff: 0x33111111,
+    groupLabel: 0xFF111111, groupLabelBg: 0x00000000, glyphA: 0xFF111111, glyphB: 0xFF111111,
+    chipOn: 0xFF111111, chipOnText: 0xFFFFFFFF,
+    cardRadius: 0.0, heroRadius: 0.0, pillRadius: 0.0, panelRadius: 0.0, chipRadius: 0.0, glyphRadius: 0.0, tileRadius: 0.0,
+    sectionSize: 15.0, sectionWeight: "w800", sectionSpacing: 2.4,
+    more: "caps", rating: "plain",
+  },
+  dusk: {
+    name: "暮色",
+    bg: 0xFF23201D, card: 0xFF35302B, skeleton: 0xFF2D2925,
+    ink: 0xFFF3EBDF, ink2: 0xFFB9AE9F, ink3: 0xFF8C8276,
+    accent: 0xFFE8A55A, onAccent: 0xFF23201D, star: 0xFF23201D,
+    line: 0x14FFFFFF, heroTop: 0x8C23201D, heroMid: 0xB323201D,
+    glass: 0xC72E2A26, glassBorder: 0x1FFFFFFF, tile: 0x14FFFFFF, tileBorder: 0x14FFFFFF,
+    scrim: 0x66000000, shadow: 0x40000000, dotOff: 0x33E8A55A,
+    groupLabel: 0xFFB9AE9F, groupLabelBg: 0x14FFFFFF, glyphA: 0xFFF2C285, glyphB: 0xFFE8A55A,
+  },
+  transparent: {
+    name: "通透", orientation: "landscape", menuOrder: -1, layout: "transparent",
+    bg: 0xFF141619, card: 0xFF252A30, skeleton: 0xFF20252B,
+    ink: 0xFFF5F7FA, ink2: 0xFFD7DEE5, ink3: 0xFF9CA8B4,
+    accent: 0xFF45B8FF, onAccent: 0xFF071723, star: 0xFF45B8FF,
+    line: 0x1AFFFFFF, rule: 0x00000000, heroTop: 0x4D141619, heroMid: 0x00141619,
+    glass: 0x6633414C, glassBorder: 0x33FFFFFF, tile: 0x18FFFFFF, tileBorder: 0x1FFFFFFF,
+    scrim: 0x66000000, shadow: 0x40000000, dotOff: 0x66FFFFFF,
+    groupLabel: 0xFFD7DEE5, groupLabelBg: 0x18FFFFFF, glyphA: 0xFF58D9DF, glyphB: 0xFF269ED9,
+    accentSoft: 0x24FFFFFF, cardRadius: 12.0, heroRadius: 0.0,
+    pillRadius: 24.0, panelRadius: 28.0, chipRadius: 14.0, glyphRadius: 12.0, tileRadius: 20.0,
+    sectionSize: 20.0, sectionWeight: "w700", sectionSpacing: 0.2,
+    rating: "plain",
+  },
+} = SizedBoxShrink();
+
+// ================================================================ 首页：主视觉轮播
+
+// 竖屏：竖版海报铺满宽度，底部渐隐进当前风格的底色；logo、评分、年份、简介居中
+widget HeroPortraitPoster = T4Image(
+  trailerPreview: true,
+  url: switch args.item.tmdbPoster {
+    "": args.item.pic,
+    default: args.item.tmdbPoster,
+  },
+  fit: "cover",
+  alignment: "topCenter",
+  placeholderColor: 0x00000000,
+  useOldImageOnUrlChange: true,
+  fadeBottom: 0.5,
+  drift: true,
+);
+
+widget HeroPortraitCaption = Stack(
+  fit: "expand",
+  children: [
+    Container(
+      decoration: {
+        type: "box",
+        gradient: {
+          type: "linear",
+          begin: { x: 0.0, y: -1.0 },
+          end: { x: 0.0, y: 1.0 },
+          colors: [ data.home.skin.heroTop, data.home.skin.clear, data.home.skin.clear, data.home.skin.heroMid, data.home.skin.bg ],
+          stops: [ 0.0, 0.16, 0.48, 0.74, 1.0 ],
+        },
+      },
+    ),
+    Align(
+      alignment: { x: 0.0, y: 1.0 },
+      child: Padding(
+        padding: [ 28.0, 0.0, 28.0, 44.0 ],
+        child: Column(
+          mainAxisSize: "min",
+          crossAxisAlignment: "center",
+          children: [
+            HeroTitle(item: args.item, align: "center", size: 30.0, height: 92.0, maxWidth: 270.0, alignment: "bottomCenter", box: { x: 0.0, y: 1.0 }),
+            HeroMetaLine(item: args.item),
+            HeroOverview(item: args.item, align: "center", lines: 2),
+            PeekMdbRatings(tmdbId: args.item.tmdbId, isMovie: args.item.tmdbIsMovie, color: data.home.skin.ink),
+          ],
+        ),
+      ),
+    ),
+  ],
+);
+
+// 横屏 / 平板：横图单层通栏显示，底部用短距离平滑透明蒙版融入页面。
+// 只有缺少横图时才用淡淡的海报氛围底，不在清晰横图下面重复叠加模糊图。
+widget HeroAmbient = T4Image(
+  url: switch args.item.backdrop {
+    "": args.item.pic,
+    default: args.item.backdrop,
+  },
+  fit: "cover",
+  alignment: "center",
+  blur: 36.0,
+  fadeBottom: 0.22,
+  fadeBottomCurve: "smooth",
+  placeholderColor: 0x00000000,
+  useOldImageOnUrlChange: true,
+);
+
+widget HeroWidePoster = Stack(
+  fit: "expand",
+  children: [
+    switch args.item.backdrop {
+      "": Opacity(opacity: 0.20, child: HeroAmbient(item: args.item)),
+      default: SizedBoxShrink(),
+    },
+    switch args.item.backdrop {
+      "": Align(
+        alignment: { x: 1.0, y: 0.0 },
+        child: Padding(
+          padding: [ 0.0, 72.0, 64.0, 40.0 ],
+          child: AspectRatio(
+            aspectRatio: 0.6667,
+            child: Container(
+              decoration: {
+                type: "box",
+                color: data.home.skin.card,
+                borderRadius: [ { x: data.home.skin.heroRadius } ],
+                boxShadow: [ { color: data.home.skin.shadow, blurRadius: 30.0, offset: { x: 0.0, y: 14.0 } } ],
+              },
+              child: ClipRRect(
+                borderRadius: [ { x: data.home.skin.heroRadius } ],
+                child: T4Image(url: args.item.pic, fit: "cover", useOldImageOnUrlChange: true, trailerPreview: true),
+              ),
+            ),
+          ),
+        ),
+      ),
+      default: T4Image(
+          trailerPreview: true,
+          url: args.item.backdrop,
+          fit: "cover",
+          alignment: "center",
+          placeholderColor: 0x00000000,
+          useOldImageOnUrlChange: true,
+          fadeBottom: 0.22,
+          fadeBottomCurve: "smooth",
+          drift: true,
+        ),
+    },
+  ],
+);
+
+widget HeroWideCaption = Stack(
+  fit: "expand",
+  children: [
+    // 文字底：从左往右由实到虚，只到画面 60% 处
+    switch data.home.skin.layout {
+      "transparent": SizedBoxShrink(),
+      default: Opacity(
+        opacity: 0.80,
+        child: Container(
+          duration: 700,
+          curve: "easeOutCubic",
+          decoration: {
+            type: "box",
+            gradient: {
+              type: "linear",
+              begin: { x: -1.0, y: 0.0 },
+              end: { x: 1.0, y: 0.0 },
+              colors: [ data.home.skin.bg, data.home.skin.bg, data.home.skin.clear ],
+              stops: [ 0.0, 0.18, 0.60 ],
+            },
+          },
+        ),
+      ),
+    },
+    // 顶部托住状态栏；底部渐隐融入主题背景色，让海报与下方分区自然衔接
+    switch data.home.skin.layout {
+      "transparent": SizedBoxShrink(),
+      default: Container(
+        duration: 700,
+        curve: "easeOutCubic",
+        decoration: {
+          type: "box",
+          gradient: {
+            type: "linear",
+            begin: { x: 0.0, y: -1.0 },
+            end: { x: 0.0, y: 1.0 },
+            colors: [ data.home.skin.heroTop, data.home.skin.clear, data.home.skin.clear, data.home.skin.heroMid, data.home.skin.bg ],
+            stops: [ 0.0, 0.12, 0.62, 0.86, 1.0 ],
+          },
+        },
+      ),
+    },
+    Align(
+      alignment: { x: -1.0, y: 1.0 },
+      child: Padding(
+        padding: [ 48.0, 0.0, 48.0, 38.0 ],
+        child: Container(
+          constraints: { maxWidth: switch data.home.skin.layout { "transparent": 540.0, default: 380.0 } },
+          child: Column(
+            mainAxisSize: "min",
+            crossAxisAlignment: "start",
+            children: [
+              HeroTitle(item: args.item, align: "left", size: 34.0, height: 96.0, maxWidth: 360.0, alignment: "centerLeft", box: { x: -1.0, y: 1.0 }),
+              HeroMetaLine(item: args.item),
+              HeroOverview(item: args.item, align: "left", lines: 2),
+              PeekMdbRatings(tmdbId: args.item.tmdbId, isMovie: args.item.tmdbIsMovie, color: data.home.skin.ink, alignment: { x: -1.0, y: 0.0 }),
+            ],
+          ),
+        ),
+      ),
+    ),
+  ],
+);
+
+widget HeroTitle = switch args.item.titleLogo {
+  "": Text(
+    text: args.item.name,
+    maxLines: 2,
+    overflow: "ellipsis",
+    textAlign: args.align,
+    style: {
+      color: data.home.skin.ink,
+      fontSize: args.size,
+      fontWeight: "w900",
+      height: 1.1,
+      letterSpacing: -0.4,
+    },
+  ),
+  default: Container(
+    height: args.height,
+    constraints: { maxWidth: args.maxWidth },
+    alignment: args.box,
+    child: T4Image(
+      url: args.item.titleLogo,
+      fit: "contain",
+      alignment: args.alignment,
+      placeholderColor: 0x00000000,
+      useOldImageOnUrlChange: true,
+    ),
+  ),
+};
+
+// 评分的几种样子（每种自己带后面的间隔）：
+//   inline     点缀色小星 + 正文色数字 + 一道细竖线，和后面的年份类型连成一句话（默认）
+//   score      数字 + 描边的「TMDB」小标，像片源角标
+//   soft       浅色底小胶囊
+//   underline  点缀色数字 + 下划线
+//   plain      星 + 数字，不加任何东西
+//   badge      实心点缀色徽章
+widget RatingDivider = Padding(
+  padding: [ 11.0, 0.0, 11.0, 0.0 ],
+  child: Container(width: 1.0, height: 11.0, color: data.home.skin.hair),
+);
+
+widget RatingMark = switch data.home.skin.rating {
+  "inline": Row(
+    mainAxisSize: "min",
+    crossAxisAlignment: "center",
+    children: [
+      Text(text: "★", style: { color: data.home.skin.accent, fontSize: 11.5, height: 1.0 }),
+      Padding(
+        padding: [ 4.0, 0.0, 0.0, 0.0 ],
+        child: Text(text: args.rating, style: { color: data.home.skin.ink, fontSize: 14.0, fontWeight: "w600", letterSpacing: 0.3, height: 1.0 }),
+      ),
+      RatingDivider(),
+    ],
+  ),
+  "score": Row(
+    mainAxisSize: "min",
+    crossAxisAlignment: "center",
+    children: [
+      Text(text: args.rating, style: { color: data.home.skin.ink, fontSize: 16.0, fontWeight: "w700", letterSpacing: 0.2, height: 1.0 }),
+      Padding(
+        padding: [ 5.0, 0.0, 0.0, 0.0 ],
+        child: Container(
+          padding: [ 4.0, 2.0 ],
+          decoration: {
+            type: "box",
+            borderRadius: [ { x: 3.0 } ],
+            border: [ { color: data.home.skin.hair, width: 1.0 } ],
+          },
+          child: Text(text: "TMDB", style: { color: data.home.skin.ink2, fontSize: 8.5, fontWeight: "w800", letterSpacing: 0.8, height: 1.0 }),
+        ),
+      ),
+      RatingDivider(),
+    ],
+  ),
+  "soft": Padding(
+    padding: [ 0.0, 0.0, 10.0, 0.0 ],
+    child: Container(
+      padding: [ 8.0, 4.0 ],
+      decoration: { type: "box", color: data.home.skin.accentSoft, borderRadius: [ { x: data.home.skin.chipRadius } ] },
+      child: Text(text: [ "★ ", args.rating ], style: { color: data.home.skin.accent, fontSize: 12.5, fontWeight: "w700", height: 1.0 }),
+    ),
+  ),
+  "underline": Padding(
+    padding: [ 0.0, 0.0, 12.0, 0.0 ],
+    child: Container(
+      padding: [ 0.0, 0.0, 0.0, 3.0 ],
+      decoration: {
+        type: "box",
+        border: [
+          { color: 0x00000000, width: 0.0 },
+          { color: 0x00000000, width: 0.0 },
+          { color: 0x00000000, width: 0.0 },
+          { color: data.home.skin.accent, width: 1.5 },
+        ],
+      },
+      child: Text(text: args.rating, style: { color: data.home.skin.accent, fontSize: 15.0, fontWeight: "w700", height: 1.0 }),
+    ),
+  ),
+  "plain": Padding(
+    padding: [ 0.0, 0.0, 12.0, 0.0 ],
+    child: Row(
+      mainAxisSize: "min",
+      crossAxisAlignment: "center",
+      children: [
+        Text(text: "★", style: { color: data.home.skin.star, fontSize: 13.0, height: 1.0 }),
+        Padding(
+          padding: [ 4.0, 0.0, 0.0, 0.0 ],
+          child: Text(text: args.rating, style: { color: data.home.skin.ink, fontSize: 14.5, fontWeight: "w700", height: 1.0 }),
+        ),
+      ],
+    ),
+  ),
+  default: Padding(
+    padding: [ 0.0, 0.0, 10.0, 0.0 ],
+    child: Container(
+      padding: [ 7.0, 4.0 ],
+      decoration: { type: "box", color: data.home.skin.accent, borderRadius: [ { x: 7.0 } ] },
+      child: Row(
+        mainAxisSize: "min",
+        crossAxisAlignment: "center",
+        children: [
+          Text(text: "★", style: { color: data.home.skin.star, fontSize: 10.0, height: 1.0 }),
+          Padding(
+            padding: [ 3.0, 0.0, 0.0, 0.0 ],
+            child: Text(text: args.rating, style: { color: data.home.skin.onAccent, fontSize: 12.5, fontWeight: "w800", height: 1.0 }),
+          ),
+        ],
+      ),
+    ),
+  ),
+};
+
+// 评分 + 「年份 / 类型」连成一行；没有评分就只剩年份类型
+widget HeroMetaLine = Padding(
+  padding: [ 0.0, 16.0, 0.0, 0.0 ],
+  child: Row(
+    mainAxisSize: "min",
+    crossAxisAlignment: "center",
+    children: [
+      switch args.item.rating {
+        "": SizedBoxShrink(),
+        default: RatingMark(rating: args.item.rating),
+      },
+      Text(
+        text: switch args.item.tmdb {
+          true: switch args.item.genres {
+            "": args.item.tmdbYear,
+            default: [ args.item.tmdbYear, "  /  ", args.item.genres ],
+          },
+          false: switch args.item.typeName {
+            "": args.item.year,
+            default: [ args.item.year, "  /  ", args.item.typeName ],
+          },
+        },
+        maxLines: 1,
+        overflow: "ellipsis",
+        style: { color: data.home.skin.ink2, fontSize: 13.5, fontWeight: "w500", letterSpacing: 0.4, height: 1.0 },
+      ),
+    ],
+  ),
+);
+
+widget HeroOverview = Padding(
+  padding: [ 0.0, 14.0, 0.0, 0.0 ],
+  child: Text(
+    text: switch args.item.tmdb {
+      true: switch args.item.overview {
+        "": args.item.remarks,
+        default: args.item.overview,
+      },
+      false: args.item.remarks,
+    },
+    maxLines: args.lines,
+    overflow: "ellipsis",
+    textAlign: args.align,
+    style: { color: data.home.skin.ink2, fontSize: 13.5, height: 1.55, letterSpacing: 0.2 },
+  ),
+);
+
+// 通透的图只由共享背景绘制，轮播仅承载文案和点击区域。
+widget HeroSlide = switch data.home.skin.layout {
+  "transparent": PeekTrailerSlide(
+    tmdbId: args.item.tmdbId,
+    isMovie: args.item.tmdbIsMovie,
+    child: GestureDetector(
+      onTap: event "openRecommend" { index: args.item.index },
+      child: HeroWideCaption(item: args.item),
+    ),
+  ),
+  default: PeekTrailerSlide(
+    tmdbId: args.item.tmdbId,
+    isMovie: args.item.tmdbIsMovie,
+    child: Stack(
+      fit: "expand",
+      children: [
+        switch data.home.gridColumns {
+          3: HeroPortraitPoster(item: args.item),
+          default: HeroWidePoster(item: args.item),
+        },
+        GestureDetector(
+          onTap: event "openRecommend" { index: args.item.index },
+          child: switch data.home.gridColumns {
+            3: HeroPortraitCaption(item: args.item),
+            default: HeroWideCaption(item: args.item),
+          },
+        ),
+      ],
+    ),
+  ),
+};
+
+// syncImmersivePalette：翻页时让壳子给当前海报取色，「流光」风格的底色就跟着它变
+widget HomeHero = switch data.home.hasRecommend {
+  true: SizedBox(
+    height: switch data.home.skin.layout {
+      "transparent": data.home.metrics.transparentHero,
+      default: switch data.home.gridColumns {
+        3: data.home.metrics.posterHero,
+        default: data.home.metrics.backdropHero,
+      },
+    },
+    child: PeekCarousel(
+      autoPlay: true,
+      paused: state.menu,
+      style: "bleed",
+      showIndicators: true,
+      syncImmersivePalette: true,
+      indicatorAlignment: switch data.home.skin.layout {
+        "transparent": "center",
+        default: switch data.home.gridColumns {
+          3: "center",
+          default: "start",
+        },
+      },
+      indicatorInset: 48.0,
+      indicatorBottom: switch data.home.gridColumns {
+        3: 16.0,
+        default: 14.0,
+      },
+      interval: 6000,
+      viewportFraction: 1.0,
+      activeColor: data.home.skin.accent,
+      inactiveColor: data.home.skin.dotOff,
+      children: [
+        ...for item in data.home.home.recommend:
+          HeroSlide(item: item),
+      ],
+    ),
+  ),
+  false: SafeArea(bottom: false, child: SizedBox(height: 70.0)),
+};
+
+// ================================================================ 首页：分区（分类名 + 前六部）
+
+// 分区「全部」的四种样子
+widget MoreMark = switch data.home.skin.more {
+  "text": Row(
+    mainAxisSize: "min",
+    crossAxisAlignment: "center",
+    children: [
+      Text(text: "查看全部", style: { color: data.home.skin.accent, fontSize: 12.5, fontWeight: "w600", height: 1.0 }),
+      Icon(icon: data.home.icons.chevronRight, fontFamily: "MaterialIcons", size: 16.0, color: data.home.skin.accent),
+    ],
+  ),
+  "circle": Container(
+    width: 28.0,
+    height: 28.0,
+    alignment: { x: 0.0, y: 0.0 },
+    decoration: { type: "box", color: data.home.skin.accent, borderRadius: [ { x: 14.0 } ] },
+    child: Icon(icon: data.home.icons.chevronRight, fontFamily: "MaterialIcons", size: 18.0, color: data.home.skin.onAccent),
+  ),
+  "caps": Text(text: "全部", style: { color: data.home.skin.ink, fontSize: 11.5, fontWeight: "w800", letterSpacing: 3.0, height: 1.0 }),
+  default: Container(
+    padding: [ 10.0, 5.0, 5.0, 5.0 ],
+    decoration: { type: "box", color: data.home.skin.accentSoft, borderRadius: [ { x: 13.0 } ] },
+    child: Row(
+      mainAxisSize: "min",
+      crossAxisAlignment: "center",
+      children: [
+        Text(text: "全部", style: { color: data.home.skin.accent, fontSize: 12.5, fontWeight: "w600", height: 1.0 }),
+        Icon(icon: data.home.icons.chevronRight, fontFamily: "MaterialIcons", size: 16.0, color: data.home.skin.accent),
+      ],
+    ),
+  ),
+};
+
+widget SectionHeader = GestureDetector(
+  onTap: event "openCategory" { typeId: args.section.typeId },
+  child: Container(
+    color: 0x00000000,
+    padding: [ data.home.metrics.rowPadding,
+      switch args.section.index { 0: switch data.home.gridColumns { 3: 4.0, default: 2.0 }, default: 24.0 },
+      data.home.metrics.rowPadding, 14.0 ],
+    child: Column(
+      mainAxisSize: "min",
+      children: [
+        // 画廊风格的黑色细线；其他风格是透明的
+        Container(height: 1.0, color: data.home.skin.rule),
+        Padding(
+          padding: [ 0.0, switch data.home.gridColumns { 3: switch args.section.index { 0: 8.0, default: 12.0 }, default: 12.0 }, 0.0, 0.0 ],
+          child: Row(
+            crossAxisAlignment: "center",
+            children: [
+              switch data.home.skin.title {
+                "bar": Padding(
+                  padding: [ 0.0, 0.0, 9.0, 0.0 ],
+                  child: Container(width: 3.0, height: 17.0, color: data.home.skin.accent),
+                ),
+                default: SizedBoxShrink(),
+              },
+              Expanded(
+                child: Text(
+                  text: args.section.typeName,
+                  maxLines: 1,
+                  overflow: "ellipsis",
+                  style: {
+                    color: data.home.skin.ink,
+                    fontSize: data.home.skin.sectionSize,
+                    fontWeight: data.home.skin.sectionWeight,
+                    letterSpacing: data.home.skin.sectionSpacing,
+                    height: 1.1,
+                  },
+                ),
+              ),
+              MoreMark(),
+            ],
+          ),
+        ),
+      ],
+    ),
+  ),
+);
+
+widget RowCard = GestureDetector(
+  onTap: event "openSectionItem" { typeId: args.typeId, index: args.item.index },
+  child: Padding(
+    padding: [ 0.0, 0.0, data.home.metrics.rowGap, 0.0 ],
+    child: SizedBox(
+      width: data.home.metrics.rowCardWidth,
+      child: Column(
+        crossAxisAlignment: "start",
+        children: [
+          Container(
+            height: data.home.metrics.rowCardHeight,
+            decoration: {
+              type: "box",
+              color: data.home.skin.card,
+              borderRadius: [ { x: data.home.skin.cardRadius } ],
+              border: [ { color: data.home.skin.line, width: 1.0 } ],
+              boxShadow: [ { color: data.home.skin.shadow, blurRadius: 14.0, offset: { x: 0.0, y: 6.0 } } ],
+            },
+            child: ClipRRect(
+              borderRadius: [ { x: data.home.skin.cardRadius } ],
+              child: Stack(
+                fit: "expand",
+                children: [
+                  T4Image(
+                    url: switch args.item.tmdbPoster { "": args.item.pic, default: args.item.tmdbPoster },
+                    fit: "cover", placeholderColor: data.home.skin.card,
+                  ),
+                  switch args.item.remarks {
+                    "": SizedBoxShrink(),
+                    default: Align(
+                      alignment: { x: 0.0, y: 1.0 },
+                      child: Container(
+                        padding: [ 8.0, 18.0, 8.0, 7.0 ],
+                        decoration: {
+                          type: "box",
+                          gradient: {
+                            type: "linear",
+                            begin: { x: 0.0, y: -1.0 },
+                            end: { x: 0.0, y: 1.0 },
+                            colors: [ 0x00000000, 0x8C000000 ],
+                          },
+                        },
+                        child: Text(
+                          text: args.item.remarks,
+                          maxLines: 1,
+                          overflow: "ellipsis",
+                          style: { color: 0xF2FFFFFF, fontSize: 11.0, fontWeight: "w600", height: 1.0 },
+                        ),
+                      ),
+                    ),
+                  },
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: [ 1.0, 9.0, 1.0, 0.0 ],
+            child: Text(
+              text: args.item.name,
+              maxLines: 1,
+              overflow: "ellipsis",
+              style: { color: data.home.skin.ink, fontSize: 14.5, fontWeight: "w600", height: 1.1 },
+            ),
+          ),
+          Padding(
+            padding: [ 1.0, 6.0, 1.0, 0.0 ],
+            child: Text(
+              text: switch args.item.year {
+                "": args.item.typeName,
+                default: args.item.year,
+              },
+              maxLines: 1,
+              overflow: "ellipsis",
+              style: { color: data.home.skin.ink3, fontSize: 12.0, height: 1.0 },
+            ),
+          ),
+        ],
+      ),
+    ),
+  ),
+);
+
+widget SkeletonCard = Padding(
+  padding: [ 0.0, 0.0, data.home.metrics.rowGap, 0.0 ],
+  child: SizedBox(
+    width: data.home.metrics.rowCardWidth,
+    child: Column(
+      crossAxisAlignment: "start",
+      children: [
+        Container(
+          height: data.home.metrics.rowCardHeight,
+          decoration: { type: "box", color: data.home.skin.card, borderRadius: [ { x: data.home.skin.cardRadius } ] },
+        ),
+        Padding(
+          padding: [ 2.0, 12.0, 30.0, 0.0 ],
+          child: Container(height: 12.0, decoration: { type: "box", color: data.home.skin.card, borderRadius: [ { x: 6.0 } ] }),
+        ),
+        Padding(
+          padding: [ 2.0, 8.0, 70.0, 0.0 ],
+          child: Container(height: 10.0, decoration: { type: "box", color: data.home.skin.skeleton, borderRadius: [ { x: 5.0 } ] }),
+        ),
+      ],
+    ),
+  ),
+);
+
+widget SectionRow = SizedBox(
+  height: data.home.metrics.rowHeight,
+  child: switch args.section.loading {
+    true: ListView(
+      scrollDirection: "horizontal",
+      padding: [ data.home.metrics.rowPadding, 0.0, data.home.metrics.rowPadding, 0.0 ],
+      children: [
+        ...for k in data.home.skeleton:
+          SkeletonCard(),
+      ],
+    ),
+    false: switch args.section.hasItems {
+      true: ListView(
+        scrollDirection: "horizontal",
+        padding: [ data.home.metrics.rowPadding, 0.0, data.home.metrics.rowPadding, 0.0 ],
+        children: [
+          ...for item in args.section.items:
+            RowCard(item: item, typeId: args.section.typeId),
+        ],
+      ),
+      false: Padding(
+        padding: [ data.home.metrics.rowPadding, 0.0, data.home.metrics.rowPadding, 0.0 ],
+        child: Container(
+          decoration: { type: "box", color: data.home.skin.skeleton, borderRadius: [ { x: data.home.skin.cardRadius } ] },
+          alignment: { x: 0.0, y: 0.0 },
+          child: Text(
+            text: switch args.section.phase {
+              "error": "这个分类没拉到内容，点上面的「全部」进去再试试",
+              default: "这个分类暂时没有内容",
+            },
+            style: { color: data.home.skin.ink3, fontSize: 13.0 },
+          ),
+        ),
+      ),
+    },
+  },
+);
+
+widget Section = Column(
+  mainAxisSize: "min",
+  crossAxisAlignment: "start",
+  children: [
+    SectionHeader(section: args.section),
+    SectionRow(section: args.section),
+  ],
+);
+
+// 源只有首页推荐、没有分类时，至少把推荐排成一行
+widget RecommendRowCard = GestureDetector(
+  onTap: event "openRecommend" { index: args.item.index },
+  child: Padding(
+    padding: [ 0.0, 0.0, data.home.metrics.rowGap, 0.0 ],
+    child: SizedBox(
+      width: data.home.metrics.rowCardWidth,
+      child: Column(
+        crossAxisAlignment: "start",
+        children: [
+          ClipRRect(
+            borderRadius: [ { x: data.home.skin.cardRadius } ],
+            child: SizedBox(
+              height: data.home.metrics.rowCardHeight,
+              child: T4Image(
+                url: switch args.item.tmdbPoster { "": args.item.pic, default: args.item.tmdbPoster },
+                fit: "cover", placeholderColor: data.home.skin.card,
+              ),
+            ),
+          ),
+          Padding(
+            padding: [ 2.0, 10.0, 2.0, 0.0 ],
+            child: Text(text: args.item.name, maxLines: 1, overflow: "ellipsis", style: { color: data.home.skin.ink, fontSize: 15.0, fontWeight: "w500" }),
+          ),
+        ],
+      ),
+    ),
+  ),
+);
+
+widget RecommendHeader = Padding(
+  padding: [ data.home.metrics.rowPadding, switch data.home.gridColumns { 3: 26.0, default: 14.0 }, data.home.metrics.rowPadding, 14.0 ],
+  child: Text(text: "精选推荐", style: { color: data.home.skin.ink, fontSize: data.home.skin.sectionSize, fontWeight: data.home.skin.sectionWeight }),
+);
+
+widget RecommendOnly = switch data.home.sectionCount {
+  0: Column(
+    mainAxisSize: "min",
+    crossAxisAlignment: "start",
+    children: [
+      switch data.home.skin.layout {
+        "transparent": SizedBox(height: data.home.metrics.transparentSectionHeader, child: RecommendHeader()),
+        default: RecommendHeader(),
+      },
+      SizedBox(
+        height: data.home.metrics.rowHeight,
+        child: ListView(
+          scrollDirection: "horizontal",
+          padding: [ data.home.metrics.rowPadding, 0.0, data.home.metrics.rowPadding, 0.0 ],
+          children: [
+            ...for item in data.home.home.recommend:
+              RecommendRowCard(item: item),
+          ],
+        ),
+      ),
+    ],
+  ),
+  default: SizedBoxShrink(),
+};
+
+// ================================================================ 首页：左上角站源胶囊（轻点原地长成控制面板）
+
+// 接口配置里有 logo 就显示接口 logo（和原生首页一样按比例完整放进 30 点的圆角方块），没有才用渐变图标
+widget PillGlyph = switch data.home.source.hasLogo {
+  true: SizedBox(
+    width: 30.0,
+    height: 30.0,
+    child: ClipRRect(
+      borderRadius: [ { x: data.home.skin.glyphRadius } ],
+      child: T4Image(url: data.home.source.logo, fit: "contain", placeholderColor: 0x00000000),
+    ),
+  ),
+  default: Container(
+    width: 30.0,
+    height: 30.0,
+    alignment: { x: 0.0, y: 0.0 },
+    decoration: {
+      type: "box",
+      borderRadius: [ { x: data.home.skin.glyphRadius } ],
+      gradient: {
+        type: "linear",
+        begin: { x: -1.0, y: -1.0 },
+        end: { x: 1.0, y: 1.0 },
+        colors: [ data.home.skin.glyphA, data.home.skin.glyphB ],
+      },
+    },
+    child: Icon(icon: data.home.icons.gridView, fontFamily: "MaterialIcons", size: 15.0, color: data.home.skin.onAccent),
+  ),
+};
+
+widget PillCollapsed = GestureDetector(
+  onTap: set state.menu = true,
+  child: Container(
+    height: 44.0,
+    padding: [ 7.0, 0.0, 10.0, 0.0 ],
+    child: Row(
+      mainAxisSize: "min",
+      crossAxisAlignment: "center",
+      children: [
+        PillGlyph(),
+        Padding(
+          padding: [ 9.0, 0.0, 3.0, 0.0 ],
+          child: Container(
+            constraints: { maxWidth: 150.0 },
+            child: Text(
+              text: data.home.source.name,
+              maxLines: 1,
+              overflow: "ellipsis",
+              style: { color: data.home.skin.ink, fontSize: 14.5, fontWeight: "w600", height: 1.0 },
+            ),
+          ),
+        ),
+        Icon(icon: data.home.icons.dropDown, fontFamily: "MaterialIcons", size: 18.0, color: data.home.skin.ink2),
+      ],
+    ),
+  ),
+);
+
+// 面板里的一个入口：点了先把面板收回去，再执行动作
+widget MenuAction = GestureDetector(
+  onTap: [ set state.menu = false, args.action ],
+  child: Container(
+    color: 0x00000000,
+    padding: [ 0.0, 6.0 ],
+    child: Column(
+      mainAxisSize: "min",
+      crossAxisAlignment: "center",
+      children: [
+        Container(
+          width: 46.0,
+          height: 46.0,
+          alignment: { x: 0.0, y: 0.0 },
+          decoration: {
+            type: "box",
+            color: data.home.skin.tile,
+            borderRadius: [ { x: data.home.skin.tileRadius } ],
+            border: [ { color: data.home.skin.tileBorder, width: 1.0 } ],
+          },
+          child: Icon(icon: args.icon, fontFamily: "MaterialIcons", size: 21.0, color: data.home.skin.ink),
+        ),
+        Padding(
+          padding: [ 0.0, 7.0, 0.0, 0.0 ],
+          child: Text(text: args.label, maxLines: 1, style: { color: data.home.skin.ink2, fontSize: 12.0, fontWeight: "w500", height: 1.0 }),
+        ),
+      ],
+    ),
+  ),
+);
+
+widget MenuSourceRow = GestureDetector(
+  onTap: [ set state.menu = false, event "showSourcePicker" {} ],
+  child: Container(
+    padding: [ 10.0, 10.0, 8.0, 10.0 ],
+    decoration: { type: "box", color: data.home.skin.tile, borderRadius: [ { x: data.home.skin.chipRadius } ] },
+    child: Row(
+      crossAxisAlignment: "center",
+      children: [
+        PillGlyph(),
+        Expanded(
+          child: Padding(
+            padding: [ 10.0, 0.0, 8.0, 0.0 ],
+            child: Column(
+              mainAxisSize: "min",
+              crossAxisAlignment: "start",
+              children: [
+                Text(
+                  text: data.home.source.name,
+                  maxLines: 1,
+                  overflow: "ellipsis",
+                  style: { color: data.home.skin.ink, fontSize: 16.0, fontWeight: "w700", height: 1.1 },
+                ),
+                Padding(
+                  padding: [ 0.0, 5.0, 0.0, 0.0 ],
+                  child: Text(
+                    text: [ data.home.sectionCountLabel, " 个分类 · 轻点切换站源" ],
+                    maxLines: 1,
+                    style: { color: data.home.skin.ink3, fontSize: 11.5, height: 1.0 },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Icon(icon: data.home.icons.chevronRight, fontFamily: "MaterialIcons", size: 22.0, color: data.home.skin.ink3),
+      ],
+    ),
+  ),
+);
+
+// 风格切换：左上半是底色、右下半是点缀色；选中的外面一圈正文色。点了立刻生效，面板不收
+widget SkinDot = GestureDetector(
+  onTap: event "selectSkin" { id: args.skin.id },
+  child: Container(
+    color: 0x00000000,
+    padding: [ 0.0, 0.0, 12.0, 0.0 ],
+    child: Column(
+      mainAxisSize: "min",
+      crossAxisAlignment: "center",
+      children: [
+        Container(
+          width: 40.0,
+          height: 40.0,
+          padding: [ 3.0 ],
+          duration: 200,
+          decoration: {
+            type: "box",
+            borderRadius: [ { x: 20.0 } ],
+            border: [
+              {
+                color: switch args.skin.selected { true: data.home.skin.ink, false: 0x00000000 },
+                width: 2.0,
+              },
+            ],
+          },
+          child: Container(
+            decoration: {
+              type: "box",
+              borderRadius: [ { x: 17.0 } ],
+              border: [ { color: 0x1F000000, width: 1.0 } ],
+              gradient: {
+                type: "linear",
+                begin: { x: -1.0, y: -1.0 },
+                end: { x: 1.0, y: 1.0 },
+                colors: [ args.skin.bg, args.skin.bg, args.skin.accent, args.skin.accent ],
+                stops: [ 0.0, 0.5, 0.5, 1.0 ],
+              },
+            },
+            alignment: { x: 0.0, y: 0.0 },
+            child: switch args.skin.dynamic {
+              true: Icon(icon: data.home.icons.sparkle, fontFamily: "MaterialIcons", size: 14.0, color: 0xFFFFFFFF),
+              default: SizedBoxShrink(),
+            },
+          ),
+        ),
+        Padding(
+          padding: [ 0.0, 6.0, 0.0, 0.0 ],
+          child: Text(
+            text: args.skin.name,
+            maxLines: 1,
+            style: {
+              color: switch args.skin.selected { true: data.home.skin.ink, false: data.home.skin.ink3 },
+              fontSize: 11.0,
+              fontWeight: switch args.skin.selected { true: "w700", false: "w500" },
+              height: 1.0,
+            },
+          ),
+        ),
+      ],
+    ),
+  ),
+);
+
+widget SkinPicker = Column(
+  mainAxisSize: "min",
+  crossAxisAlignment: "start",
+  children: [
+    Padding(
+      padding: [ 6.0, 14.0, 0.0, 10.0 ],
+      child: Text(text: "风格", style: { color: data.home.skin.ink3, fontSize: 12.0, fontWeight: "w600", letterSpacing: 1.6, height: 1.0 }),
+    ),
+    SizedBox(
+      height: 64.0,
+      child: ListView(
+        scrollDirection: "horizontal",
+        padding: [ 6.0, 0.0, 6.0, 0.0 ],
+        children: [
+          ...for skin in data.home.skins:
+            SkinDot(skin: skin),
+        ],
+      ),
+    ),
+  ],
+);
+
+widget MenuBody = Padding(
+  padding: [ 12.0, 12.0, 12.0, 8.0 ],
+  child: Column(
+    mainAxisSize: "min",
+    children: [
+      Padding(
+        padding: [ 6.0, 0.0, 0.0, 10.0 ],
+        child: Row(
+          crossAxisAlignment: "center",
+          children: [
+            Expanded(
+              child: Text(text: "快捷入口", style: { color: data.home.skin.ink3, fontSize: 12.0, fontWeight: "w600", letterSpacing: 1.6, height: 1.0 }),
+            ),
+            GestureDetector(
+              onTap: set state.menu = false,
+              child: Container(
+                width: 30.0,
+                height: 30.0,
+                alignment: { x: 0.0, y: 0.0 },
+                decoration: { type: "box", color: data.home.skin.tile, borderRadius: [ { x: 15.0 } ] },
+                child: Icon(icon: data.home.icons.close, fontFamily: "MaterialIcons", size: 16.0, color: data.home.skin.ink2),
+              ),
+            ),
+          ],
+        ),
+      ),
+      MenuSourceRow(),
+      Padding(
+        padding: [ 0.0, 10.0, 0.0, 0.0 ],
+        child: Row(
+          children: [
+            Expanded(child: MenuAction(icon: data.home.icons.api, label: "换接口", action: event "showApiConfigPicker" {})),
+            Expanded(child: MenuAction(icon: data.home.icons.push, label: "推送", action: event "openPush" {})),
+            Expanded(child: MenuAction(icon: data.home.icons.history, label: "历史", action: event "openHistory" {})),
+            Expanded(child: MenuAction(icon: data.home.icons.favorite, label: "收藏", action: event "openFavorite" {})),
+          ],
+        ),
+      ),
+      Row(
+        children: [
+          Expanded(child: MenuAction(icon: data.home.icons.apps, label: "全部分类", action: event "openCategory" { typeId: "" })),
+          Expanded(child: MenuAction(icon: data.home.icons.search, label: "搜索", action: event "openSearch" {})),
+          Expanded(child: MenuAction(icon: data.home.icons.refresh, label: "刷新", action: event "refresh" {})),
+          Expanded(child: MenuAction(icon: data.home.icons.layout, label: "样式", action: event "showDisplayStylePicker" {})),
+        ],
+      ),
+      SkinPicker(),
+    ],
+  ),
+);
+
+// 竖屏撑满宽度；横屏固定 400 宽
+widget MenuExpanded = switch data.home.gridColumns {
+  3: MenuBody(),
+  default: SizedBox(width: 400.0, child: MenuBody()),
+};
+
+widget RoundButton = GestureDetector(
+  onTap: args.action,
+  child: PeekGlass(
+    blur: 24.0,
+    radius: data.home.skin.pillRadius,
+    tintColor: data.home.skin.glass,
+    borderColor: data.home.skin.glassBorder,
+    child: Container(
+      width: 44.0,
+      height: 44.0,
+      alignment: { x: 0.0, y: 0.0 },
+      child: Icon(icon: args.icon, fontFamily: "MaterialIcons", size: 21.0, color: data.home.skin.ink),
+    ),
+  ),
+);
+
+widget HomeChrome = Stack(
+  fit: "expand",
+  children: [
+    Align(
+      alignment: { x: 1.0, y: -1.0 },
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: switch data.home.gridColumns {
+            3: [ 16.0, 8.0, 16.0, 0.0 ],
+            default: [ 40.0, 12.0, 40.0, 0.0 ],
+          },
+          child: RoundButton(icon: data.home.icons.search, action: event "openSearch" {}),
+        ),
+      ),
+    ),
+    PeekMorph(
+      open: state.menu,
+      onDismiss: set state.menu = false,
+      alignment: "topLeft",
+      padding: switch data.home.gridColumns {
+        3: [ 16.0, 8.0, 16.0, 0.0 ],
+        default: [ 40.0, 12.0, 40.0, 0.0 ],
+      },
+      fillWidth: switch data.home.gridColumns {
+        3: true,
+        default: false,
+      },
+      radius: data.home.skin.pillRadius,
+      expandedRadius: data.home.skin.panelRadius,
+      blur: 24.0,
+      tintColor: data.home.skin.glass,
+      borderColor: data.home.skin.glassBorder,
+      scrimColor: data.home.skin.scrim,
+      stiffness: 420.0,
+      damping: 0.7,
+      collapsed: PillCollapsed(),
+      expanded: MenuExpanded(),
+    ),
+  ],
+);
+
+// 通透只画一张清晰大背景；渐隐结束点与首排竖海报的半高共用同一尺寸。
+widget TransparentBackdrop = Stack(
+  fit: "expand",
+  children: [
+    T4Image(
+      url: switch args.item.backdrop {
+        "": switch args.item.tmdbPoster {
+          "": args.item.pic,
+          default: args.item.tmdbPoster,
+        },
+        default: args.item.backdrop,
+      },
+      fit: "cover",
+      alignment: "topCenter",
+      placeholderColor: 0x00000000,
+      useOldImageOnUrlChange: true,
+      trailerPreview: true,
+      fadeBottom: 0.26,
+      fadeBottomCurve: "smooth",
+    ),
+    Container(
+      decoration: {
+        type: "box",
+        gradient: {
+          type: "linear",
+          begin: { x: -1.0, y: 0.0 },
+          end: { x: 1.0, y: 0.0 },
+          colors: [ 0xCC141619, 0x6B141619, data.home.skin.clear ],
+          stops: [ 0.0, 0.36, 0.72 ],
+        },
+      },
+    ),
+    Container(
+      decoration: {
+        type: "box",
+        gradient: {
+          type: "linear",
+          begin: { x: 0.0, y: -1.0 },
+          end: { x: 0.0, y: 1.0 },
+          colors: [ data.home.skin.heroTop, data.home.skin.clear, data.home.skin.clear ],
+          stops: [ 0.0, 0.22, 1.0 ],
+        },
+      },
+    ),
+  ],
+);
+
+widget TransparentFirstSection = Column(
+  mainAxisSize: "min",
+  crossAxisAlignment: "start",
+  children: [
+    SizedBox(height: data.home.metrics.transparentSectionHeader, child: SectionHeader(section: args.section)),
+    SectionRow(section: args.section),
+  ],
+);
+
+// 背景和首分区放在同一个滚动项内，首屏向上滚动时背景仍完整跟随。
+widget TransparentLead = Column(
+  mainAxisSize: "min",
+  crossAxisAlignment: "start",
+  children: [
+    HomeHero(),
+    ...for section in data.home.sections:
+      switch section.index {
+        0: TransparentFirstSection(section: section),
+        default: SizedBoxShrink(),
+      },
+    RecommendOnly(),
+  ],
+);
+
+widget TransparentFeed = ListView(
+  padding: [ 0.0, 0.0, 0.0, 120.0 ],
+  children: [
+    switch data.home.hasRecommend {
+      true: PeekCarouselScene(
+        backgroundHeight: data.home.metrics.transparentBackdrop,
+        backgrounds: [
+          ...for item in data.home.home.recommend:
+            TransparentBackdrop(item: item),
+        ],
+        child: TransparentLead(),
+      ),
+      false: TransparentLead(),
+    },
+    ...for section in data.home.sections:
+      switch section.index {
+        0: SizedBoxShrink(),
+        default: Section(section: section),
+      },
+  ],
+);
+
+// 底色 700ms 渐变：切风格、「流光」跟海报变色时不会一下跳过去
+widget root { menu: false } = Container(
+  color: data.home.skin.bg,
+  duration: 700,
+  curve: "easeOutCubic",
+  child: Stack(
+    fit: "expand",
+    children: [
+      switch data.home.skin.layout {
+        "transparent": TransparentFeed(),
+        default: ListView(
+          padding: [ 0.0, 0.0, 0.0, 120.0 ],
+          children: [
+            HomeHero(),
+            ...for section in data.home.sections:
+              Section(section: section),
+            RecommendOnly(),
+          ],
+        ),
+      },
+      HomeChrome(),
+    ],
+  ),
+);
+
+// ================================================================ 二级分类页（openCategory 打开）
+
+widget TopBar = Align(
+  alignment: { x: 0.0, y: -1.0 },
+  child: Container(
+    color: data.home.skin.bar,
+    duration: 700,
+    child: SafeArea(
+      bottom: false,
+      child: SizedBox(
+        height: 54.0,
+        child: Padding(
+          padding: switch data.home.gridColumns {
+            3: [ 6.0, 0.0, 10.0, 0.0 ],
+            default: [ 24.0, 0.0, 30.0, 0.0 ],
+          },
+          child: Row(
+            crossAxisAlignment: "center",
+            children: [
+              GestureDetector(
+                onTap: [ set state.peek = false, event "navigateBack" {} ],
+                child: Container(
+                  width: 44.0,
+                  height: 44.0,
+                  alignment: { x: 0.0, y: 0.0 },
+                  child: Icon(icon: data.home.icons.backIos, fontFamily: "MaterialIcons", size: 20.0, color: data.home.skin.ink),
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  text: switch data.home.canNavigateBack {
+                    true: "文件夹",
+                    false: switch data.home.selectedTypeName {
+                      "": "筛选",
+                      default: data.home.selectedTypeName,
+                    },
+                  },
+                  maxLines: 1,
+                  overflow: "ellipsis",
+                  style: { color: data.home.skin.ink, fontSize: 19.0, fontWeight: "w700", height: 1.0 },
+                ),
+              ),
+              GestureDetector(
+                onTap: event "openSearch" {},
+                child: Container(
+                  width: 44.0,
+                  height: 44.0,
+                  alignment: { x: 0.0, y: 0.0 },
+                  child: Icon(icon: data.home.icons.search, fontFamily: "MaterialIcons", size: 23.0, color: data.home.skin.ink),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  ),
+);
+
+// 分类页签：选中的字加粗变正文色，下面一道点缀色短线。dropdown 里点了顺手把下拉收起来
+widget CategoryTab = GestureDetector(
+  onTap: switch args.dropdown {
+    true: [ set state.peek = false, event "selectType" { typeId: args.item.typeId } ],
+    default: event "selectType" { typeId: args.item.typeId },
+  },
+  child: Container(
+    color: 0x00000000,
+    padding: [ 11.0, 0.0 ],
+    child: Column(
+      mainAxisAlignment: "center",
+      crossAxisAlignment: "center",
+      children: [
+        Text(
+          text: args.item.typeName,
+          maxLines: 1,
+          style: {
+            color: switch args.item.selected { true: data.home.skin.ink, false: data.home.skin.ink3 },
+            fontSize: switch args.item.selected { true: 17.0, false: 15.0 },
+            fontWeight: switch args.item.selected { true: "w800", false: "w500" },
+            height: 1.0,
+          },
+        ),
+        Padding(
+          padding: [ 0.0, 7.0, 0.0, 0.0 ],
+          child: Container(
+            width: switch args.item.selected { true: 18.0, false: 0.0 },
+            height: 3.0,
+            duration: 220,
+            curve: "easeOutCubic",
+            decoration: { type: "box", color: data.home.skin.accent, borderRadius: [ { x: 1.5 } ] },
+          ),
+        ),
+      ],
+    ),
+  ),
+);
+
+widget FilterChip = GestureDetector(
+  onTap: event "selectFilter" { key: args.item.filterKey, value: args.item.value },
+  child: Container(
+    color: 0x00000000,
+    padding: [ 3.0, 0.0 ],
+    alignment: { x: 0.0, y: 0.0 },
+    child: Container(
+      padding: [ 12.0, 6.0 ],
+      duration: 180,
+      decoration: {
+        type: "box",
+        color: switch args.item.selected { true: data.home.skin.chipOn, false: 0x00000000 },
+        borderRadius: [ { x: data.home.skin.chipRadius } ],
+      },
+      child: Text(
+        text: args.item.name,
+        maxLines: 1,
+        style: {
+          color: switch args.item.selected { true: data.home.skin.chipOnText, false: data.home.skin.ink2 },
+          fontSize: 13.5,
+          fontWeight: switch args.item.selected { true: "w800", false: "w400" },
+          height: 1.0,
+        },
+      ),
+    ),
+  ),
+);
+
+widget FilterRow = SizedBox(
+  height: 40.0,
+  child: Row(
+    crossAxisAlignment: "center",
+    children: [
+      Padding(
+        padding: [ data.home.metrics.gridPadding, 0.0, 6.0, 0.0 ],
+        child: Container(
+          padding: [ 7.0, 4.0 ],
+          decoration: { type: "box", color: data.home.skin.groupLabelBg, borderRadius: [ { x: 6.0 } ] },
+          child: Text(text: args.group.name, maxLines: 1, style: { color: data.home.skin.groupLabel, fontSize: 12.0, fontWeight: "w700", height: 1.0 }),
+        ),
+      ),
+      Expanded(
+        child: ListView(
+          scrollDirection: "horizontal",
+          padding: [ 0.0, 0.0, 12.0, 0.0 ],
+          children: [
+            ...for option in args.group.options:
+              FilterChip(item: option),
+          ],
+        ),
+      ),
+    ],
+  ),
+);
+
+widget MoreToggle = GestureDetector(
+  onTap: switch state.more {
+    true: set state.more = false,
+    false: set state.more = true,
+  },
+  child: Row(
+    mainAxisSize: "min",
+    crossAxisAlignment: "center",
+    children: [
+      Text(
+        text: switch state.more { true: "少一些", false: "更多筛选" },
+        style: { color: data.home.skin.ink2, fontSize: 13.0, fontWeight: "w500" },
+      ),
+      Icon(
+        icon: switch state.more { true: data.home.icons.dropUp, false: data.home.icons.dropDown },
+        fontFamily: "MaterialIcons",
+        size: 20.0,
+        color: data.home.skin.ink2,
+      ),
+    ],
+  ),
+);
+
+// 筛选面板：分类页签 + 筛选组（多于 4 组时可展开）+ 结果计数。
+// 页面顶部放一份；滚动后从精简条原地长出来的下拉里再放一份（dropdown: true，多一个「收起」）。
+// 两份共用 categoryPage 上的 state.more，展开状态一致。
+widget FilterPanel = Column(
+  mainAxisSize: "min",
+  crossAxisAlignment: "start",
+  children: [
+    SizedBox(
+      height: 46.0,
+      child: ListView(
+        scrollDirection: "horizontal",
+        padding: switch data.home.gridColumns {
+          3: [ 6.0, 0.0, 10.0, 0.0 ],
+          default: [ 18.0, 0.0, 18.0, 0.0 ],
+        },
+        children: [
+          ...for item in data.home.classes:
+            CategoryTab(item: item, dropdown: args.dropdown),
+        ],
+      ),
+    ),
+    Padding(
+      padding: [ 0.0, 4.0, 0.0, 0.0 ],
+      child: Column(
+        mainAxisSize: "min",
+        children: switch state.more {
+          true: [
+            ...for group in data.home.filters:
+              FilterRow(group: group),
+          ],
+          false: [
+            ...for group in data.home.visibleFilters:
+              FilterRow(group: group),
+          ],
+        },
+      ),
+    ),
+    Padding(
+      padding: [ data.home.metrics.gridPadding, 6.0, data.home.metrics.gridPadding, 12.0 ],
+      child: Row(
+        crossAxisAlignment: "center",
+        children: [
+          Expanded(
+            child: Text(
+              text: switch data.home.loading {
+                true: "正在载入…",
+                false: [ "共 ", data.home.totalLabel, " 部", switch data.home.hasMore { true: "+", false: "" } ],
+              },
+              style: { color: data.home.skin.ink3, fontSize: 12.5 },
+            ),
+          ),
+          switch data.home.hasMoreFilters {
+            true: MoreToggle(),
+            false: SizedBoxShrink(),
+          },
+          switch args.dropdown {
+            true: Padding(
+              padding: [ 16.0, 0.0, 0.0, 0.0 ],
+              child: GestureDetector(
+                onTap: set state.peek = false,
+                child: Container(
+                  padding: [ 12.0, 6.0 ],
+                  decoration: { type: "box", color: data.home.skin.accentSoft, borderRadius: [ { x: data.home.skin.chipRadius } ] },
+                  child: Text(text: "收起", style: { color: data.home.skin.accent, fontSize: 12.5, fontWeight: "w700", height: 1.0 }),
+                ),
+              ),
+            ),
+            default: SizedBoxShrink(),
+          },
+        ],
+      ),
+    ),
+  ],
+);
+
+// 筛选面板滚出屏幕后浮出的精简条「电视剧 · 2024 · 内地 ⚙」。
+// 点它不滚动，原地从这里长出完整筛选（PeekMorph 下拉），看着的那一屏结果不动
+widget CollapsedBar = GestureDetector(
+  onTap: set state.peek = true,
+  child: Container(
+    color: data.home.skin.bar,
+    alignment: { x: 0.0, y: 0.0 },
+    child: Container(
+      padding: [ 14.0, 6.0, 10.0, 6.0 ],
+      decoration: { type: "box", color: data.home.skin.accentSoft, borderRadius: [ { x: data.home.skin.chipRadius } ] },
+      child: Row(
+        mainAxisSize: "min",
+        crossAxisAlignment: "center",
+        children: [
+          Text(
+            text: switch data.home.filterSummary {
+              "": [ data.home.selectedTypeName, " · 全部" ],
+              default: [ data.home.selectedTypeName, " · ", data.home.filterSummary ],
+            },
+            maxLines: 1,
+            overflow: "ellipsis",
+            style: { color: data.home.skin.accent, fontSize: 13.5, fontWeight: "w700", height: 1.0 },
+          ),
+          Padding(
+            padding: [ 5.0, 0.0, 0.0, 0.0 ],
+            child: Icon(icon: data.home.icons.tune, fontFamily: "MaterialIcons", size: 16.0, color: data.home.skin.accent),
+          ),
+        ],
+      ),
+    ),
+  ),
+);
+
+widget GridCard = GestureDetector(
+  onTap: event "openItem" { index: args.item.index },
+  onLongPress: event "longPressItem" { index: args.item.index },
+  child: Column(
+    crossAxisAlignment: "start",
+    children: [
+      AspectRatio(
+        aspectRatio: 0.6667,
+        child: Container(
+          decoration: {
+            type: "box",
+            color: data.home.skin.card,
+            borderRadius: [ { x: data.home.skin.cardRadius } ],
+            border: [ { color: data.home.skin.line, width: 1.0 } ],
+          },
+          child: ClipRRect(
+            borderRadius: [ { x: data.home.skin.cardRadius } ],
+            child: Stack(
+              fit: "expand",
+              children: [
+                T4Image(url: args.item.pic, fit: "cover", placeholderColor: data.home.skin.card),
+                Align(
+                  alignment: { x: 0.0, y: 1.0 },
+                  child: Container(
+                    height: 40.0,
+                    decoration: {
+                      type: "box",
+                      gradient: {
+                        type: "linear",
+                        begin: { x: 0.0, y: -1.0 },
+                        end: { x: 0.0, y: 1.0 },
+                        colors: [ 0x00000000, 0x99000000 ],
+                      },
+                    },
+                  ),
+                ),
+                switch args.item.year {
+                  "": SizedBoxShrink(),
+                  default: Align(
+                    alignment: { x: -1.0, y: 1.0 },
+                    child: Padding(
+                      padding: [ 8.0, 0.0, 8.0, 7.0 ],
+                      child: Text(text: args.item.year, style: { color: 0xF2FFFFFF, fontSize: 11.0, fontWeight: "w600", height: 1.0 }),
+                    ),
+                  ),
+                },
+              ],
+            ),
+          ),
+        ),
+      ),
+      Padding(
+        padding: [ 2.0, 7.0, 2.0, 0.0 ],
+        child: Text(
+          text: args.item.name,
+          maxLines: 1,
+          overflow: "ellipsis",
+          style: { color: data.home.skin.ink, fontSize: 13.5, fontWeight: "w600", height: 1.15 },
+        ),
+      ),
+      Padding(
+        padding: [ 2.0, 3.0, 2.0, 0.0 ],
+        child: Text(
+          text: args.item.remarks,
+          maxLines: 1,
+          overflow: "ellipsis",
+          style: { color: data.home.skin.accent, fontSize: 11.5, height: 1.15 },
+        ),
+      ),
+    ],
+  ),
+);
+
+widget CategoryEmpty = Center(
+  child: Text(
+    text: switch data.home.loading {
+      true: "正在载入…",
+      false: switch data.home.errorMessage {
+        "": "这里暂时没有内容，换个筛选试试",
+        default: data.home.errorMessage,
+      },
+    },
+    textAlign: "center",
+    style: { color: data.home.skin.ink3, fontSize: 13.5, height: 1.4 },
+  ),
+);
+
+widget categoryPage { peek: false, more: false } = Container(
+  color: data.home.skin.bg,
+  duration: 700,
+  curve: "easeOutCubic",
+  child: Stack(
+    fit: "expand",
+    children: [
+      PeekStickyGrid(
+        topPadding: 54.0,
+        heroHeight: -1.0,
+        hero: FilterPanel(),
+        pinnedHeight: 0.0,
+        pinnedHeader: SizedBoxShrink(),
+        sectionHeight: 0.0,
+        sectionHeader: SizedBoxShrink(),
+        collapsedHeader: CollapsedBar(),
+        collapsedHeight: 46.0,
+        keepScrollWhenEmpty: true,
+        // 在最顶部往下拉：只刷新当前这个分类（带着当前筛选），旧内容留着直到新的一页到
+        onRefresh: event "refresh" {},
+        refreshing: data.home.refreshing,
+        refreshColor: data.home.skin.accent,
+        refreshBackground: data.home.skin.bg,
+        empty: CategoryEmpty(),
+        crossAxisCount: data.home.metrics.gridColumns,
+        childAspectRatio: data.home.metrics.gridRatio,
+        mainAxisSpacing: 18.0,
+        crossAxisSpacing: data.home.metrics.gridGap,
+        horizontalPadding: data.home.metrics.gridPadding,
+        bottomPadding: 32.0,
+        children: [
+          ...for item in data.home.items:
+            GridCard(item: item),
+        ],
+      ),
+      // 下拉筛选：从顶栏下面原地长出来，下面的结果不动；点外面、系统返回、「收起」都会缩回去
+      PeekMorph(
+        open: state.peek,
+        onDismiss: set state.peek = false,
+        alignment: "topCenter",
+        padding: switch data.home.gridColumns {
+          3: [ 8.0, 56.0, 8.0, 0.0 ],
+          default: [ 24.0, 56.0, 24.0, 0.0 ],
+        },
+        fillWidth: true,
+        hideWhenCollapsed: true,
+        radius: data.home.skin.chipRadius,
+        expandedRadius: data.home.skin.panelRadius,
+        blur: 28.0,
+        tintColor: data.home.skin.glass,
+        borderColor: data.home.skin.glassBorder,
+        scrimColor: data.home.skin.scrim,
+        stiffness: 560.0,
+        damping: 0.8,
+        collapsed: SizedBoxShrink(),
+        expanded: Padding(
+          padding: [ 0.0, 6.0, 0.0, 0.0 ],
+          child: FilterPanel(dropdown: true),
+        ),
+      ),
+      TopBar(),
+    ],
+  ),
+);

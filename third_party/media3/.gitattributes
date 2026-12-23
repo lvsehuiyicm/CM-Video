@@ -1,0 +1,2 @@
+# Preserve the reviewed snapshot byte for byte, including binary/provenance hashes.
+* -text

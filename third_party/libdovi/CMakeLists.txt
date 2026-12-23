@@ -1,0 +1,12 @@
+# libdovi from webhtv/webhtv 0eedf2f806dd569c95c82269945bb8ce30a5d495, third_party/exo-dv5-native
+set(archive "${CMAKE_CURRENT_SOURCE_DIR}/prebuilt/${ANDROID_ABI}/libdovi.a")
+set(expected_arm64-v8a 74768014c18ebda433a8555bacbc04fb66ff651c2135a37997ae329181d36060)
+set(expected_armeabi-v7a fb2083995dbf302a83b2963e9f7922ccfed35a5b323b6e18aaaed9364386d9e1)
+file(SHA256 "${archive}" actual)
+if(NOT actual STREQUAL "${expected_${ANDROID_ABI}}")
+    message(FATAL_ERROR "libdovi checksum mismatch for ${ANDROID_ABI}")
+endif()
+add_library(koreDovi SHARED convert.cc)
+target_include_directories(koreDovi PRIVATE include)
+target_link_libraries(koreDovi PRIVATE "${archive}" log dl m)
+target_link_options(koreDovi PRIVATE "-Wl,--exclude-libs,libdovi.a")
