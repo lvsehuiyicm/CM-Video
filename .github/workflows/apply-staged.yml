@@ -1,0 +1,69 @@
+name: Apply staged files
+on:
+  workflow_dispatch:
+    inputs:
+      tarball_url:
+        description: "URL of .tar.gz containing staged files (paths relative to repo root)"
+        required: true
+        type: string
+      sha256:
+        description: "Expected SHA-256 hex of the tarball"
+        required: true
+        type: string
+      commit_message:
+        description: "Commit message"
+        required: true
+        type: string
+        default: "Apply staged files"
+permissions:
+  contents: write
+concurrency:
+  group: apply-staged
+  cancel-in-progress: false
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download, verify and apply
+        env:
+          TARBALL_URL: ${{ inputs.tarball_url }}
+          EXPECTED_SHA256: ${{ inputs.sha256 }}
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 -o /tmp/staged.tar.gz "$TARBALL_URL"
+          echo "$EXPECTED_SHA256  /tmp/staged.tar.gz" | sha256sum -c -
+          mkdir -p /tmp/staged
+          tar -xzf /tmp/staged.tar.gz -C /tmp/staged
+          rsync -a --exclude '.git/' --exclude '.github/workflows/' /tmp/staged/ ./
+          rm -f .github/workflows/apply-staged.yml
+          if [ -f /tmp/staged/deletions.txt ]; then
+            while IFS= read -r p || [ -n "$p" ]; do
+              [ -z "$p" ] && continue
+              case "$p" in \#*) continue;; esac
+              rm -rf -- "$p"
+            done < /tmp/staged/deletions.txt
+            rm -f deletions.txt
+          fi
+          git status --short
+      - name: Commit and push
+        env:
+          COMMIT_MESSAGE: ${{ inputs.commit_message }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "$COMMIT_MESSAGE"
+          git push
+      - name: Trigger Build APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run build.yml --ref main || echo "Could not auto-trigger build; run Build APKs manually."
