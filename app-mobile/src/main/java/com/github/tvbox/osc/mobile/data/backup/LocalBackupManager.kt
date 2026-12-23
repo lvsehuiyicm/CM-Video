@@ -224,7 +224,7 @@ object LocalBackupManager {
                 extracted[name] = target
             }
         }
-        val manifest = JSONObject(extracted["manifest.json"]?.readText(Charsets.UTF_8) ?: throw IOException("不是有效的 Koreplay 备份文件"))
+        val manifest = JSONObject(extracted["manifest.json"]?.readText(Charsets.UTF_8) ?: throw IOException("不是有效的 CM Video 备份文件"))
         if (manifest.getString("format") != FORMAT || manifest.getInt("version") != VERSION) throw IOException("备份格式或版本不受支持")
         if (manifest.getLong("createdAt") <= 0) throw IOException("备份时间无效")
         val snapshotFile = extracted["snapshot.json"] ?: throw IOException("备份缺少数据库和设置")

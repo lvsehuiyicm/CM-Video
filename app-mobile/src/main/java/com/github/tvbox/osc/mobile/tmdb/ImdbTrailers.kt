@@ -174,7 +174,7 @@ internal object ImdbTrailers {
             .header("Referer", "https://www.imdb.com/")
             .header("x-imdb-client-name", "imdb-web-next")
             .header("x-imdb-user-country", "US")
-            .header("User-Agent", "Koreplay/IMDbTrailers")
+            .header("User-Agent", "CMVideo/IMDbTrailers")
             .post(RequestBody.create(jsonType, payload.toString())).build()
     }
 
@@ -195,14 +195,14 @@ internal object ImdbTrailers {
                     label = "豆瓣高清",
                     headers = mapOf(
                         "Referer" to referer,
-                        "User-Agent" to (MobileExtensions.registry.doubanDataSource?.userAgent ?: "Koreplay/DoubanTrailers"),
+                        "User-Agent" to (MobileExtensions.registry.doubanDataSource?.userAgent ?: "CMVideo/DoubanTrailers"),
                     ),
                 ),
             )
         }
         if (!videoIdPattern.matches(trailer.videoId)) return@withContext emptyList()
         val request = Request.Builder().url("https://www.imdb.com/video/embed/${trailer.videoId}/?autoplay=false&width=640")
-            .header("Accept", "text/html").header("User-Agent", "Koreplay/IMDbTrailers").build()
+            .header("Accept", "text/html").header("User-Agent", "CMVideo/IMDbTrailers").build()
         embedSources(trailer.videoId, requestText(request))
     }
 

@@ -60,8 +60,6 @@ internal fun PluginMarketScreen(
     onRetryInstall: () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
-    val context = LocalContext.current
-    val starState = rememberOpenSourceStarState()
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("全部") }
     var architecture by rememberSaveable { mutableStateOf("全部架构") }
@@ -138,12 +136,6 @@ internal fun PluginMarketScreen(
                         onClick = { showSource = true },
                     )
                 }
-
-                OpenSourceStarMarketBanner(
-                    state = starState,
-                    onStar = { openOpenSourceStarRepo(context) },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = if (landscape) 4.dp else 6.dp),
-                )
 
                 if (state.busy && !detailHandlesProgress) MarketTransfer(state, onCancel)
                 state.message?.let { message ->

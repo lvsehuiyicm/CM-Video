@@ -213,7 +213,7 @@ internal class WebDavBackupClient(private val maxBytes: Long = 192L * 1024 * 102
     }
 
     companion object {
-        const val FILE_NAME = "Koreplay.korebackup"
+        const val FILE_NAME = "CMVideo.korebackup"
         private const val MAX_DIRECTORY_XML_BYTES = 256L * 1024
         private val HTTP_STATUS = Regex("HTTP/\\d+(?:\\.\\d+)?\\s+(\\d{3})(?:\\s.*)?")
     }

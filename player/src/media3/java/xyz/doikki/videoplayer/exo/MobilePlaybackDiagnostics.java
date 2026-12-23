@@ -67,28 +67,28 @@ public final class MobilePlaybackDiagnostics implements AnalyticsListener {
     @Override
     public void onVideoCodecError(EventTime time, Exception error) {
         PlaybackEventLog.log("视频编解码器告警 " + error.getClass().getSimpleName());
-        Log.w("Koreplay-codec", "video codec warning: " + error.getClass().getSimpleName());
+        Log.w("CMVideo-codec", "video codec warning: " + error.getClass().getSimpleName());
     }
 
     @Override
     public void onVideoDecoderInitialized(EventTime time, String name, long at, long duration) {
         videoDecoder = name;
         PlaybackEventLog.log("视频解码器初始化 " + name);
-        Log.i("Koreplay-decoder", "video=" + name);
+        Log.i("CMVideo-decoder", "video=" + name);
     }
 
     @Override
     public void onAudioDecoderInitialized(EventTime time, String name, long at, long duration) {
         audioDecoder = name;
         PlaybackEventLog.log("音频解码器初始化 " + name);
-        Log.i("Koreplay-decoder", "audio=" + name);
+        Log.i("CMVideo-decoder", "audio=" + name);
     }
 
     @Override
     public void onVideoInputFormatChanged(EventTime time, Format format, @Nullable DecoderReuseEvaluation reuse) {
         videoFormat = format;
         PlaybackEventLog.log("视频流 " + describeFormat(format));
-        Log.i("Koreplay-decoder", "videoFormat=" + Format.toLogString(format));
+        Log.i("CMVideo-decoder", "videoFormat=" + Format.toLogString(format));
     }
 
     @Override
@@ -176,7 +176,7 @@ public final class MobilePlaybackDiagnostics implements AnalyticsListener {
     public void onSoftwareRecovery() {
         recovery = "视频解码失败后已尝试 FFmpeg";
         PlaybackEventLog.log("硬解失败，自动切 FFmpeg 软解重试");
-        Log.i("Koreplay-decoder", "recovery=ffmpeg-video");
+        Log.i("CMVideo-decoder", "recovery=ffmpeg-video");
     }
 
     public void onHlsRetry() {
@@ -203,7 +203,7 @@ public final class MobilePlaybackDiagnostics implements AnalyticsListener {
 
     public Map<String, String> snapshot(@Nullable Player player) {
         Map<String, String> info = new LinkedHashMap<>();
-        info.put("播放内核", "Media3 1.11.1 / FongMi 3c2cbe8 / Koreplay 1");
+        info.put("播放内核", "Media3 1.11.1 / FongMi 3c2cbe8 / CM Video 1");
         info.put("视频解码器", videoDecoder);
         info.put("音频解码器", audioDecoder);
         info.put("音轨信息", audioTrackInfo);

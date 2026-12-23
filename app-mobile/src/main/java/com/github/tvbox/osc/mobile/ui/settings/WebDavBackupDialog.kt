@@ -271,7 +271,7 @@ fun WebDavBackupDialog(onDismiss: () -> Unit) {
                 label = "WebDAV 目录地址",
                 value = model.address,
                 onValueChange = { model.address = it },
-                placeholder = "https://example.com/dav/koreplay",
+                placeholder = "https://example.com/dav/cmvideo",
                 required = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                 trailing = { Icon(Icons.Rounded.Public, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)) },

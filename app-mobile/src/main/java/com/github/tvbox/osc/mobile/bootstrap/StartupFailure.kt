@@ -14,12 +14,12 @@ import android.util.JsonReader
 /** Runs from the host even when application initialization or the UI plugin failed. */
 internal class StartupFailure(val stage: String, val message: String, val error: Throwable) {
     private val occurred = System.currentTimeMillis()
-    val filename: String get() = "Koreplay-startup-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(occurred))}.txt"
+    val filename: String get() = "CMVideo-startup-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(occurred))}.txt"
     val reason: String get() = listOfNotNull(error.message, error.cause?.message).filter { it.isNotBlank() }
         .distinct().joinToString(" · ").ifBlank { error.javaClass.simpleName }
 
     fun report(context: Context): String = buildString {
-        appendLine("Koreplay 启动诊断")
+        appendLine("CM Video 启动诊断")
         appendLine("时间 ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date(occurred))}")
         appendLine("应用 ${BuildConfig.APPLICATION_ID} ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
         appendLine("设备 ${Build.MANUFACTURER} ${Build.MODEL} / Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")

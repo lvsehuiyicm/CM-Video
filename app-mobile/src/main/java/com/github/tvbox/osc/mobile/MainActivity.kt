@@ -227,10 +227,6 @@ class MainActivity : ComponentActivity(), MediaInfoProvider, me.jessyan.autosize
             return
         }
         // Every cold launch checks the user-configured source; foreground resumes are throttled.
-        com.github.tvbox.osc.mobile.plugins.OpenSourceStarRepository.init(this)
-        if (com.github.tvbox.osc.mobile.BuildConfig.DEBUG && intent?.getBooleanExtra("debug_skip_star_startup", false) == true) {
-            com.github.tvbox.osc.mobile.plugins.OpenSourceStarRepository.dismissStartupForSession()
-        }
         pluginMarket.refresh()
         observeLegacyHomeUpdates()
         if (!com.github.tvbox.osc.mobile.bootstrap.CapabilityBootstrap.hasCapability("ui")) {
@@ -349,16 +345,6 @@ class MainActivity : ComponentActivity(), MediaInfoProvider, me.jessyan.autosize
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
             KoreplayTheme(config) {
-                val starState = com.github.tvbox.osc.mobile.plugins.rememberOpenSourceStarState()
-                com.github.tvbox.osc.mobile.plugins.OpenSourceStarStartupDialog(
-                    state = starState,
-                    onStar = {
-                        com.github.tvbox.osc.mobile.plugins.OpenSourceStarRepository.dismissStartupForSession()
-                        com.github.tvbox.osc.mobile.plugins.openOpenSourceStarRepo(this@MainActivity)
-                    },
-                    onDismissOnce = { com.github.tvbox.osc.mobile.plugins.OpenSourceStarRepository.dismissStartupForSession() },
-                    onNeverRemind = { com.github.tvbox.osc.mobile.plugins.OpenSourceStarRepository.dismissStartupForever(this@MainActivity) },
-                )
                 Column(Modifier.fillMaxSize(), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                 if (market.homeUpdates.isNotEmpty()) {
                     PluginUpdateNotice(

@@ -16,7 +16,7 @@ import xyz.doikki.videoplayer.exo.NextEpisodeMediaCache
 object NextEpisodePrecacheBridge {
 
     const val DIRECTORY = "kp_next_preload"
-    const val HEADER_CACHE_KEY = "X-Koreplay-Preload-Key"
+    const val HEADER_CACHE_KEY = "X-CMVideo-Preload-Key"
 
     fun isMedia3Available(): Boolean = CapabilityBootstrap.hasCapability("media3")
 

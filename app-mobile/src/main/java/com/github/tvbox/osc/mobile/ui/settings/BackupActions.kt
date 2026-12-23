@@ -122,7 +122,7 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null
         }
-    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Koreplay 备份"
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "CM Video 备份"
 }
 
 @Composable
@@ -236,7 +236,7 @@ fun rememberBackupActions(): BackupActions {
             backup = {
                 try {
                     val time = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                    exportPicker.launch("Koreplay_$time.korebackup")
+                    exportPicker.launch("CMVideo_$time.korebackup")
                 } catch (_: ActivityNotFoundException) {
                     model.pickerUnavailable()
                 }

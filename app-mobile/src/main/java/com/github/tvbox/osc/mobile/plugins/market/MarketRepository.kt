@@ -184,7 +184,7 @@ internal class MarketRepository(private val context: Context) {
         require(componentVersion == null || componentVersion == version.version) { "APK 本体版本与所选市场版本不符" }
         val directory = File(context.cacheDir, "market-apks").apply { mkdirs() }
         // Only the complete verified APK is shared with the system package installer.
-        val destination = File(directory, "koreplay-${version.sha256.take(16)}.apk")
+        val destination = File(directory, "cmvideo-${version.sha256.take(16)}.apk")
         java.nio.file.Files.move(file.toPath(), destination.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         return destination
     }

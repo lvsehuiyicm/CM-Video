@@ -112,7 +112,7 @@ internal object ImdbParentalGuide {
             .header("Referer", "https://www.imdb.com/")
             .header("x-imdb-client-name", "imdb-web-next")
             .header("x-imdb-user-country", "US")
-            .header("User-Agent", "Koreplay/IMDbParentalGuide")
+            .header("User-Agent", "CMVideo/IMDbParentalGuide")
             .post(RequestBody.create(jsonType, payload.toString())).build()
     }
 

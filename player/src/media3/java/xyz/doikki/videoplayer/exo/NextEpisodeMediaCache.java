@@ -57,7 +57,7 @@ public final class NextEpisodeMediaCache {
     private static final String TAG = "NextEpCache";
     public static final String DIRECTORY = "kp_next_preload";
     /** 内部请求头：向 ExoMediaSourceHelper 传递稳定预缓存键，发往网络前会被剥离 */
-    public static final String HEADER_CACHE_KEY = "X-Koreplay-Preload-Key";
+    public static final String HEADER_CACHE_KEY = "X-CMVideo-Preload-Key";
     private static final long MAX_TOTAL_CACHE_BYTES = 128L * 1024 * 1024;
 
     private static final PriorityTaskManager PRIORITY_TASK_MANAGER = new PriorityTaskManager();
