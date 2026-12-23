@@ -1,0 +1,66 @@
+name: Apply staged tarball
+on:
+  workflow_dispatch:
+    inputs:
+      tarball_url:
+        description: Staged tarball URL
+        required: true
+        type: string
+      sha256:
+        description: Expected SHA256
+        required: true
+        type: string
+      commit_message:
+        description: Commit message
+        required: true
+        type: string
+      base_ref:
+        description: Base commit to restore tree from before overlay
+        required: true
+        type: string
+permissions:
+  contents: write
+  actions: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Restore base tree and apply staged overlay
+        env:
+          TARBALL_URL: ${{ inputs.tarball_url }}
+          EXPECTED_SHA256: ${{ inputs.sha256 }}
+          COMMIT_MESSAGE: ${{ inputs.commit_message }}
+          BASE_REF: ${{ inputs.base_ref }}
+        run: |
+          set -euo pipefail
+          curl -fsSL "$TARBALL_URL" -o /tmp/staged.tar.gz
+          echo "$EXPECTED_SHA256  /tmp/staged.tar.gz" | sha256sum -c -
+          mkdir -p /tmp/staged
+          tar -xzf /tmp/staged.tar.gz -C /tmp/staged
+          SRC=/tmp/staged
+          if [ -d /tmp/staged/run4 ]; then SRC=/tmp/staged/run4; fi
+          echo "Applying overlay from $SRC"
+          ls -la "$SRC"
+          git restore --source="$BASE_REF" --worktree --staged -- .
+          rsync -a --exclude '.git/' --exclude '.github/workflows/' "$SRC"/ ./
+          if [ -f deletions.txt ]; then
+            while IFS= read -r p || [ -n "$p" ]; do
+              p=$(printf '%s' "$p" | tr -d '\r')
+              case "$p" in ""|/*|*..*) continue ;; esac
+              rm -rf -- "$p"
+            done < deletions.txt
+          fi
+          rm -rf run2 run3 run4
+          rm -f .github/workflows/apply-staged.yml
+          test -f gradlew
+          test -f .github/workflows/build.yml
+          grep -q 'video-0.0.4' .github/workflows/build.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short | head -n 200
+          git commit -m "$COMMIT_MESSAGE"
+          git push origin HEAD:main
