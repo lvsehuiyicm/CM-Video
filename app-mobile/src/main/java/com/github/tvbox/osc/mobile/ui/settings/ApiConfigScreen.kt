@@ -273,6 +273,9 @@ fun ApiConfigScreen(
         com.orhanobut.hawk.Hawk.put("cmvideo_incognito_apis", incognitoApis.joinToString("\n"))
         Toast.makeText(context, if (url in incognitoApis) "已闭眼：这个接口不记播放历史" else "已睁眼：这个接口记播放历史", Toast.LENGTH_SHORT).show()
     }
+    val pickSourceFolderHolder = remember {
+        arrayOfNulls<androidx.activity.result.ActivityResultLauncher<Intent>>(1)
+    }
     val pickSourceFolder = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
@@ -281,7 +284,7 @@ fun ApiConfigScreen(
             LocalConfig.takePersistable(context, uri)
             val folder = LocalConfig.fromTreeUri(context, uri)
             if (folder != null && folder.listFiles() == null && !LocalConfig.hasStoragePermission(context)) {
-                guideStoragePermission { pickSourceFolder.launch(LocalConfig.treeIntent()) }
+                guideStoragePermission { pickSourceFolderHolder[0]?.launch(LocalConfig.treeIntent()) }
             } else if (folder != null) {
                 vm.importFolderInterface(activity, folder) { added, total ->
                     localRevision++
@@ -301,6 +304,7 @@ fun ApiConfigScreen(
             }
         }
     }
+    pickSourceFolderHolder[0] = pickSourceFolder
 
     LaunchedEffect(Unit) {
         vm.refresh()
