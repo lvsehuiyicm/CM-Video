@@ -49,10 +49,16 @@ jobs:
           tar -xzf "$RUNNER_TEMP/$name" -C "$toolchain_dir"
           echo "KOREPLAY_OLLVM_DIR=$toolchain_dir" >> "$GITHUB_ENV"
           ls -la "$toolchain_dir"
+      - name: Generate signing keystore
+        run: |
+          keytool -genkeypair -v -keystore release.jks -alias cmvideo -keyalg RSA -keysize 2048 -validity 10000 -storepass cmvideo123 -keypass cmvideo123 -dname "CN=CM Video, OU=CM, O=CM, L=Shanghai, ST=Shanghai, C=CN"
+          printf 'storeFile=release.jks\nstorePassword=cmvideo123\nkeyAlias=cmvideo\nkeyPassword=cmvideo123\n' > keystore.properties
+          ls -lh release.jks keystore.properties
       - name: Generate guard material
         run: |
           chmod +x gradlew
           ./gradlew :app-mobile:tasks --stacktrace
+          find . -name guard_wb.h -print
       - name: Compile guard with OLLVM
         env:
           KOREPLAY_REPO_ROOT: ${{ github.workspace }}
