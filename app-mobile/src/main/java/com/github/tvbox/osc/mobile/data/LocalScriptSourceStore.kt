@@ -51,7 +51,24 @@ object LocalScriptSourceStore {
 
     fun aggregateApi(): String = LocalConfigSources.SCRIPT_CATALOG_URL
 
-    fun configName(): String = CUSTOM_CONFIG_NAME
+    /**
+     * 聚合接口线显示名：加过文件夹接口就显示所选文件夹名（原样，不改名），
+     * 多个文件夹按导入顺序并列；没有文件夹源时才是「自定义站源」。
+     * 根因修复：以前这里写死「自定义站源」，文件夹加上去也只显示这个名字。
+     */
+    fun configName(): String = folderNames().takeIf { it.isNotEmpty() }?.joinToString("、") ?: CUSTOM_CONFIG_NAME
+
+    /** 已导入且确有源记录在里面的文件夹名（原样）；空文件夹/已删文件夹不占名。 */
+    fun folderNames(): List<String> {
+        val folders = importedFolders()
+        if (folders.isEmpty()) return emptyList()
+        val paths = records().mapNotNull { it.path.takeIf { p -> p.isNotBlank() } }
+            .map { canonicalPathOf(File(it)) }
+        return folders.filter { folder ->
+            val root = canonicalPathOf(folder).trimEnd(File.separatorChar)
+            paths.any { it.startsWith(root + File.separatorChar) }
+        }.map { it.name.ifBlank { it.absolutePath } }
+    }
 
     fun managedDirectory(): File = File(Environment.getExternalStorageDirectory(), LocalConfigSources.SCRIPT_DIRECTORY)
 
@@ -141,6 +158,23 @@ object LocalScriptSourceStore {
         folders += directory.absolutePath
         Hawk.put(FOLDER_KEY, folders.joinToString("\n"))
         return syncFolder(directory).added
+    }
+
+    /**
+     * 单源导入：登记单个 py/js 原文件路径，直接读原文件不复制。
+     * 返回 1=新增，0=已在列表里，-1=文件不可用（不存在或不是 py/js）。
+     */
+    @Synchronized
+    fun importSingleFile(file: File): Int {
+        val ext = extension(file.name) ?: return -1
+        if (!file.isFile) return -1
+        val current = records().toMutableList()
+        val canonical = canonicalPathOf(file)
+        if (current.any { it.path.isNotBlank() && canonicalPathOf(File(it.path)) == canonical }) return 0
+        current += newRecord(file, ext, digest(canonical), current)
+        saveRecords(current)
+        rebuildAggregate(current)
+        return 1
     }
 
     fun importedFolders(): List<File> =
@@ -373,6 +407,8 @@ object LocalScriptSourceStore {
     fun deleteAll(): Boolean {
         val changed = records().isNotEmpty() || managedDirectory().exists()
         Hawk.put(STORAGE_KEY, "[]")
+        // 文件夹登记一并清掉，否则下次同步又把已清除的文件夹源加回来
+        Hawk.put(FOLDER_KEY, "")
         managedDirectory().deleteRecursively()
         return changed
     }

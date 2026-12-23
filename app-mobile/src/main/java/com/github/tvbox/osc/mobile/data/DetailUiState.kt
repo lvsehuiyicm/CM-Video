@@ -1,7 +1,5 @@
 package com.github.tvbox.osc.mobile.data
 
-import com.github.tvbox.osc.mobile.tmdb.TmdbStore
-
 /** 一集；源可能额外返回副标题/简介/分级图片 */
 data class Episode(
     val name: String,
@@ -133,7 +131,6 @@ data class PlayRequest(
     val title: String,
     val url: String,
     val headers: Map<String, String>,
-    val segmentMedia: SegmentMedia? = null,
     /** 弹幕地址或已经拉下来的弹幕内容 */
     var danmaku: String = "",
     /** 外挂字幕地址 */
@@ -174,38 +171,6 @@ data class PlayRequest(
     val externalSubtitles: List<ExternalSubtitle> = emptyList(),
 )
 
-/** 详情页 TMDB 匹配信息（剧情 Tab / 播放器 logo / 头部元数据用） */
-data class DetailTmdbInfo(
-    val tmdbId: Int,
-    val isMovie: Boolean,
-    val title: String,
-    val posterPath: String? = null,
-    val logoPath: String? = null,
-    val overview: String? = null,
-    val rating: Double? = null,
-    val year: String? = null,
-    val genres: String? = null,
-    val actors: String? = null,
-    val directors: String? = null,
-) {
-    val displayLogoPath: String? get() = TmdbStore.lockedLogo(tmdbId, isMovie) ?: logoPath
-}
-
-/** 播放器左下角演员头像条的一枚头像，取前 12 位演员 */
-data class DetailTmdbCast(val id: Int, val name: String, val profilePath: String?)
-
-/** 刮削对齐后的每集 TMDB 元数据 */
-data class EpisodeMeta(
-    val seasonNumber: Int? = null,
-    val episodeNumber: Int? = null,
-    val name: String? = null,
-    val overview: String? = null,
-    val stillPath: String? = null,
-    val runtime: Int? = null,
-    val voteAverage: Double? = null,
-    val airDate: String? = null,
-)
-
 /** 快搜单站源结果 */
 data class QuickSourceResult(
     val sourceKey: String,
@@ -214,15 +179,18 @@ data class QuickSourceResult(
 )
 
 enum class EpisodeDisplayMode(val label: String) {
-    SHORT("短集名"), SOURCE("源集名"), TMDB("TMDB 分集资料");
+    SHORT("短集名"), SOURCE("源集名");
 
-    fun visible(hasTmdb: Boolean) = if (this == TMDB && !hasTmdb) SOURCE else this
-
-    fun next(hasTmdb: Boolean): EpisodeDisplayMode = when (this) {
+    fun next(): EpisodeDisplayMode = when (this) {
         SHORT -> SOURCE
-        SOURCE -> if (hasTmdb) TMDB else SHORT
-        TMDB -> SHORT
+        SOURCE -> SHORT
     }
+}
+
+/** 集名标签：源集名原样，或归一化成「第N集」 */
+fun EpisodeDisplayMode.episodeLabel(episode: Episode, index: Int): String {
+    if (this == EpisodeDisplayMode.SOURCE) return episode.name.ifBlank { "第${index + 1}集" }
+    return "第${EpisodeNumber.parse(episode.name) ?: (index + 1)}集"
 }
 
 /** 详情页状态 */
@@ -253,16 +221,6 @@ data class DetailUiState(
     val searchResults: List<VodItem> = emptyList(),
     val searchLoading: Boolean = false,
     val searchMessage: String = "",
-    /** TMDB 匹配（保存的记录或从 TMDB 详情页带入），有值时详情页显示「剧情」Tab */
-    val tmdb: DetailTmdbInfo? = null,
-    /** 有匹配时播放器左下角显示的演员头像条 */
-    val tmdbCast: List<DetailTmdbCast> = emptyList(),
-    /** 有匹配时详情页的沉浸背景图（TMDB 剧照 w1280，12s 轮换） */
-    val tmdbAmbient: List<String> = emptyList(),
-    /** 横屏用的横版剧照（backdrops），沉浸背景按窗口方向二选一 */
-    val tmdbAmbientLandscape: List<String> = emptyList(),
-    /** 当前线路每集对齐后的 TMDB 元数据，无则空表 */
-    val episodeMeta: List<EpisodeMeta?> = emptyList(),
     /** 当前播放线路关联的详情展示数据，播放列表仍保留基础详情。 */
     val displayInfo: DetailInfo? = null,
     /** 已收藏 */
@@ -273,7 +231,6 @@ data class DetailUiState(
     val quickResults: List<QuickSourceResult> = emptyList(),
     val quickSelected: Int = 0,
 ) {
-    val hasTmdbEpisodeText: Boolean get() = episodeMeta.hasTmdbEpisodeText()
     val currentSource: PlaySource? get() = sources.getOrNull(sourceIndex)
 
     val currentEpisode: Episode? get() = currentSource?.episodes?.getOrNull(episodeIndex)

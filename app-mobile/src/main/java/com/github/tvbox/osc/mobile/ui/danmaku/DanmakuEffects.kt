@@ -21,11 +21,8 @@ import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.toBitmap
-import com.github.tvbox.osc.mobile.data.DetailTmdbCast
-import com.github.tvbox.osc.mobile.tmdb.TmdbApi
 import com.github.tvbox.osc.mobile.ui.player.ProSettingSlider
 import com.github.tvbox.osc.mobile.ui.player.ProSwitchRow
-import com.github.tvbox.osc.util.DanmuAvatarPool
 import com.github.tvbox.osc.util.DanmuHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -124,38 +121,6 @@ internal fun DanmakuEffectsSettings(
                 },
                 modifier = Modifier.align(Alignment.End),
             ) { Text("恢复特效默认") }
-        }
-    }
-}
-
-/**
- * 演员表交进头像池并提前把头像抓成位图：详情页和播放器都会调，
- * 图片走 Coil 的同一份缓存，徽章弹幕出现时直接同步取用，不卡绘制。
- */
-internal suspend fun warmDanmakuAvatars(context: Context, cast: List<DetailTmdbCast>) {
-    val actors = cast
-        .filter { it.name.isNotBlank() }
-        .map { actor ->
-            val url = if (TmdbApi.isConfigured) {
-                TmdbApi.getImageUrl(actor.profilePath, "w185")
-            } else {
-                ""
-            }
-            DanmuAvatarPool.Actor(actor.name, url)
-        }
-    DanmuAvatarPool.setCast(actors)
-    if (actors.none { it.url.isNotBlank() }) return
-    val loader = SingletonImageLoader.get(context)
-    withContext(Dispatchers.IO) {
-        actors.forEach { actor ->
-            if (actor.url.isBlank() || DanmuAvatarPool.hasBitmap(actor.url)) return@forEach
-            val request = ImageRequest.Builder(context)
-                .data(actor.url)
-                .size(96)
-                .build()
-            val image = (loader.execute(request) as? SuccessResult)?.image ?: return@forEach
-            val bitmap = runCatching { image.toBitmap() }.getOrNull() ?: return@forEach
-            DanmuAvatarPool.putBitmap(actor.url, bitmap)
         }
     }
 }

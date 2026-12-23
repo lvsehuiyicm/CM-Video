@@ -11,6 +11,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,12 +24,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.github.tvbox.osc.mobile.data.ApiLine
 
+/** 新增接口的种类：在线填链接，本地包选配置文件（直接读原文件）。 */
+enum class ApiEditKind { ONLINE, LOCAL_PACKAGE }
+
 /** 新增 / 编辑接口弹窗，对应 T4ApiConfigPage 的 _showConfigDialog */
 @Composable
 fun ApiEditDialog(
     original: ApiLine?,
     onDismiss: () -> Unit,
     onConfirm: (name: String, url: String) -> Unit,
+    kind: ApiEditKind? = null,
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -42,20 +47,33 @@ fun ApiEditDialog(
         if (name.isBlank()) name = fileName
     }
 
+    // 本地包接口：点进来直接打开文件选择器，选完预填名称和原文件路径，确认后添加
+    LaunchedEffect(kind) {
+        if (kind == ApiEditKind.LOCAL_PACKAGE && original == null) localConfig.choose()
+    }
+
     fun submit() {
         nameError = if (name.isBlank()) "给这条线路起个名字，方便在列表里认出来" else null
         urlError = if (url.isBlank()) "填写接口链接，或者选择一个本地配置文件" else null
         if (nameError == null && urlError == null) {
             onConfirm(name.trim(), url.trim())
-            localConfig.onSaved(url.trim())
         }
     }
 
     SettingsFormDialog(
         icon = Icons.Rounded.Hub,
         iconColor = SettingsTint.Blue,
-        title = if (original == null) "新增接口" else "编辑接口",
-        subtitle = "支持 TVBox 配置链接、Node.js 接口和本地配置包",
+        title = when {
+            original != null -> "编辑接口"
+            kind == ApiEditKind.ONLINE -> "添加在线接口"
+            kind == ApiEditKind.LOCAL_PACKAGE -> "添加本地包接口"
+            else -> "新增接口"
+        },
+        subtitle = when (kind) {
+            ApiEditKind.ONLINE -> "填写 TVBox 配置链接或 Node.js 接口链接"
+            ApiEditKind.LOCAL_PACKAGE -> "选择本地配置文件，直接读原文件及其配套资源"
+            null -> "支持 TVBox 配置链接、Node.js 接口和本地配置包"
+        },
         confirmText = if (original == null) "添加" else "保存",
         confirmEnabled = !localConfig.busy,
         onConfirm = ::submit,
@@ -87,14 +105,10 @@ fun ApiEditDialog(
                     }
                 }),
             )
-            LocalConfigReadMode(
-                mode = localConfig.mode,
-                onModeChange = localConfig.onModeChange,
-                enabled = !localConfig.busy,
-                modifier = Modifier.padding(top = 14.dp),
-            )
             ConfigSourceActions(
                 modifier = Modifier.padding(top = 10.dp),
+                showPaste = kind != ApiEditKind.LOCAL_PACKAGE,
+                showLocal = kind != ApiEditKind.ONLINE,
                 localEnabled = !localConfig.busy,
                 onPaste = {
                     val text = clipboard.getText()?.text
@@ -109,8 +123,8 @@ fun ApiEditDialog(
             )
         }
         SettingsFormHint(
-            "“本地配置”按上方方式读取所选文件。导入副本时如需 jar、py 等配套资源，会提示选择完整文件夹。" +
-                "两种读取方式都支持长按首页左上角强制刷新。",
+            "本地配置直接读原文件，jar、py 等配套资源从原文件所在目录读取，不复制文件。" +
+                "原文件修改后，长按首页左上角可强制刷新。",
             tags = listOf("JSON", "Node.js", "clan://", "本地"),
         )
     }

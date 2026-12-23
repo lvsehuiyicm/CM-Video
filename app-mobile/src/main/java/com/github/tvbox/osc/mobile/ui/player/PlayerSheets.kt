@@ -144,7 +144,6 @@ internal fun PlayerSheets(
     onToggleOrientation: () -> Unit,
     onOpenSheet: (PlayerSheet) -> Unit,
     onDismiss: () -> Unit,
-    episodeMeta: List<com.github.tvbox.osc.mobile.data.EpisodeMeta?> = emptyList(),
     visible: Boolean = true,
     sheetAnchorTop: Dp? = null,
 ) = WithUiStyle(if (PlaybackPrefs.iosPanels()) UiStyle.MODERN else UiStyle.CLASSIC) {
@@ -347,7 +346,6 @@ internal fun PlayerSheets(
                 onSelectSource = onSelectSource,
                 onPickEpisode = onSelectEpisode,
                 onDismiss = onDismiss,
-                episodeMeta = episodeMeta,
                 allowDisplayModeSwitch = true,
                 qualities = qualities,
                 qualityIndex = qualityIndex,

@@ -338,7 +338,6 @@ object ThumbCache {
  * 按真实视口尺寸渲染主题再整体缩放进可用区域：比例、换行、断点和真机完全一致。
  * [viewport] 是 Flutter 逻辑像素（系统 dp）。缩放走图层，触摸坐标也一起换算，预览可交互。
  * [renderScale] 只改渲染的像素密度，逻辑尺寸不变；缩略图按卡片实际像素大小渲染，别多画再缩。
- * [allowTmdb] 允许给轮播查 TMDB 素材，只有预览的是真实首页数据时才打开。
  */
 @Composable
 fun RfwPreviewFrame(
@@ -354,7 +353,6 @@ fun RfwPreviewFrame(
     border: Boolean = true,
     static: Boolean = false,
     renderScale: Float = 1f,
-    allowTmdb: Boolean = false,
 ) {
     val sys = remember { Resources.getSystem().displayMetrics.density }
     val density = sys * renderScale
@@ -368,7 +366,6 @@ fun RfwPreviewFrame(
         inspector = inspector,
         avoidNavRail = false,
         renderScale = renderScale,
-        allowTmdb = allowTmdb,
     )
     Layout(
         content = {

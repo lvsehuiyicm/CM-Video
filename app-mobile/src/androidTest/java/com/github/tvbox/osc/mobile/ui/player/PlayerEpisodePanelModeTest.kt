@@ -17,7 +17,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.github.tvbox.osc.mobile.data.Episode
-import com.github.tvbox.osc.mobile.data.EpisodeMeta
 import com.github.tvbox.osc.mobile.data.PlaySource
 import com.github.tvbox.osc.mobile.ui.theme.LocalThemeConfig
 import com.github.tvbox.osc.mobile.ui.theme.ThemeConfig
@@ -41,7 +40,7 @@ class PlayerEpisodePanelModeTest {
     @Before fun resetMode() { previous = Hawk.get<String?>(key, null); Hawk.delete(key) }
     @After fun restoreMode() { previous?.let { Hawk.put(key, it) } ?: Hawk.delete(key) }
 
-    private fun show(episodes: List<Episode>, metadata: List<EpisodeMeta?> = emptyList(), player: Boolean = true) {
+    private fun show(episodes: List<Episode>, player: Boolean = true) {
         compose.setContent {
             if (open.value) CompositionLocalProvider(LocalThemeConfig provides ThemeConfig(uiStyle = style.value)) {
                 MaterialTheme {
@@ -49,7 +48,7 @@ class PlayerEpisodePanelModeTest {
                         EpisodePanel(
                             sources = listOf(PlaySource("蓝光HDR", episodes)), sourceIndex = 0, episodeIndex = current.value,
                             onSelectSource = {}, onPickEpisode = { picks += it }, onDismiss = { open.value = false },
-                            episodeMeta = metadata, allowDisplayModeSwitch = player,
+                            allowDisplayModeSwitch = player,
                         )
                     }
                 }
@@ -57,39 +56,29 @@ class PlayerEpisodePanelModeTest {
         }
     }
 
-    @Test fun matchedPanelSwitchesAndRemembersEachPresentation() {
+    @Test fun panelSwitchesBetweenShortAndSourceNames() {
         val raw = "【1】 成为秘书的要求"
-        val overview = "第一集的 TMDB 简介"
         show(
             listOf(Episode(raw, "1", subtitle = "站源附注"), Episode("【2】 第二集", "2"), Episode("第三集", "3")),
-            listOf(EpisodeMeta(episodeNumber = 1, name = "【01】 成为秘书的要求", overview = overview),
-                EpisodeMeta(episodeNumber = 2, name = "[2] 信任与误会"), EpisodeMeta(episodeNumber = 3, name = "【上篇】秘密")),
         )
         for (theme in listOf(UiStyle.CLASSIC, UiStyle.MODERN)) {
             compose.runOnIdle { style.value = theme }
-            compose.onNodeWithText("第1集 · 成为秘书的要求").assertIsDisplayed()
-            compose.onNodeWithText("第2集 · 信任与误会").assertIsDisplayed()
-            compose.onNodeWithText("第3集 · 【上篇】秘密").assertIsDisplayed()
-            compose.onNodeWithText(overview).assertIsDisplayed()
-            compose.onNodeWithText("站源附注").assertDoesNotExist()
-            compose.onNodeWithContentDescription("关闭").assertIsDisplayed()
-            compose.onNodeWithContentDescription("切换为短集名").performClick()
             compose.onNodeWithText("第1集").assertIsDisplayed()
-            compose.onNodeWithText(overview).assertDoesNotExist()
             compose.onNodeWithText(raw).assertDoesNotExist()
+            compose.onNodeWithContentDescription("关闭").assertIsDisplayed()
             compose.onNodeWithContentDescription("切换为源集名").performClick()
             compose.onNodeWithText(raw).assertIsDisplayed().performClick()
             compose.runOnIdle { assertEquals(0, picks.last()); open.value = true }
             compose.onNodeWithText(raw).assertIsDisplayed()
-            compose.onNodeWithContentDescription("切换为TMDB 分集资料").performClick()
-            compose.onNodeWithText(overview).assertIsDisplayed()
+            compose.onNodeWithContentDescription("切换为短集名").performClick()
+            compose.onNodeWithText("第1集").assertIsDisplayed()
+            compose.onNodeWithText(raw).assertDoesNotExist()
         }
     }
 
-    @Test fun noMatchSkipsTmdbAndKeepsOriginalIndicesThroughPagingAndSorting() {
+    @Test fun keepsOriginalIndicesThroughPagingAndSorting() {
         show((1..52).map { Episode("片源 S01E%02d".format(it), it.toString()) })
         compose.onNodeWithContentDescription("切换为源集名").performClick()
-        compose.onNodeWithContentDescription("切换为TMDB 分集资料").assertDoesNotExist()
         compose.onNodeWithContentDescription("切换为倒序").performClick()
         compose.onNodeWithContentDescription("跳至底部").performClick()
         compose.onNodeWithContentDescription("切换为短集名").performClick()
@@ -131,12 +120,10 @@ class PlayerEpisodePanelModeTest {
                     episodes = listOf(0 to episodes.single()), episodeIndex = 0,
                     onSelectSource = {}, onSelectEpisode = { picks += it },
                     onToggleFullscreen = {}, onToggleLock = {}, onToggleOrientation = {}, onOpenSheet = {},
-                    onDismiss = { open.value = false }, episodeMeta = listOf(EpisodeMeta(episodeNumber = 1, name = "【1】 成为秘书的要求")),
+                    onDismiss = { open.value = false },
                 )
             }
         }
-        compose.onNodeWithText("第1集 · 成为秘书的要求").assertIsDisplayed()
-        compose.onNodeWithContentDescription("切换为短集名").performClick()
         compose.onNodeWithText("第1集").assertIsDisplayed()
         compose.runOnIdle { assertEquals(true, open.value) }
         compose.onNodeWithContentDescription("切换为源集名").performClick()

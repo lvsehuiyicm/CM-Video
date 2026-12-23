@@ -140,9 +140,7 @@ import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import com.github.tvbox.osc.mobile.data.Episode
 import com.github.tvbox.osc.mobile.data.PlaySource
-import com.github.tvbox.osc.mobile.tmdb.TmdbStore
 import com.github.tvbox.osc.mobile.ui.image.rememberPicModel
-import com.github.tvbox.osc.mobile.ui.danmaku.warmDanmakuAvatars
 import com.github.tvbox.osc.util.PlayerHelper
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -208,15 +206,6 @@ fun PlayerHost(
     sheet: PlayerSheet = PlayerSheet.None,
     onOpenSheet: (PlayerSheet) -> Unit = {},
     showKey: String = "",
-    tmdbLogoUrl: String = "",
-    tmdbTitle: String = "",
-    tmdbCast: List<com.github.tvbox.osc.mobile.data.DetailTmdbCast> = emptyList(),
-    onOpenTmdbPerson: (Int, String?) -> Unit = { _, _ -> },
-    /** TMDB 匹配 id（非 0 时 dock 显示「剧情」按钮） */
-    tmdbId: Int = 0,
-    onOpenTmdbPlot: () -> Unit = {},
-    /** 每集 TMDB 元数据（选集面板富卡片用） */
-    episodeMeta: List<com.github.tvbox.osc.mobile.data.EpisodeMeta?> = emptyList(),
     /** 详情页竖屏播放器下缘；弹窗层从该位置开始，不遮挡视频。 */
     sheetAnchorTop: Dp? = null,
     /** 详情页竖屏：整块面板由页面本体平级接管，这里只剩贴着播放器的小浮层 */
@@ -312,11 +301,6 @@ fun PlayerHost(
         if (session.playState != VideoView.STATE_PLAYING || autoFullscreenToken == session.playToken) return@LaunchedEffect
         autoFullscreenToken = session.playToken
         if (PlaybackPrefs.autoFullscreen && !currentFullscreen && !pip) onToggleFullscreen()
-    }
-
-    // 演员头像先抓好，徽章弹幕直接取位图
-    LaunchedEffect(tmdbCast) {
-        warmDanmakuAvatars(context, tmdbCast)
     }
 
     // 影院样式的 ⋯ 菜单打开期间不自动隐藏控件
@@ -419,10 +403,6 @@ fun PlayerHost(
         // 控件样式：经典 / 影院，状态和回调两套共用，只换外观
         val cinema = PlaybackPrefs.cinema
         val density = androidx.compose.ui.platform.LocalDensity.current
-        val segmentAction = rememberSegmentAction(session, hasNext, onNext,
-            started && !locked && !pip && sheet == PlayerSheet.None && !resolving &&
-                dragging < 0f && hud == null && !chromeMenuOpen)
-
         val chrome = remember { androidx.compose.animation.core.MutableTransitionState(false) }
         chrome.targetState = controls && !locked && !pip
         hud?.let { if (cinema) CinemaHud(it) else GestureHudView(it) }
@@ -431,7 +411,6 @@ fun PlayerHost(
             AnimatedVisibility(visibleState = chrome, enter = fadeIn(), exit = fadeOut()) {
                 if (fullscreen && cinema) {
                     CinemaFullscreenChrome(
-                        segmentAction = segmentAction,
                         session = session,
                         statusTop = statusTop,
                         navBottom = navBottom,
@@ -444,12 +423,6 @@ fun PlayerHost(
                         title = playerTitle,
                         meta = meta,
                         episodeName = episodeName,
-                        tmdbLogoUrl = tmdbLogoUrl,
-                        tmdbTitle = tmdbTitle,
-                        tmdbCast = tmdbCast,
-                        onOpenTmdbPerson = onOpenTmdbPerson,
-                        tmdbId = tmdbId,
-                        onOpenTmdbPlot = onOpenTmdbPlot,
                         onBack = onBack,
                         onPrev = onPrev,
                         onNext = onNext,
@@ -463,7 +436,6 @@ fun PlayerHost(
                     )
                 } else if (fullscreen) {
                     FullscreenChrome(
-                        segmentAction = segmentAction,
                         session = session,
                         statusTop = statusTop,
                         navBottom = navBottom,
@@ -476,12 +448,6 @@ fun PlayerHost(
                         title = playerTitle,
                         meta = meta,
                         episodeName = episodeName,
-                        tmdbLogoUrl = tmdbLogoUrl,
-                        tmdbTitle = tmdbTitle,
-                        tmdbCast = tmdbCast,
-                        onOpenTmdbPerson = onOpenTmdbPerson,
-                        tmdbId = tmdbId,
-                        onOpenTmdbPlot = onOpenTmdbPlot,
                         onBack = onBack,
                         onPrev = onPrev,
                         onNext = onNext,
@@ -494,7 +460,6 @@ fun PlayerHost(
                     )
                 } else if (cinema) {
                     CinemaInlineChrome(
-                        segmentAction = segmentAction,
                         session = session,
                         dragging = dragging,
                         onDrag = { dragging = it },
@@ -518,7 +483,6 @@ fun PlayerHost(
                     )
                 } else {
                     InlineChrome(
-                        segmentAction = segmentAction,
                         session = session,
                         dragging = dragging,
                         onDrag = { dragging = it },
@@ -568,43 +532,6 @@ fun PlayerHost(
                 }
             }
 
-            val actionReady = !controls && chrome.isIdle && segmentAction != null
-            if (actionReady) {
-                val edge = if (fullscreen) 16.dp else 10.dp
-                val bottom = if (session.osdSpeed) 18.dp + with(density) { session.osdFontSize.sp.toDp() } else edge
-                Box(Modifier.align(Alignment.BottomEnd).windowInsetsPadding(overlayInsets)
-                    .padding(end = edge, bottom = bottom)) {
-                    segmentAction?.invoke()
-                }
-            }
-            if (!controls && !locked && !pip) {
-                OsdCorners(session = session, safeInsets = overlayInsets)
-            }
-            if (showPlayerMiniProgress(session.bottomProgress, fullscreen, controls && !locked, pip, session.duration)) {
-                PlayerMiniProgress(
-                    progress = session.position.toFloat() / session.duration,
-                    buffered = session.buffered / 100f,
-                    fullscreen = fullscreen,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
-            }
-
-            // 控件收起后的 logo 水印，没有 logo 就整块不出现
-            val watermarkCorner = TmdbStore.playerWatermarkCorner
-            AnimatedVisibility(
-                visible = fullscreen && !controls && !locked && !pip && !(actionReady && watermarkCorner == 2) &&
-                    tmdbLogoUrl.isNotEmpty() && TmdbStore.playerWatermarkEnabled,
-                enter = fadeIn(androidx.compose.animation.core.tween(480)),
-                exit = fadeOut(androidx.compose.animation.core.tween(220)),
-                modifier = Modifier.align(watermarkAlignment(watermarkCorner)),
-            ) {
-                TmdbLogoWatermark(
-                    logoUrl = tmdbLogoUrl,
-                    statusTop = statusTop,
-                    navBottom = navBottom,
-                    corner = watermarkCorner,
-                )
-            }
             // 解锁入口和锁键同步显隐，淡出而不是硬切
             val unlock = {
                 locked = false
@@ -695,7 +622,6 @@ fun PlayerHost(
                 onOpenSheet = onOpenSheet,
                 onDismiss = { onOpenSheet(PlayerSheet.None) },
                 showKey = showKey,
-                episodeMeta = episodeMeta,
                 visible = sheetVisible,
                 sheetAnchorTop = sheetAnchorTop.takeUnless { fullscreen },
             )
@@ -844,7 +770,6 @@ private fun AudioVisualLayer(
 
 @Composable
 private fun InlineChrome(
-    segmentAction: (@Composable () -> Unit)?,
     session: PlayerSession,
     dragging: Float,
     onDrag: (Float) -> Unit,
@@ -958,11 +883,6 @@ private fun InlineChrome(
             )
         }
 
-        if (segmentAction != null) {
-            Box(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 50.dp)) {
-                segmentAction()
-            }
-        }
         Row(
             Modifier
                 .fillMaxWidth()
@@ -973,7 +893,6 @@ private fun InlineChrome(
             TimeLabel(formatTime(shown), compact = false)
             Spacer(Modifier.width(8.dp))
             ProSlider(
-                segments = session.visibleSegments,
                 position = shown,
                 duration = session.duration,
                 buffered = session.buffered,
@@ -1073,7 +992,6 @@ internal fun isBuffering(session: PlayerSession): Boolean =
 
 @Composable
 private fun FullscreenChrome(
-    segmentAction: (@Composable () -> Unit)?,
     session: PlayerSession,
     statusTop: Dp,
     navBottom: Dp,
@@ -1083,12 +1001,6 @@ private fun FullscreenChrome(
     title: String,
     meta: String,
     episodeName: String,
-    tmdbLogoUrl: String = "",
-    tmdbTitle: String = "",
-    tmdbCast: List<com.github.tvbox.osc.mobile.data.DetailTmdbCast> = emptyList(),
-    onOpenTmdbPerson: (Int, String?) -> Unit = { _, _ -> },
-    tmdbId: Int = 0,
-    onOpenTmdbPlot: () -> Unit = {},
     onBack: () -> Unit,
     onPrev: () -> Unit,
     onNext: () -> Unit,
@@ -1230,8 +1142,7 @@ private fun FullscreenChrome(
                 TimeLabel(formatTime(shown), compact = true)
                 Spacer(Modifier.width(10.dp))
                 ProSlider(
-                    segments = session.visibleSegments,
-                    position = shown,
+                        position = shown,
                     duration = session.duration,
                     buffered = session.buffered,
                     trackHeight = 2.6.dp,
@@ -1246,27 +1157,10 @@ private fun FullscreenChrome(
                 )
                 Spacer(Modifier.width(10.dp))
                 TimeLabel(formatTime(session.duration), compact = true)
-                segmentAction?.let { Spacer(Modifier.width(6.dp)); it() }
             }
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                // 左下角：有 TMDB 匹配时是「logo + 演员头像条」，
-                // 否则回退源站快照卡
-                val isPortraitFs = config.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
-                val previewMaxWidth = (config.screenWidthDp * (if (isPortraitFs) 0.42f else 0.34f))
-                    .coerceIn(120f, if (isPortraitFs) 280f else 420f).dp
-                if (tmdbLogoUrl.isNotEmpty() || tmdbCast.isNotEmpty()) {
-                    TmdbSnapshotRow(
-                        logoUrl = tmdbLogoUrl,
-                        title = tmdbTitle,
-                        cast = tmdbCast,
-                        compact = compact,
-                        maxWidth = previewMaxWidth,
-                        onOpenPerson = onOpenTmdbPerson,
-                    )
-                } else {
-                    DetailSnapshotCard(title = title, episode = episodeName, meta = meta)
-                }
+                DetailSnapshotCard(title = title, episode = episodeName, meta = meta)
                 Spacer(Modifier.weight(1f))
                 Row(
                     Modifier.horizontalScroll(rememberScrollState()),
@@ -1318,10 +1212,6 @@ private fun FullscreenChrome(
                         label = "倍速 ${formatSpeedLabel(session.speed)}",
                         compact = compact,
                     ) { onOpen(PlayerSheet.Speed) }
-                    // 有 TMDB 匹配时的剧情按钮，放在倍速和画面之间
-                    if (tmdbId != 0) {
-                        DockIcon(Icons.Rounded.Info, "剧情", compact) { onOpenTmdbPlot() }
-                    }
                     DockIcon(
                         icon = Icons.Rounded.AspectRatio,
                         label = "画面 ${PlayerHelper.getScaleName(session.scale)}",
@@ -1701,247 +1591,6 @@ private fun DockIcon(
     }
 }
 
-/**
- * 左下角 TMDB 快照行：
- * 50 高一行 = inset + 标题 logo（无 logo 时显示文字标题）+ gap + 圆形演员头像条；
- * 头像放不下时从尾部裁剪，logo 宽度在 [minLogoWidth, maxLogoWidthWithActors] 内自适应。
- */
-@Composable
-internal fun TmdbSnapshotRow(
-    logoUrl: String,
-    title: String,
-    cast: List<com.github.tvbox.osc.mobile.data.DetailTmdbCast>,
-    compact: Boolean,
-    maxWidth: Dp,
-    onOpenPerson: (Int, String?) -> Unit,
-) {
-    val avatarSize = if (compact) 32.dp else 36.dp
-    val avatarGap = if (compact) 4.dp else 6.dp
-    val logoToAvatarGap = if (compact) 6.dp else 8.dp
-    val minLogoWidth = if (compact) 96.dp else 108.dp
-    val maxLogoWidthWithActors = if (compact) 168.dp else 208.dp
-    val titleGap = if (compact) 8.dp else 10.dp
-    val inset = if (compact) 6.dp else 8.dp
-    val showInlineTitle = logoUrl.isEmpty() && title.isNotEmpty()
-
-    // 头像按剩余宽度裁剪，逐个去掉最后一个
-    var actors = cast
-    fun avatarsWidth(list: List<com.github.tvbox.osc.mobile.data.DetailTmdbCast>): Dp =
-        if (list.isEmpty()) 0.dp else (avatarSize.value * list.size + avatarGap.value * (list.size - 1)).dp
-    if (logoUrl.isNotEmpty()) {
-        while (actors.isNotEmpty() &&
-            maxWidth - inset - avatarsWidth(actors) - logoToAvatarGap < minLogoWidth
-        ) {
-            actors = actors.dropLast(1)
-        }
-    } else {
-        val reserved = if (showInlineTitle) 72.dp else 0.dp
-        while (actors.isNotEmpty() &&
-            maxWidth - inset - reserved - (if (actors.isNotEmpty() && showInlineTitle) titleGap else 0.dp) - avatarsWidth(actors) < 0.dp
-        ) {
-            actors = actors.dropLast(1)
-        }
-    }
-
-    val currentAvatarsWidth = avatarsWidth(actors)
-    val logoWidth = when {
-        logoUrl.isEmpty() -> 0.dp
-        actors.isEmpty() -> (maxWidth - inset).coerceAtMost(if (compact) 280.dp else 360.dp)
-        else -> (maxWidth - inset - currentAvatarsWidth - logoToAvatarGap).coerceIn(minLogoWidth, maxLogoWidthWithActors)
-    }
-    val logoHeight = if (compact) 42.dp else 48.dp
-
-    // logo 实际宽度按图片宽高比收缩（Fit 后窄 logo 不占满盒子），
-    // 头像紧跟 logo 的真实右缘而不是预留宽度的右缘
-    var logoAspect by remember(logoUrl) { mutableStateOf<Float?>(null) }
-    val logoPainter = if (logoUrl.isNotEmpty()) {
-        coil3.compose.rememberAsyncImagePainter(rememberPicModel(logoUrl))
-    } else null
-    LaunchedEffect(logoPainter) {
-        val size = logoPainter?.intrinsicSize ?: return@LaunchedEffect
-        if (size.width > 0f && size.height > 0f) logoAspect = size.width / size.height
-    }
-    val renderedLogoWidth = logoAspect
-        ?.let { (logoHeight.value * it).dp.coerceAtMost(logoWidth) }
-        ?: logoWidth
-
-    Row(
-        Modifier.height(50.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Spacer(Modifier.width(inset))
-        if (logoUrl.isNotEmpty()) {
-            TmdbPlayerLogoArt(
-                logoUrl = logoUrl,
-                painter = logoPainter,
-                modifier = Modifier
-                    .width(renderedLogoWidth)
-                    .height(logoHeight),
-            )
-        }
-        if (logoUrl.isNotEmpty() && actors.isNotEmpty()) Spacer(Modifier.width(logoToAvatarGap))
-        if (showInlineTitle) {
-            Text(
-                title,
-                color = Color.White.copy(alpha = 0.96f),
-                fontSize = if (compact) 12.6.sp else 13.4.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.18).sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.width((maxWidth - inset - currentAvatarsWidth - if (actors.isNotEmpty()) titleGap else 0.dp).coerceAtLeast(72.dp)),
-            )
-            if (actors.isNotEmpty()) Spacer(Modifier.width(titleGap))
-        }
-        actors.forEachIndexed { index, actor ->
-            if (index > 0) Spacer(Modifier.width(avatarGap))
-            TmdbCastAvatar(actor = actor, size = avatarSize, onOpenPerson = onOpenPerson)
-        }
-    }
-}
-
-/** TMDB 标题 logo：上层原图 + 下层黑色剪影模糊投影 */
-@Composable
-private fun TmdbPlayerLogoArt(
-    logoUrl: String,
-    painter: coil3.compose.AsyncImagePainter?,
-    modifier: Modifier,
-) {
-    Box(modifier) {
-        val shadowModifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                translationY = 3.dp.toPx()
-                alpha = 0.3f
-            }
-            .blur(7.dp)
-        if (painter != null) {
-            androidx.compose.foundation.Image(
-                painter = painter,
-                contentDescription = null,
-                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                alignment = Alignment.CenterStart,
-                colorFilter = ColorFilter.tint(Color.Black, BlendMode.SrcIn),
-                modifier = shadowModifier,
-            )
-            androidx.compose.foundation.Image(
-                painter = painter,
-                contentDescription = null,
-                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                alignment = Alignment.CenterStart,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = 0.96f },
-            )
-        } else {
-            AsyncImage(
-                model = rememberPicModel(logoUrl),
-                contentDescription = null,
-                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                alignment = Alignment.CenterStart,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-    }
-}
-
-/** 水印位置：0 左下，1 左上，2 右下，3 右上 */
-internal fun watermarkAlignment(corner: Int): Alignment = when (corner) {
-    1 -> Alignment.TopStart
-    2 -> Alignment.BottomEnd
-    3 -> Alignment.TopEnd
-    else -> Alignment.BottomStart
-}
-
-/** 全屏控件收起后的 logo 水印：位置、大小、深浅来自 TMDB 设置 */
-@Composable
-private fun TmdbLogoWatermark(
-    logoUrl: String,
-    statusTop: Dp,
-    navBottom: Dp,
-    corner: Int,
-) {
-    val onTop = corner == 1 || corner == 3
-    TmdbWatermarkLogo(
-        logoUrl = logoUrl,
-        height = TmdbStore.playerWatermarkSize.dp,
-        opacity = TmdbStore.playerWatermarkAlpha / 100f,
-        modifier = Modifier
-            .padding(horizontal = 20.dp)
-            .padding(top = if (onTop) statusTop + 24.dp else 0.dp, bottom = if (onTop) 0.dp else navBottom + 28.dp),
-    )
-}
-
-/** 水印 logo：原图 + 一层淡黑影，宽度跟着图片比例走 */
-@Composable
-internal fun TmdbWatermarkLogo(
-    logoUrl: String,
-    height: Dp,
-    opacity: Float,
-    modifier: Modifier = Modifier,
-) {
-    val model = rememberPicModel(logoUrl)
-    Box(modifier) {
-        AsyncImage(
-            model = model,
-            contentDescription = null,
-            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-            colorFilter = ColorFilter.tint(Color.Black, BlendMode.SrcIn),
-            modifier = Modifier
-                .height(height)
-                .graphicsLayer {
-                    translationY = 2.dp.toPx()
-                    alpha = opacity * 0.55f
-                }
-                .blur(6.dp),
-        )
-        AsyncImage(
-            model = model,
-            contentDescription = null,
-            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-            modifier = Modifier
-                .height(height)
-                .graphicsLayer { alpha = opacity },
-        )
-    }
-}
-
-/** 演员头像：圆形 + 白描边 + 投影，点击打开人物弹窗 */
-@Composable
-private fun TmdbCastAvatar(
-    actor: com.github.tvbox.osc.mobile.data.DetailTmdbCast,
-    size: Dp,
-    onOpenPerson: (Int, String?) -> Unit,
-) {
-    Box(
-        Modifier
-            .size(size)
-            .shadow(8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.16f), spotColor = Color.Black.copy(alpha = 0.16f))
-            .clip(CircleShape)
-            .border(1.1.dp, Color(0xCCFFFFFF), CircleShape)
-            .clickable { onOpenPerson(actor.id, actor.name) }
-            .background(Color.White.copy(alpha = 0.12f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        val url = com.github.tvbox.osc.mobile.tmdb.TmdbApi.getImageUrl(actor.profilePath, "w185")
-        if (url.isNotEmpty()) {
-            AsyncImage(
-                model = rememberPicModel(url),
-                contentDescription = actor.name,
-                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            Icon(
-                Icons.Rounded.Person,
-                contentDescription = actor.name,
-                tint = Color.White.copy(alpha = 0.72f),
-                modifier = Modifier.size(size * 0.46f),
-            )
-        }
-    }
-}
-
 /** 底部左侧影片快照卡 */
 @Composable
 private fun DetailSnapshotCard(title: String, episode: String, meta: String) {    Row(
@@ -2084,7 +1733,6 @@ private fun ProSlider(
     thumbRadius: Dp,
     bufferedColor: Color,
     inactiveColor: Color,
-    segments: List<com.github.tvbox.osc.mobile.data.Segment> = emptyList(),
     introSec: Int = 0,
     outroSec: Int = 0,
     onDrag: (Float) -> Unit,
@@ -2194,7 +1842,6 @@ private fun ProSlider(
                         track,
                         StrokeCap.Round,
                     )
-                    drawSegments(segments, duration, centerY)
                     drawCircle(
                         Color.White,
                         radius,
@@ -2251,7 +1898,6 @@ private fun ProSlider(
                     track,
                     StrokeCap.Round,
                 )
-                drawSegments(segments, duration, centerY)
                 drawCircle(
                     Color.White,
                     radius,

@@ -49,7 +49,7 @@ data class AccentTones(
     val onDarkContainer: Color,
 )
 
-/** 当前主题的强调色两套取值，供固定深色/浅色的模块（短剧、直播全屏、TMDB 面板）取用 */
+/** 当前主题的强调色两套取值，供固定深色/浅色的模块（直播全屏等）取用 */
 val LocalAccentTones = staticCompositionLocalOf { accentTones(AccentPresets.Default.argb) }
 
 /** 默认钴蓝用手调色值（与启动图标一致），比自动推算的更干净 */
@@ -111,7 +111,7 @@ fun accentTones(seed: Int): AccentTones {
     )
 }
 
-/** 浅色的轻微提亮版本，做两色渐变的起点（短剧按钮/角标） */
+/** 浅色的轻微提亮版本，做两色渐变的起点（按钮/角标） */
 fun Color.gradientStart(): Color {
     val (h, s, l) = toHsl()
     return hsl((h - 12f + 360f) % 360f, s, (l + 0.08f).coerceAtMost(0.85f))

@@ -86,8 +86,7 @@ internal data class WebDavUiState(
 class WebDavBackupViewModel(application: Application) : AndroidViewModel(application) {
     var address by mutableStateOf(Hawk.get("webdav_backup_directory", ""))
     var username by mutableStateOf(Hawk.get("webdav_backup_username", ""))
-    // 和地址/用户名一样存在本机 Hawk 里——这个项目本来就用 Hawk 存 TMDB/Trakt 的 token，
-    // 没有额外加密层，WebDAV 密码存在这里安全级别是一致的，没必要让用户每次都重新输一遍。
+    // 和地址/用户名一样存在本机 Hawk 里，没有额外加密层，没必要让用户每次都重新输一遍。
     var password by mutableStateOf(Hawk.get("webdav_backup_password", ""))
     var automaticBackup by mutableStateOf(WebDavAutoBackup.enabled)
     internal var intervalUnit by mutableStateOf(BackupIntervalUnit.forMinutes(WebDavAutoBackup.intervalMinutes))
@@ -431,7 +430,7 @@ fun WebDavBackupDialog(onDismiss: () -> Unit) {
             ) {
                 BackupSummaryCard(summary)
                 SettingsFormHint(
-                    "将覆盖本机接口、收藏、历史与设置，且无法撤销。Trakt 追更和进度会保留，账号需重新连接，自定义中转需重新设置。恢复完成后会自动重启应用，自动备份需在本机重新开启。",
+                    "将覆盖本机接口、收藏、历史与设置，且无法撤销。恢复完成后会自动重启应用，自动备份需在本机重新开启。",
                     icon = Icons.Rounded.ErrorOutline,
                     tags = listOf("即将覆盖"),
                 )

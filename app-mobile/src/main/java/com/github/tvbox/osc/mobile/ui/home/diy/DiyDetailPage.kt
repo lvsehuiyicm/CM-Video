@@ -511,7 +511,7 @@ private fun RemovableChip(text: String, onRemove: () -> Unit) {
 private fun CategorySection(rule: RfwThemeRule, onChange: (RfwMatch) -> Unit) {
     val match = rule.categories
     var input by remember { mutableStateOf("") }
-    val suggestions = remember { RfwThemeStore.latestHomeState?.classes?.map { it.name }.orEmpty().ifEmpty { listOf("精选", "电影", "剧集", "动漫", "综艺", "短剧") } }
+    val suggestions = remember { RfwThemeStore.latestHomeState?.classes?.map { it.name }.orEmpty().ifEmpty { listOf("精选", "电影", "剧集", "动漫", "综艺") } }
     SettingsGroup("分类范围", footer = "按分类名包含匹配，例如“动漫”也能命中“国产动漫”。切换分类时首页会随之换主题。") {
         SettingsBlock(divider = match.mode != RfwMatchMode.All) {
             DiySegmented(modeOptions, match.mode, onSelect = { onChange(match.copy(mode = it)) }, Modifier.fillMaxWidth())

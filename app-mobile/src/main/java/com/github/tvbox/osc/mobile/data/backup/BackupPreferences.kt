@@ -19,13 +19,8 @@ import org.json.JSONObject
 
 internal typealias PreferenceValues = Map<String, Map<String, Any>>
 
-/** Trakt sessions and trusted relay destinations belong to the device, not the portable library.
- * Use on export AND on import of legacy archives. Do not filter the transaction rollback image. */
-internal fun portablePreferences(values: PreferenceValues): PreferenceValues {
-    val entries = values["Hawk2"] ?: return values
-    val deviceOnly = setOf("trakt_tokens", "trakt_pending_auth", "trakt_user", "trakt_api_proxy")
-    return values + ("Hawk2" to entries.filterKeys { it !in deviceOnly })
-}
+/** 备份里可携带的偏好设置（当前全部可携带）。 */
+internal fun portablePreferences(values: PreferenceValues): PreferenceValues = values
 
 internal fun encodePreferences(values: PreferenceValues): JSONObject = JSONObject().apply {
     values.toSortedMap().forEach { (name, entries) ->

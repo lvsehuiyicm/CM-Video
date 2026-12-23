@@ -51,7 +51,7 @@ class DetailScrollTest {
                     state = state, showKey = "detail-scroll-test",
                     onBack = {}, onRetry = {}, onSelectSource = {}, onSelectEpisode = {}, onPlay = {},
                     onToggleReversed = { state = state.copy(reversed = !state.reversed) },
-                    onToggleEpisodeLayout = { state = state.copy(episodeDisplayMode = state.episodeDisplayMode.next(state.hasTmdbEpisodeText)) },
+                    onToggleEpisodeLayout = { state = state.copy(episodeDisplayMode = state.episodeDisplayMode.next()) },
                     onToggleSummary = { state = state.copy(summaryExpanded = !state.summaryExpanded) },
                     onLoadRecommend = {}, onQuickSearch = {}, onOpenItem = {},
                 )

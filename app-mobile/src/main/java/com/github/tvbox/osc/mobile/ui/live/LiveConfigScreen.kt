@@ -412,7 +412,6 @@ private fun LiveConfigEditor(
                 ),
                 original == null,
             )
-            localConfig.onSaved(cleanUrl)
         }
     }
 
@@ -456,12 +455,6 @@ private fun LiveConfigEditor(
                 enabled = !saving,
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri),
             )
-            com.github.tvbox.osc.mobile.ui.settings.LocalConfigReadMode(
-                mode = localConfig.mode,
-                onModeChange = localConfig.onModeChange,
-                enabled = !saving && !localConfig.busy,
-                modifier = Modifier.padding(top = 14.dp),
-            )
             ConfigSourceActions(
                 modifier = Modifier.padding(top = 10.dp),
                 pasteEnabled = !saving,
@@ -494,8 +487,8 @@ private fun LiveConfigEditor(
             )
         }
         com.github.tvbox.osc.mobile.ui.settings.SettingsFormHint(
-            "保存前会先拉取一次，识别格式和子线路；本地文件在频道页加载时读取。" +
-                "“本地配置”按上方方式读取；导入副本需要配套资源时会提示选择完整文件夹。原文件修改后可长按首页左上角刷新。",
+            "保存前会先拉取一次，识别格式和子线路；本地文件直接读原文件，在频道页加载时读取，不复制文件。" +
+                "原文件修改后可长按首页左上角刷新。",
             tags = listOf("JSON", "M3U", "TXT", "本地"),
         )
     }

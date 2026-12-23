@@ -46,9 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.tvbox.osc.mobile.data.EpisodeDisplayMode
 import com.github.tvbox.osc.mobile.data.episodeLabel
-import com.github.tvbox.osc.mobile.tmdb.TmdbApi
 import com.github.tvbox.osc.mobile.ui.detail.ModernEpisodeCard
-import com.github.tvbox.osc.mobile.data.EpisodeMeta
 import com.github.tvbox.osc.mobile.data.PlaySource
 import com.github.tvbox.osc.mobile.data.QualityItem
 import com.github.tvbox.osc.mobile.ui.detail.ModernRichEpisodeCell
@@ -68,7 +66,6 @@ internal fun ModernEpisodePanel(
     onSelectSource: (Int) -> Unit,
     onPickEpisode: (Int) -> Unit,
     onDismiss: () -> Unit,
-    episodeMeta: List<EpisodeMeta?>,
     toolbarActions: @Composable () -> Unit,
     qualities: List<QualityItem>,
     qualityIndex: Int,
@@ -145,7 +142,7 @@ internal fun ModernEpisodePanel(
             return@Column
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
-            val automaticCards = displayMode == null && (episodeMeta.isNotEmpty() || episodes.any { it.hasVisualMetadata })
+            val automaticCards = displayMode == null && episodes.any { it.hasVisualMetadata }
             val columns = episodePanelColumns(displayMode, automaticCards, episodes, maxWidth, pageItems.size, fontSize = 13.5.sp, extra = 30.dp)
             LazyVerticalGrid(
                 state = paging.grid,
@@ -162,15 +159,8 @@ internal fun ModernEpisodePanel(
                         onPickEpisode(original)
                         onDismiss()
                     }
-                    val meta = episodeMeta.getOrNull(original)
-                    if (displayMode == EpisodeDisplayMode.TMDB && meta != null) {
-                        ModernEpisodeCard(
-                            title = displayMode.episodeLabel(episode, original, meta),
-                            description = meta.overview.orEmpty(), still = TmdbApi.getImageUrl(meta.stillPath, "w300"),
-                            selected = current, playing = { true }, onClick = pick,
-                        )
-                    } else if (automaticCards) {
-                        ModernRichEpisodeCell(episode, episode.name.ifBlank { "第${original + 1}集" }, meta, current, { true }, pick)
+                    if (automaticCards) {
+                        ModernRichEpisodeCell(episode, episode.name.ifBlank { "第${original + 1}集" }, current, { true }, pick)
                     } else {
                         Row(
                             Modifier
@@ -194,7 +184,7 @@ internal fun ModernEpisodePanel(
                                 Spacer(Modifier.width(5.dp))
                             }
                             Text(
-                                displayMode?.episodeLabel(episode, original, meta)
+                                displayMode?.episodeLabel(episode, original)
                                     ?: com.github.tvbox.osc.mobile.data.EpisodeNumber.label(episode.name, original),
                                 color = if (current) palette.onAccent else palette.label,
                                 fontSize = 13.5.sp,

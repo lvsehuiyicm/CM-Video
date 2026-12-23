@@ -6,9 +6,9 @@ import org.junit.Test
 
 class OAuthCallbackLinksTest {
     @Test fun routesNativeCallbackOnly() {
-        val custom = "cmvideo://trakt/callback?code=test&state=kr.test"
+        val custom = "cmvideo://oauth/callback?code=test&state=kr.test"
         assertEquals(custom, OAuthCallbackLinks.route(custom, "cmvideo"))
         assertNull(OAuthCallbackLinks.route(custom, "koreplay"))
-        assertNull(OAuthCallbackLinks.route("https://example.com/trakt/callback/?code=test", "cmvideo"))
+        assertNull(OAuthCallbackLinks.route("https://example.com/oauth/callback/?code=test", "cmvideo"))
     }
 }

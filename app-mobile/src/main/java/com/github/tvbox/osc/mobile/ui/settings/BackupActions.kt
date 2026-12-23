@@ -177,7 +177,7 @@ fun rememberBackupActions(): BackupActions {
             ) {
                 BackupSummaryCard(current.summary)
                 SettingsFormHint(
-                    "将覆盖当前接口、收藏、历史和设置，且无法撤销。Trakt 追更和进度会保留，账号需重新连接，自定义中转需重新设置。恢复完成后会自动重启应用。",
+                    "将覆盖当前接口、收藏、历史和设置，且无法撤销。恢复完成后会自动重启应用。",
                     icon = Icons.Rounded.ErrorOutline,
                     tags = listOf("即将覆盖"),
                 )

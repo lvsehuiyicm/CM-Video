@@ -447,7 +447,7 @@ fun PlaybackSettingScreen(onBack: () -> Unit, onOpenEpisodeRules: () -> Unit = {
 
         SettingsGroup(
             "集号匹配",
-            footer = "从集名里认出这是第几集，弹幕自动匹配和 TMDB 每集信息都靠它。认不准的集名可以在里面加一条自己的正则。",
+            footer = "从集名里认出这是第几集，弹幕自动匹配靠它。认不准的集名可以在里面加一条自己的正则。",
         ) {
             SettingsRow(
                 title = "集号匹配规则",

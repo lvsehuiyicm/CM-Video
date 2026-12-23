@@ -88,7 +88,8 @@ class RfwTransparentLayoutTest {
         val table = requireNotNull(RfwSkins.of(compiled.runtime))
         val posters = (0 until 6).map { index ->
             VodItem(
-                id = "local-$index", name = "本地影片 ${index + 1}", pic = "rfwdemo:$index",
+                id = "local-$index", name = "本地影片 ${index + 1}",
+                pic = if (index == 0) Uri.fromFile(backdropFile).toString() else "rfwdemo:$index",
                 note = "", year = 2026, type = "剧情", area = "", sourceKey = "local", tag = "",
             )
         }
@@ -101,7 +102,6 @@ class RfwTransparentLayoutTest {
                 "second" to HomeSection("second", posters.reversed(), LoadPhase.Ready),
             ),
         )
-        val art = mapOf(posters.first().id to RfwTmdbArt(backdrop = Uri.fromFile(backdropFile).toString()))
 
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f), LocalRfwStatic provides staticMode.value) {
@@ -113,8 +113,7 @@ class RfwTransparentLayoutTest {
                         val home = remember(width, height) {
                             RfwHomeData.build(
                                 state, "transparent-layout-test", width.toDouble(), height.toDouble(),
-                                RfwImmersive(), RfwSchemeColors.Baseline, art,
-                                RfwTmdbFlags(integration = true, autoScrape = true, configured = true), false,
+                                RfwImmersive(), RfwSchemeColors.Baseline, false,
                                 RfwSkins.resolve(table, "transparent", landscape = width > height),
                             )
                         }

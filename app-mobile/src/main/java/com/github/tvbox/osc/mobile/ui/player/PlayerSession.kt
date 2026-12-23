@@ -28,8 +28,6 @@ import com.github.tvbox.osc.bean.DanmuSearchResult
 import com.github.tvbox.osc.cache.CacheManager
 import com.github.tvbox.osc.mobile.data.ExternalSubtitle
 import com.github.tvbox.osc.mobile.data.PlayRequest
-import com.github.tvbox.osc.mobile.data.Segment
-import com.github.tvbox.osc.mobile.data.SegmentRepository
 import com.github.tvbox.osc.mobile.data.PlaybackHistory
 import com.github.tvbox.osc.mobile.data.PreloadProgressSnapshot
 import com.github.tvbox.osc.mobile.data.SeamlessQueueDriver
@@ -519,7 +517,7 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
     fun play(request: PlayRequest) {
         val capability = if (engine == 1) "ijk" else "media3"
         if (!com.github.tvbox.osc.mobile.bootstrap.CapabilityBootstrap.hasCapability(capability)) {
-            message = "尚未安装 ${if (engine == 1) "IJK" else "Exo"} 插件，请到设置的插件管理中自行安装。"
+            message = "${if (engine == 1) "IJK" else "Exo"} 播放内核未就绪，请重启应用。"
             Toast.makeText(appContext, message, Toast.LENGTH_LONG).show()
             return
         }
@@ -539,11 +537,6 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         queuedSeamlessToken = null
         queuedSeamlessRequest = null
         adoptedSeamlessToken = null
-        resetSegments()
-        manualSeekPosition = -1L
-        segmentResumeAt = if (!request.isLive && PlaybackPrefs.resumeProgress) {
-            request.startPositionMs.coerceAtLeast(0L)
-        } else 0L
         this.request = request
         parseFrom = request.parseFrom.trim()
         canReparse = request.origin != null
@@ -809,116 +802,10 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         if (!enabled) BackgroundPlaybackService.disable(appContext, this)
     }
 
-    internal var segments by mutableStateOf(emptyList<Segment>())
-        private set
-    internal var undoPosition by mutableStateOf<Long?>(null)
-        private set
-    private var segmentJob: kotlinx.coroutines.Job? = null
-    private var segmentDuration = 0L
-    private var segmentLoaded = false
-    private var segmentRetryAt = 0L
-    private var manualSeekPosition = -1L
-    private var segmentResumeAt = 0L
-    internal var dismissedSegment by mutableStateOf<Segment?>(null)
-        private set
-    internal var undoSegment by mutableStateOf<Segment?>(null)
-        private set
-    private var undoUntil = 0L
-    private val suppressed = androidx.compose.runtime.mutableStateListOf<Segment>()
-
-    private fun resetSegments() {
-        segmentJob?.cancel()
-        segmentJob = null
-        segmentDuration = 0
-        segmentLoaded = false
-        segmentRetryAt = 0
-        segments = emptyList()
-        suppressed.clear()
-        undoPosition = null
-        dismissedSegment = null
-        undoSegment = null
-    }
-
-    private fun syncSegments() {
-        val media = request?.segmentMedia ?: return
-        if (request?.isLive == true || request?.audioOnly == true || duration <= 0) {
-            return
-        }
-        if (!media.enabled()) {
-            if (segmentJob != null) resetSegments()
-            return
-        }
-        val now = android.os.SystemClock.elapsedRealtime()
-        val stale = kotlin.math.abs(segmentDuration - duration) > 2000
-        if (segmentJob?.isActive == true || (segmentLoaded && !stale) || now < segmentRetryAt) {
-            if (now >= undoUntil) undoPosition = null
-            dismissedSegment?.let { if (position !in it.start until it.end) dismissedSegment = null }
-            return
-        }
-        resetSegments()
-        segmentDuration = duration
-        val total = duration
-        segmentJob = ioScope.launch(Dispatchers.Main) {
-            try {
-                val loaded = SegmentRepository.fetch(media, total)
-                if (request?.segmentMedia === media && media.enabled()) {
-                    segments = loaded
-                    segmentLoaded = true
-                    val resumeAt = segmentResumeAt.takeIf { it > 0 }
-                    suppressed.addAll(loaded.filter { part ->
-                        resumeAt?.let { it > part.start + 2500 && it < part.end } == true ||
-                            manualSeekPosition.takeIf { it >= 0 }?.let { it in part.start until part.end } == true
-                    })
-                }
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                segments = emptyList()
-                segmentLoaded = false
-                segmentDuration = 0L
-                segmentRetryAt = android.os.SystemClock.elapsedRealtime() + 15_000L
-            }
-        }
-        if (now >= undoUntil) undoPosition = null
-        dismissedSegment?.let { if (position !in it.start until it.end) dismissedSegment = null }
-    }
-
-    internal fun canCountDown(part: Segment) = part.auto && part !in suppressed &&
-        (part.kind != "next" || (PlaybackPrefs.autoNext && repeat != RepeatMode.One))
-
-    internal fun dismissSegment(part: Segment) {
-        if (part !in suppressed) suppressed.add(part)
-        dismissedSegment = part
-    }
-
-    internal fun handleSegment(part: Segment, next: () -> Unit, automatic: Boolean = false) {
-        val now = videoView.currentPosition
-        if (part !in visibleSegments || part == dismissedSegment || now !in part.start until part.end ||
-            request?.segmentMedia?.enabled() != true || !videoView.isSeekable) return
-        if (automatic && (!canCountDown(part) || !videoView.isPlaying || part.end - now < 500)) return
-        dismissSegment(part)
-        if (part.kind == "next") {
-            segments = segments - part
-            next()
-        } else {
-            seekPlayerTo(part.end)
-            position = part.end
-            if (automatic) {
-                undoSegment = part
-                undoPosition = now
-                undoUntil = android.os.SystemClock.elapsedRealtime() + 5000
-            }
-        }
-    }
-
     fun seekTo(ms: Long) {
         if (request?.isLive == true || !videoView.isSeekable) return
         // 时长还没拿到时不要钳位，否则会被压回 0
         val target = if (duration > 0) ms.coerceIn(0L, duration) else ms
-        manualSeekPosition = target
-        undoPosition = null
-        dismissedSegment = null
-        suppressed.addAll(segments.filter { it !in suppressed && target in it.start until it.end })
         seekPlayerTo(target)
         position = target
     }
@@ -1538,11 +1425,6 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         queuedSeamlessRequest = null
         val adopted = nextReq.copy(adoptedSeamlessToken = token)
         adoptedSeamlessToken = token
-        resetSegments()
-        manualSeekPosition = -1L
-        segmentResumeAt = if (!adopted.isLive && PlaybackPrefs.resumeProgress) {
-            adopted.startPositionMs.coerceAtLeast(0L)
-        } else 0L
         this.request = adopted
         parseFrom = adopted.parseFrom.trim()
         canReparse = adopted.origin != null
@@ -1644,7 +1526,6 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         backgroundPlayback = false
         BackgroundPlaybackService.disable(appContext, this)
         runCatching { appContext.unregisterReceiver(noisyReceiver) }
-        resetSegments()
         ioScope.cancel()
         wsDanmaku?.close()
         wsDanmaku = null
@@ -2185,7 +2066,6 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         position = videoView.currentPosition.coerceAtLeast(0L)
         if (playing) history?.checkpoint(position, duration)
         updateCurrentLyric(position)
-        syncSegments()
         // 片头：起播后跳过去；已经播过片头位置就不再回跳（中途才设置片头时不拉回）
         if (request?.isLive != true && !introApplied && skipIntro > 0 && duration > 0) {
             if (position >= skipIntro * 1000L + 500) {

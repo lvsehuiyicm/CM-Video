@@ -45,11 +45,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.tvbox.osc.mobile.data.Episode
-import com.github.tvbox.osc.mobile.data.EpisodeMeta
 import com.github.tvbox.osc.mobile.data.EpisodeDisplayMode
 import com.github.tvbox.osc.mobile.data.PlaySource
 import com.github.tvbox.osc.mobile.data.QualityItem
-import com.github.tvbox.osc.mobile.tmdb.TmdbApi
 import com.github.tvbox.osc.mobile.ui.modern.EqualizerBars
 import com.github.tvbox.osc.mobile.ui.modern.ModernChip
 import com.github.tvbox.osc.mobile.ui.modern.ModernIconButton
@@ -140,7 +138,6 @@ internal fun ModernEpisodeRangeBar(
 internal fun EpisodeDisplayMode.icon(modern: Boolean) = when (this) {
     EpisodeDisplayMode.SHORT -> if (modern) ModernIcons.Grid else Icons.Rounded.GridView
     EpisodeDisplayMode.SOURCE -> if (modern) ModernIcons.ListRows else Icons.Rounded.Subject
-    EpisodeDisplayMode.TMDB -> if (modern) ModernIcons.Tv else Icons.Rounded.ViewAgenda
 }
 
 /** 选集标题行：「选集」+ 正在播放（律动条）+ 布局/定位/排序三枚圆钮 */
@@ -242,17 +239,16 @@ internal fun ModernEpisodeCell(
     }
 }
 
-/** 带剧照/简介的集卡（TMDB 或源自带每集信息时，列表模式下用） */
+/** 带剧照/简介的集卡（源自带每集信息时，列表模式下用） */
 @Composable
 internal fun ModernRichEpisodeCell(
-    episode: Episode, fallbackName: String, meta: EpisodeMeta?, selected: Boolean, playing: () -> Boolean,
+    episode: Episode, fallbackName: String, selected: Boolean, playing: () -> Boolean,
     onClick: () -> Unit,
 ) {
-    val title = episode.name.ifBlank { meta?.name?.takeIf { it.isNotBlank() } ?: fallbackName }
-    val still = episode.displayImage.ifBlank { TmdbApi.getImageUrl(meta?.stillPath, "w300") }
+    val title = episode.name.ifBlank { fallbackName }
     ModernEpisodeCard(
-        meta?.episodeNumber?.let { "第${it}集 · $title" } ?: title,
-        episode.displaySubtitle.ifBlank { meta?.overview.orEmpty() }, still, selected, playing, onClick,
+        title,
+        episode.displaySubtitle, episode.displayImage, selected, playing, onClick,
         imageDescription = title,
     )
 }

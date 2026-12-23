@@ -1,7 +1,6 @@
 package com.github.tvbox.osc.mobile.ui.settings
 
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,8 +11,6 @@ import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Backup
-import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,28 +25,22 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Gavel
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.SmartDisplay
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.ViewWeek
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
@@ -61,31 +52,22 @@ import com.github.tvbox.osc.mobile.ui.wallpaper.BaseThemeOverlay
 import com.github.tvbox.osc.mobile.ui.theme.ThemeState
 import com.github.tvbox.osc.mobile.ui.wallpaper.hasValidWallpaper
 import java.io.File
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** 设置页：大标题 + 分组列表（内容源 / 播放 / 个性化 / 服务与存储 / 其他） */
 @Composable
 fun SettingsScreen(
     onEditApi: () -> Unit,
     onLiveConfig: () -> Unit = {},
-    onAbout: () -> Unit,
-    onTmdbConfig: () -> Unit = {},
     onExtensionEntry: (com.github.tvbox.osc.mobile.extension.SettingsEntry) -> Unit = {},
     onWallpaperSetting: () -> Unit = {},
-    onShortDramaSources: () -> Unit = {},
-    onShortDrama: () -> Unit = {},
     onThemeSetting: () -> Unit = {},
     onRfwTheme: () -> Unit = {},
     onNavigationSetting: () -> Unit = {},
     onDanmakuStyleSetting: () -> Unit = {},
     onPlaybackSetting: () -> Unit = {},
-    onChangelog: () -> Unit = {},
     onCacheCleared: () -> Unit = {},
     onCacheManage: () -> Unit = {},
     onLogSettings: () -> Unit = {},
-    onPluginManager: () -> Unit = {},
     onBackupSync: () -> Unit = {},
 ) {
     // 首页DIY 的主题文件读取与解析提前在后台做掉，第一次点进去不用现场解析十几套主题
@@ -96,25 +78,18 @@ fun SettingsScreen(
     }
     val scheme = MaterialTheme.colorScheme
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val themeConfig by ThemeState.config.collectAsStateWithLifecycle()
     // 从弹幕外观页返回时设置页重新组合，读一次当前快照版本刷新副标题
     val danmakuStyleVersion = com.github.tvbox.osc.player.danmu.DanmuStyle.current().version
     val wallpaperState by com.github.tvbox.osc.mobile.ui.wallpaper.WallpaperStore.state
         .collectAsStateWithLifecycle()
     var cacheSize by remember { mutableStateOf<String?>(null) }
-    var showDisclaimer by remember { mutableStateOf(false) }
-    val tmdbConfigured = remember { com.github.tvbox.osc.mobile.tmdb.TmdbApi.isConfigured }
-    var installedPluginCount by remember { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(Unit) {
         // 和「存储与缓存」页同一份统计（同样的目录归类、同样的单位换算），两边数字对得上
         cacheSize = runCatching {
             formatBytes(com.github.tvbox.osc.mobile.cache.CacheCenter.scan(context).total)
         }.getOrNull()
-        installedPluginCount = withContext(Dispatchers.IO) {
-            com.github.tvbox.osc.mobile.plugins.PluginPackageInstaller.installedPlugins(context).size
-        }
     }
 
     // 扩展插件登记的设置项：order < 0 排在该组本体行前面，其余排在后面；
@@ -172,12 +147,7 @@ fun SettingsScreen(
             SettingsGroup("内容源") {
                 ExtensionRows("内容源", before = true)
                 SettingsRow(icon = Icons.Rounded.Link, iconColor = SettingsTint.Blue, title = "接口配置", onClick = onEditApi)
-                SettingsRow(icon = Icons.Rounded.LiveTv, iconColor = SettingsTint.Red, title = "直播配置", onClick = onLiveConfig)
-                SettingsRow(icon = Icons.Rounded.VideoLibrary, iconColor = SettingsTint.Orange, title = "短剧", value = "看短剧", onClick = onShortDrama)
-                SettingsRow(icon = Icons.Rounded.VideoLibrary, iconColor = SettingsTint.Orange, title = "短剧源归类", onClick = onShortDramaSources)
-                SettingsRow(icon = Icons.Rounded.Movie, iconColor = SettingsTint.Teal, title = "TMDB 配置",
-                    value = if (tmdbConfigured) "已配置" else "未配置",
-                    onClick = onTmdbConfig,
+                SettingsRow(icon = Icons.Rounded.LiveTv, iconColor = SettingsTint.Red, title = "直播配置", onClick = onLiveConfig,
                     divider = hasTrailing("内容源"),
                 )
                 ExtensionRows("内容源", before = false)
@@ -248,20 +218,10 @@ fun SettingsScreen(
             }
         }
         val tailGroups: @Composable () -> Unit = {
-            SettingsGroup("其他") {
+            SettingsGroup("其他", footer = "本应用基于 Koreplay（AGPL-3.0）修改，源码公开。") {
                 ExtensionRows("其他", before = true)
-                SettingsRow(icon = Icons.Rounded.Tune, iconColor = SettingsTint.Green, title = "插件管理",
-                    value = "9 个已内置 · 运行中",
-                    onClick = onPluginManager,
-                )
-                SettingsRow(icon = Icons.Rounded.History, iconColor = SettingsTint.Cyan, title = "更新日志",
+                SettingsRow(icon = Icons.Rounded.Info, iconColor = SettingsTint.Blue, title = "CM Video 版本",
                     value = "v${versionName(context)}",
-                    onClick = onChangelog,
-                )
-                SettingsRow(icon = Icons.Rounded.Gavel, iconColor = SettingsTint.Brown, title = "免责声明", onClick = { showDisclaimer = true })
-                SettingsRow(icon = Icons.Rounded.Info, iconColor = SettingsTint.Blue, title = "关于 CM Video",
-                    value = "v${versionName(context)}",
-                    onClick = onAbout,
                     divider = hasTrailing("其他"),
                 )
                 ExtensionRows("其他", before = false)
@@ -284,9 +244,6 @@ fun SettingsScreen(
         }
     }
 
-    if (showDisclaimer) {
-        DisclaimerDialog(onDismiss = { showDisclaimer = false })
-    }
 }
 
 /** 壁纸入口副标题：已启用 · 类型 / 未启用 */

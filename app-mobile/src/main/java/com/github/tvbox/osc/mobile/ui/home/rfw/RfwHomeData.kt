@@ -96,8 +96,6 @@ object RfwHomeData {
         viewportHeight: Double,
         immersive: RfwImmersive,
         scheme: RfwSchemeColors,
-        art: Map<String, RfwTmdbArt> = emptyMap(),
-        tmdb: RfwTmdbFlags = RfwTmdbFlags(),
         /** 二级分类页（widget categoryPage）当前是否打开 */
         categoryOpen: Boolean = false,
         /** 多风格：当前风格的键值表，和全部风格的列表（见 RfwSkins） */
@@ -130,7 +128,6 @@ object RfwHomeData {
         val siteNames = state.sites.associate { it.key to it.name }
 
         fun item(v: VodItem, index: Int): Map<String, Any?> {
-            val tmdbArt = art[v.id]
             return linkedMapOf(
                 "index" to index.toLong(),
                 "immersiveSelected" to (index == immersive.index),
@@ -138,7 +135,7 @@ object RfwHomeData {
                 "rankLabel" to (index + 1).toString().padStart(2, '0'),
                 "id" to v.id,
                 "name" to v.name,
-                "titleLogo" to tmdbArt?.logo.orEmpty(),
+                "titleLogo" to "",
                 "pic" to v.pic,
                 "remarks" to v.note,
                 "year" to (if (v.year > 0) v.year.toString() else v.yearText),
@@ -157,25 +154,21 @@ object RfwHomeData {
                 "radarTrackIndex" to -1L,
                 "radarEpisodeName" to "",
                 "radarPlaySourceName" to "",
-                // ---- TMDB 素材（只有推荐项会查；data.home.tmdb.enabled 为 false 或还没查到时都是空串 / false）
-                // tmdb：这一项素材已到齐；titleLogo：标题 logo（透明 png）；backdrop：横图；tmdbPoster：竖版海报；
-                // tmdbYear / genres / rating / runtime：年份、类型、评分、时长或集数；tagline：宣传语；overview：简介；
-                // subtitle：副标题，有宣传语用宣传语，没有就用简介。图片地址都已拼好，直接给 T4Image(url: ...)。
-                // 主题里只要写到 .tmdb / .titleLogo / .tmdbPoster / .tmdbYear / .backdrop 任意一个，壳子才会去查，
-                // 并把沉浸取色的主视觉（data.home.immersive.imageUrl）换成 TMDB 横图。
-                "tmdb" to (tmdbArt != null),
-                "tmdbId" to (tmdbArt?.tmdbId ?: 0).toLong(),
-                "tmdbIsMovie" to (tmdbArt?.isMovie == true),
-                "backdrop" to tmdbArt?.backdrop.orEmpty(),
-                "tmdbPoster" to tmdbArt?.poster.orEmpty(),
-                "tmdbYear" to tmdbArt?.year.orEmpty(),
-                "tmdbType" to (tmdbArt?.let { if (it.isMovie) "电影" else "剧集" }.orEmpty()),
-                "rating" to tmdbArt?.rating.orEmpty(),
-                "genres" to tmdbArt?.genres.orEmpty(),
-                "runtime" to tmdbArt?.runtime.orEmpty(),
-                "tagline" to tmdbArt?.tagline.orEmpty(),
-                "overview" to tmdbArt?.overview.orEmpty(),
-                "subtitle" to (tmdbArt?.let { it.tagline.ifBlank { it.overview } }.orEmpty()),
+                // ---- 主题兼容字段：TMDB 功能已删除，这些字段恒为空/false，
+                // 老主题读到空值会走自己的回退版式（源海报/片名）
+                "tmdb" to false,
+                "tmdbId" to 0L,
+                "tmdbIsMovie" to false,
+                "backdrop" to "",
+                "tmdbPoster" to "",
+                "tmdbYear" to "",
+                "tmdbType" to "",
+                "rating" to "",
+                "genres" to "",
+                "runtime" to "",
+                "tagline" to "",
+                "overview" to "",
+                "subtitle" to "",
             )
         }
 
@@ -322,13 +315,12 @@ object RfwHomeData {
                 "hikerSkipEr" to false,
                 "recommend" to recommend.mapIndexed { i, v -> item(v, i) },
             ),
-            // 壳子的 TMDB 开关：integration = TMDB 集成，autoScrape = 自动刮削，configured = 已配 Token；
-            // enabled = 三个都满足，主题一般只判断它：switch data.home.tmdb.enabled { true: ..., false: ... }
+            // 主题兼容：TMDB 已删除，开关恒为 false，老主题走回退版式
             "tmdb" to linkedMapOf(
-                "enabled" to tmdb.enabled,
-                "integration" to tmdb.integration,
-                "autoScrape" to tmdb.autoScrape,
-                "configured" to tmdb.configured,
+                "enabled" to false,
+                "integration" to false,
+                "autoScrape" to false,
+                "configured" to false,
             ),
             "classes" to state.classes.map {
                 linkedMapOf(

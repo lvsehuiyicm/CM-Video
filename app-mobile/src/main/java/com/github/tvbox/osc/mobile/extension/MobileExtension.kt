@@ -31,9 +31,6 @@ interface ExtensionNavigator {
     /** 进搜索页并立即搜索 */
     fun openSearch(keyword: String)
 
-    /** 打开 TMDB 影片页（不带站源关联） */
-    fun openTmdbDetail(tmdbId: Int, isMovie: Boolean)
-
     /** 打开某个站源里的影片详情 */
     fun openVod(sourceKey: String, vodId: String, name: String, pic: String)
 }
@@ -67,7 +64,7 @@ class ExtensionPage(
     val content: @Composable (onBack: () -> Unit) -> Unit,
 )
 
-/** 底部（横屏为侧边）导航的一项。本体自带：首页 0、频道 30、短剧 40、设置 100 */
+/** 底部（横屏为侧边）导航的一项。本体自带：主页 0、频道 30、设置 100 */
 class NavTab(
     val id: String,
     val label: String,
@@ -90,8 +87,6 @@ class DetailTabContext(
     val vodId: String,
     val year: String,
     val sourceKey: String?,
-    val isMovieHint: Boolean?,
-    val tmdbId: String?,
     /** 沉浸式深色背景 */
     val dark: Boolean,
     /** 换剧时变化，可用作状态 key */
@@ -107,37 +102,8 @@ class DetailTab(
     val content: @Composable (DetailTabContext) -> Unit,
 )
 
-/** TMDB 影片页玻璃面板的上下文 */
-class TmdbPanelContext(
-    val title: String,
-    /** 有站源关联时的影片 id */
-    val vodId: String?,
-    val sourceKey: String?,
-    val tmdbId: Int,
-    val year: String,
-    val isMovie: Boolean,
-    val dismiss: () -> Unit,
-    val showOverlay: OverlayHost,
-) {
-    var hasSheetHeader: Boolean = false
-        internal set
-}
-
-/** TMDB 影片页「播放」旁的玻璃按钮，点开是一个浮动面板 */
-class TmdbAction(
-    val id: String,
-    val label: String,
-    val icon: ImageVector,
-    val order: Int,
-    val panel: @Composable (TmdbPanelContext) -> Unit,
-) {
-    /** Opt in when the panel can render its body under a host-provided header. */
-    var supportsSheetHeader: Boolean = false
-}
-
 /** 播放进度，详情页播放时周期性回调 */
 class PlaybackProgress(
-    val tmdbId: String?,
     val title: String,
     val sourceKey: String,
     val sourceName: String,
@@ -152,9 +118,6 @@ class PlaybackProgress(
 fun interface PlaybackListener {
     fun onProgress(progress: PlaybackProgress)
 }
-
-/** TMDB 影片没有关联站源时，优先在这个站源里搜索播放 */
-class PlaySourcePreference(val sourceKey: String, val sourceName: String)
 
 /**
  * 外部回调链接：`cmvideo://<host>/...`（debug 包为 `cmvideo://`）。
@@ -176,22 +139,15 @@ class ExtensionRegistry {
     private val pages = ArrayList<ExtensionPage>()
     private val tabs = ArrayList<NavTab>()
     private val detail = ArrayList<DetailTab>()
-    private val tmdb = ArrayList<TmdbAction>()
     private val playback = ArrayList<PlaybackListener>()
-    private val playSources = ArrayList<() -> PlaySourcePreference?>()
     private val deepLinks = ArrayList<DeepLinkHandler>()
     private val starts = ArrayList<(android.content.Context) -> Unit>()
-    private val doubanSources = ArrayList<DoubanDataSource>()
 
     fun settingsEntry(entry: SettingsEntry) { settings += entry }
     fun page(page: ExtensionPage) { pages += page }
     fun navTab(tab: NavTab) { tabs += tab }
     fun detailTab(tab: DetailTab) { detail += tab }
-    fun tmdbAction(action: TmdbAction) { tmdb += action }
     fun playbackListener(listener: PlaybackListener) { playback += listener }
-    fun playSource(provider: () -> PlaySourcePreference?) { playSources += provider }
-    fun doubanDataSource(source: DoubanDataSource) { doubanSources += source }
-    val doubanDataSource: DoubanDataSource? get() = doubanSources.firstOrNull()
     /** 登记外部回调链接的处理（见 [DeepLinkHandler]） */
     fun deepLink(handler: DeepLinkHandler) { deepLinks += handler }
 
@@ -205,13 +161,9 @@ class ExtensionRegistry {
     val settingsEntries: List<SettingsEntry> get() = settings.sortedBy { it.order }
     val navTabs: List<NavTab> get() = tabs.sortedBy { it.order }
     val detailTabs: List<DetailTab> get() = detail.sortedBy { it.order }
-    val tmdbActions: List<TmdbAction> get() = tmdb.sortedBy { it.order }
     val playbackListeners: List<PlaybackListener> get() = playback.toList()
 
     fun page(id: String): ExtensionPage? = pages.firstOrNull { it.id == id }
-
-    fun preferredPlaySource(): PlaySourcePreference? =
-        playSources.firstNotNullOfOrNull { runCatching { it() }.getOrNull() }
 
     /** 把回调链接交给登记了同名 host 的扩展；没人处理返回 false */
     fun dispatchDeepLink(uri: android.net.Uri): Boolean {
@@ -228,11 +180,8 @@ class ExtensionRegistry {
         pages += other.pages
         tabs += other.tabs
         detail += other.detail
-        tmdb += other.tmdb
         playback += other.playback
-        playSources += other.playSources
         deepLinks += other.deepLinks
         starts += other.starts
-        doubanSources += other.doubanSources
     }
 }

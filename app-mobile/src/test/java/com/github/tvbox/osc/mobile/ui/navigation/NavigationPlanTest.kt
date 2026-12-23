@@ -7,7 +7,7 @@ import org.junit.Test
 
 class NavigationPlanTest {
 
-    private val six = listOf("home", "ext:recommend", "channel", "shortdrama", "ext:calc", "settings")
+    private val six = listOf("home", "ext:recommend", "channel", "drama", "ext:calc", "settings")
 
     @Test fun everythingThatFitsIsShownDirectlyWithoutMore() {
         // 之前的问题：6 个入口、7 格空间，却显示 5 个 + 「更多」（里面只有设置）
@@ -39,7 +39,7 @@ class NavigationPlanTest {
         // 空间紧时，被挤掉的排在手动收进去的前面，保持原顺序
         val tight = planNavigation(six, setOf("settings"), slots = 4)
         assertEquals(listOf("home", "ext:recommend", "channel"), tight.direct)
-        assertEquals(listOf("shortdrama", "ext:calc", "settings"), tight.overflow)
+        assertEquals(listOf("drama", "ext:calc", "settings"), tight.overflow)
     }
 
     @Test fun tinyBarsStillKeepOneDirectEntry() {

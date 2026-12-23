@@ -127,7 +127,7 @@ fun ThemeSettingScreen(onBack: () -> Unit) {
         SettingsGroup(
             "界面风格",
             footer = if (config.uiStyle == UiStyle.MODERN) {
-                "现代：首页、搜索、收藏与历史、播放详情页换成新版界面，操作方式不变；播放器、短剧、直播、推荐、TMDB 页面不受影响。"
+                "现代：首页、搜索、收藏与历史、播放详情页换成新版界面，操作方式不变；播放器、直播、推荐页面不受影响。"
             } else {
                 "经典：原有界面。切换即时生效。"
             },
@@ -301,7 +301,7 @@ fun ThemeSettingScreen(onBack: () -> Unit) {
         SettingsGroup("模块配色") {
             SettingsSwitchRow(
                 title = "保留模块品牌色",
-                subtitle = "短剧红橙、直播蓝和设置页彩色图标；关闭后统一使用强调色",
+                subtitle = "直播蓝和设置页彩色图标；关闭后统一使用强调色",
                 checked = config.brandColors,
                 onCheckedChange = { on -> ThemeState.update { it.copy(brandColors = on) } },
                 divider = false,

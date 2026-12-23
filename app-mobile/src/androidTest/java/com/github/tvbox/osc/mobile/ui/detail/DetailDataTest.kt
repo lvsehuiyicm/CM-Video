@@ -24,18 +24,8 @@ import com.github.tvbox.osc.mobile.data.DetailViewModel
 import com.orhanobut.hawk.Hawk
 import com.github.tvbox.osc.mobile.data.EpisodeDisplayMode
 import com.github.tvbox.osc.mobile.data.VodItem
-import com.github.tvbox.osc.mobile.data.Episode
-import com.github.tvbox.osc.mobile.data.PlaySource
-import com.github.tvbox.osc.mobile.data.loadEpisodeMetadata
-import com.github.tvbox.osc.mobile.ui.TmdbPlayMeta
-import kotlinx.coroutines.runBlocking
-import com.github.tvbox.osc.mobile.tmdb.TmdbStore
-import com.github.tvbox.osc.mobile.tmdb.TmdbResponseCache
 import com.github.tvbox.osc.mobile.ui.theme.LocalThemeConfig
 import com.github.tvbox.osc.mobile.ui.theme.UiStyle
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import com.github.tvbox.osc.viewmodel.SourceViewModel
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -181,180 +171,15 @@ class DetailDataTest {
         assertTrue(searches.all { it.getQueryParameter("wd") == "测试片名" })
     }
 
-    private fun withMatchedSeries(seasonGate: CountDownLatch? = null, failFirst: Boolean = false, verify: (String) -> Unit) {
-        val failSeason = AtomicBoolean(failFirst)
-        val tvId = kotlin.random.Random.nextInt(1_000_000_000, Int.MAX_VALUE)
-        val seasonPath = "/3/tv/$tvId/season/1"
-        val oldToken = TmdbStore.accessToken
-        val oldProxy = TmdbStore.apiProxy
-        val oldEnabled = TmdbStore.integrationEnabled
-        try {
-            TmdbStore.apiProxy = "http://127.0.0.1:${server.port}"
-            TmdbStore.accessToken = "local-fixture"
-            TmdbStore.integrationEnabled = true
-            TmdbStore.saveMatch(sourceKey, "self", TmdbStore.SavedMatch(tvId, false, "测试剧", null, null))
-            val first = "档案 S01E01 4K\$one#档案 S01E02 4K\$two"
-            val second = "第2集\$two#第1集\$one"
-            server.reply = { uri ->
-                when (uri.path) {
-                    "/api" -> payload(vod("self", "测试片名").put("vod_play_from", "A\$\$\$B")
-                        .put("vod_play_url", "$first\$\$\$$second")
-                        .put("vod_flags", JSONArray("""[{"flag":"A","episodes":[{"name":"档案 S01E01 4K","url":"one","subtitle":"站源自己的简介"},{"name":"档案 S01E02 4K","url":"two"}]}]""")))
-                    "/3/tv/$tvId" -> """{"seasons":[{"season_number":1,"episode_count":2}]}"""
-                    seasonPath -> {
-                        seasonGate?.await(8, TimeUnit.SECONDS)
-                        if (failSeason.getAndSet(false)) "invalid fixture response" else """{"season_number":1,"episodes":[{"season_number":1,"episode_number":1,"name":"初次相遇","overview":"两人于车站重逢。"},{"season_number":1,"episode_number":2,"name":"重逢"}]}"""
-                    }
-                    else -> "{}"
-                }
-            }
-            show()
-            verify(seasonPath)
-        } finally {
-            seasonGate?.countDown()
-            TmdbStore.deleteSavedMatch(sourceKey, "self")
-            TmdbStore.integrationEnabled = oldEnabled
-            TmdbStore.accessToken = oldToken
-            TmdbStore.apiProxy = oldProxy
-        }
-    }
-
-    private fun awaitTitles(vararg titles: String) = compose.waitUntil(5_000) {
-        vm.state.value.episodeMeta.map { it?.name } == titles.toList()
-    }
-
-    @Test fun episodeButtonCyclesThreeDistinctDisplaysInBothThemes() = withMatchedSeries {
-        awaitTitles("初次相遇", "重逢")
-        fun cell(text: String) = compose.onNode(hasText(text) and hasAnyAncestor(hasTestTag("detailEpisodeViewport")))
-        assertEquals("站源自己的简介", vm.state.value.currentSource!!.episodes.first().displaySubtitle)
-        for (theme in listOf(UiStyle.CLASSIC, UiStyle.MODERN)) {
-            compose.runOnIdle { style.value = theme }
-            cell("第1集").assertIsDisplayed().performClick()
-            cell("档案 S01E01 4K").assertDoesNotExist()
-            cell("第1集 · 初次相遇").assertDoesNotExist()
-            cell("两人于车站重逢。").assertDoesNotExist()
-            compose.onNodeWithContentDescription("切换为源集名").performClick()
-            cell("档案 S01E01 4K").assertIsDisplayed().performClick()
-            cell("站源自己的简介").assertDoesNotExist()
-            cell("第1集").assertDoesNotExist()
-            cell("第1集 · 初次相遇").assertDoesNotExist()
-            cell("两人于车站重逢。").assertDoesNotExist()
-            compose.onNodeWithContentDescription("切换为TMDB 分集资料").performClick()
-            cell("第1集 · 初次相遇").assertIsDisplayed().performClick()
-            cell("两人于车站重逢。").assertIsDisplayed()
-            cell("站源自己的简介").assertDoesNotExist()
-            cell("档案 S01E01 4K").assertDoesNotExist()
-            compose.onNodeWithContentDescription("切换为短集名").performClick()
-            cell("第1集").assertIsDisplayed()
-        }
-        assertEquals(List(6) { 0 }, pickedEpisodes)
-    }
-
-    @Test fun legacyGridAndListPreferencesKeepTheirDisplayOnUpgrade() {
-        val previousGrid = Hawk.get<Boolean?>("detailEpisodeGrid", null)
-        try {
-            Hawk.delete("detailEpisodeDisplayMode")
-            for (grid in listOf(true, false)) {
-                Hawk.put("detailEpisodeGrid", grid)
-                val fresh = ViewModelStore()
-                compose.runOnIdle {
-                    try {
-                        val state = ViewModelProvider(fresh, ViewModelProvider.NewInstanceFactory())[DetailViewModel::class.java].state.value
-                        assertEquals(if (grid) EpisodeDisplayMode.SHORT else EpisodeDisplayMode.TMDB, state.episodeDisplayMode.visible(true))
-                        assertEquals(if (grid) EpisodeDisplayMode.SHORT else EpisodeDisplayMode.SOURCE, state.episodeDisplayMode.visible(false))
-                    } finally { fresh.clear() }
-                }
-            }
-        } finally {
-            if (previousGrid == null) Hawk.delete("detailEpisodeGrid") else Hawk.put("detailEpisodeGrid", previousGrid)
-        }
-    }
-
-    @Test fun unmatchedEpisodesSkipTmdbAndKeepTheSelectedModeOnReopen() {
-        server.reply = { payload(vod("self", "测试片名").put("vod_play_from", "A")
-            .put("vod_play_url", "番外幕后故事\$one")) }
+    @Test fun episodeButtonTogglesShortAndSourceNames() {
+        server.reply = { payload(vod("self", "测试片名").put("vod_play_from", "线路")
+            .put("vod_play_url", "档案 S01E01 4K$one#档案 S01E02 4K$two")) }
         show()
+        compose.onNodeWithText("第1集").assertIsDisplayed()
         compose.onNodeWithContentDescription("切换为源集名").performClick()
-        compose.onNodeWithText("番外幕后故事").assertIsDisplayed()
-        compose.runOnIdle {
-            vm.close()
-            vm.open(VodItem("self", "测试片名", "", "", 2026, "电视剧", "", sourceKey, ""), "测试站源", {}, {})
-        }
-        compose.waitUntil(5_000) { !vm.state.value.detailLoading && vm.state.value.sources.isNotEmpty() }
-        compose.onNodeWithText("番外幕后故事").assertIsDisplayed()
-        val nextStore = ViewModelStore()
-        compose.runOnIdle {
-            try {
-                val reopened = ViewModelProvider(nextStore, ViewModelProvider.NewInstanceFactory())[DetailViewModel::class.java]
-                assertEquals(EpisodeDisplayMode.SOURCE, reopened.state.value.episodeDisplayMode)
-            } finally { nextStore.clear() }
-        }
+        compose.onNodeWithText("档案 S01E01 4K").assertIsDisplayed()
         compose.onNodeWithContentDescription("切换为短集名").performClick()
         compose.onNodeWithText("第1集").assertIsDisplayed()
-    }
-
-    @Test fun reopeningRestoresEpisodeTitlesWithoutAnotherSeasonRequest() = withMatchedSeries { path ->
-        awaitTitles("初次相遇", "重逢")
-        compose.runOnIdle { vm.close() }
-        TmdbResponseCache.dropMemory()
-        compose.runOnIdle {
-            vm.open(VodItem("self", "测试片名", "", "", 2026, "电视剧", "", sourceKey, ""), "测试站源", {}, {})
-        }
-        awaitTitles("初次相遇", "重逢")
-        assertEquals(1, server.requests.count { it.path == path })
-    }
-
-    @Test fun failedSeasonCanBeRetriedOnTheSameDetail() = withMatchedSeries(failFirst = true) { path ->
-        compose.waitUntil(5_000) { server.requests.any { it.path == path } }
-        val job = DetailViewModel::class.java.getDeclaredField("episodeMetaJob").apply { isAccessible = true }
-        compose.waitUntil(5_000) { (job.get(vm) as? kotlinx.coroutines.Job)?.isCompleted == true }
-        assertTrue(vm.state.value.episodeMeta.isEmpty())
-        compose.runOnIdle { vm.retry() }
-        awaitTitles("初次相遇", "重逢")
-        assertEquals(2, server.requests.count { it.path == path })
-    }
-
-    @Test fun switchingLinesBeforeTheSeasonArrivesUsesTheNewEpisodeOrder() {
-        val gate = CountDownLatch(1)
-        withMatchedSeries(gate) { path ->
-            compose.waitUntil(5_000) { server.requests.any { it.path == path } }
-            compose.runOnIdle { vm.selectSource(1) }
-            gate.countDown()
-            awaitTitles("重逢", "初次相遇")
-        }
-    }
-
-    @Test fun equalEpisodeNumbersInDifferentSeasonsKeepTheirOwnTitles() = withMatchedSeries {
-        awaitTitles("初次相遇", "重逢")
-        val tvId = kotlin.random.Random.nextInt(500_000_000, 900_000_000)
-        server.reply = { uri ->
-            if (uri.path == "/3/tv/$tvId") {
-                """{"seasons":[{"season_number":1,"episode_count":2},{"season_number":2,"episode_count":2}]}"""
-            } else {
-                val season = uri.lastPathSegment?.toIntOrNull() ?: 0
-                val episodes = JSONArray((1..2).map { n -> JSONObject().put("episode_number", n).put("name", "$season-$n") })
-                JSONObject().put("episodes", episodes).toString()
-            }
-        }
-        fun names(vararg names: String) = runBlocking {
-            loadEpisodeMetadata(tvId, PlaySource("线路", names.map { Episode(it, it) }), "测试剧").map { it?.name }
-        }
-        assertEquals(listOf("2-1", "1-1", null), names("S02E01", "S01E01", "S02E08"))
-        assertEquals(listOf("2-2", "2-1", "1-2", "1-1"), names("第4集", "第3集", "第2集", "第1集"))
-        assertTrue(names("第1集", "第2集").isEmpty())
-    }
-
-    @Test fun explicitBindingSurvivesReturningThroughTheSourceDetail() = withMatchedSeries {
-        awaitTitles("初次相遇", "重逢")
-        val tvId = checkNotNull(vm.state.value.tmdb).tmdbId
-        val item = VodItem("self", "站源片名", "", "", 2026, "电视剧", "", sourceKey, "")
-        TmdbStore.deleteSavedMatch(sourceKey, item.id)
-        val meta = TmdbPlayMeta(tvId, false, "手动匹配的片名", null, null, null, null, null, "")
-        compose.runOnIdle { vm.openWithTmdb(item, "测试站源", meta, {}, {}) }
-        awaitTitles("初次相遇", "重逢")
-        compose.runOnIdle { vm.close(); vm.open(item, "测试站源", {}, {}) }
-        awaitTitles("初次相遇", "重逢")
-        assertEquals(meta.title, vm.state.value.tmdb?.title)
     }
 
     private fun vod(id: String, title: String) = JSONObject().put("vod_id", id).put("vod_name", title)

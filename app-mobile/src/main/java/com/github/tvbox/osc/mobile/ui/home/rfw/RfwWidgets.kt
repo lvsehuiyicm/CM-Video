@@ -208,11 +208,9 @@ private fun RfwNodeContent(e: RfwElement, modifier: Modifier) {
         "Image" -> RfwCoreImage(e, modifier)
         // peek.home
         "T4Image" -> T4Image(e, modifier)
-        "PeekMdbRatings" -> PeekMdbRatings(
-            e.int("tmdbId") ?: 0, e.bool("isMovie") == true, RfwArgs.color(e.args["color"]) ?: Color.White, modifier,
-            RfwArgs.alignment(e.args["alignment"]) ?: RAlign.Center,
-        )
-        "PeekTrailerSlide" -> PeekTrailerSlide(e, modifier)
+        // 主题兼容：评分/预告功能已删除，评分不渲染，预告页只渲染子内容（海报+文案）
+        "PeekMdbRatings" -> androidx.compose.foundation.layout.Box(modifier)
+        "PeekTrailerSlide" -> RfwNode(e.child(), modifier)
         "PeekCarousel" -> PeekCarousel(e, modifier)
         "PeekCarouselScene" -> PeekCarouselScene(e, modifier)
         "PeekGlass" -> PeekGlass(e, modifier)

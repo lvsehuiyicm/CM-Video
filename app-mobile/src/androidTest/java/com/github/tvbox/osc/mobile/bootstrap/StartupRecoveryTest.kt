@@ -8,7 +8,7 @@ import android.view.ViewGroup
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.github.tvbox.osc.mobile.MainActivity
-import com.github.tvbox.osc.mobile.plugins.manager.PluginCompatibility
+import com.github.tvbox.osc.mobile.plugins.PluginCompatibility
 import com.github.tvbox.osc.mobile.security.ReleaseIntegrity
 import org.json.JSONArray
 import org.json.JSONObject

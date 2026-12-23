@@ -15,8 +15,6 @@ import com.github.tvbox.osc.mobile.ui.theme.MotionSpeed
 import com.github.tvbox.osc.mobile.ui.theme.LocalThemeConfig
 import com.github.tvbox.osc.mobile.ui.theme.isDarkTone
 import com.github.tvbox.osc.mobile.ui.theme.UiStyle
-import com.github.tvbox.osc.mobile.ui.theme.WithUiStyle
-import com.github.tvbox.osc.mobile.ui.tmdb.TmdbNavigationOverlay
 import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
@@ -55,7 +53,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,16 +73,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LayersClear
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
@@ -93,7 +86,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
@@ -122,11 +114,8 @@ import com.github.tvbox.osc.mobile.MainActivity
 import com.github.tvbox.osc.mobile.extension.ExtensionPage
 import com.github.tvbox.osc.cache.RoomDataManger
 import com.github.tvbox.osc.mobile.data.HistoryItem
-import com.github.tvbox.osc.mobile.ui.tmdb.PortraitSheetArtwork
-import com.github.tvbox.osc.mobile.ui.tmdb.TmdbStyle2Sheet
-import com.github.tvbox.osc.mobile.ui.tmdb.HistoryResume
+import com.github.tvbox.osc.mobile.data.HistoryResume
 import com.github.tvbox.osc.mobile.data.ApiConfigViewModel
-import com.github.tvbox.osc.mobile.data.EpisodeMeta
 import com.github.tvbox.osc.mobile.data.DetailViewModel
 import com.github.tvbox.osc.mobile.data.VodItem
 import com.github.tvbox.osc.mobile.data.HomeViewModel
@@ -136,42 +125,16 @@ import com.github.tvbox.osc.mobile.ui.glass.GlassSurface
 import com.github.tvbox.osc.mobile.ui.home.HomeScreen
 import com.github.tvbox.osc.mobile.ui.settings.ApiConfigScreen
 import com.github.tvbox.osc.mobile.ui.settings.ApiPickerDialog
-import com.github.tvbox.osc.mobile.ui.settings.AboutDialog
 import com.github.tvbox.osc.mobile.ui.settings.SettingsScreen
 import com.github.tvbox.osc.mobile.ui.live.LiveConfigScreen
 import com.github.tvbox.osc.mobile.ui.live.LiveScreen
 import com.github.tvbox.osc.mobile.ui.theme.GlassBase
-import androidx.compose.ui.platform.LocalConfiguration
 import com.github.tvbox.osc.mobile.ui.wallpaper.WallpaperBackground
 import com.github.tvbox.osc.mobile.ui.wallpaper.isActive
 import com.github.tvbox.osc.mobile.ui.wallpaper.useLightText
 import com.github.tvbox.osc.mobile.ui.theme.NavInactive
-import com.github.tvbox.osc.mobile.tmdb.TmdbApi
-import com.github.tvbox.osc.mobile.tmdb.TmdbAutoScraper
-import com.github.tvbox.osc.mobile.tmdb.TmdbNavAction
-import com.github.tvbox.osc.mobile.tmdb.TmdbNavigator
-import com.github.tvbox.osc.mobile.tmdb.TmdbStore
-import com.github.tvbox.osc.mobile.ui.tmdb.TmdbConfigScreen
-import com.github.tvbox.osc.mobile.ui.tmdb.TmdbDetailScreen
-import com.github.tvbox.osc.mobile.ui.tmdb.TmdbDetailViewModel
-import com.github.tvbox.osc.mobile.ui.tmdb.TmdbEditMatchSheet
-import com.github.tvbox.osc.mobile.ui.tmdb.TmdbMatchFailedSheet
-import com.github.tvbox.osc.mobile.ui.tmdb.TmdbPersonScreen
-import com.github.tvbox.osc.mobile.ui.tmdb.TmdbPersonSheet
-import com.github.tvbox.osc.mobile.ui.tmdb.TmdbPreviewPlayback
-import com.github.tvbox.osc.mobile.ui.tmdb.rememberPlayerPanelMetadata
-import com.github.tvbox.osc.mobile.ui.tmdb.rememberPreviewIndices
-import com.github.tvbox.osc.mobile.ui.tmdb.TmdbPlaybackBinding
-import com.github.tvbox.osc.mobile.ui.tmdb.TmdbSeasonScreen
-import com.github.tvbox.osc.mobile.ui.tmdb.TmdbSourceMatchScreen
-import com.github.tvbox.osc.mobile.ui.tmdb.TmdbVodRef
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.outlined.PlayCircleOutline
-import androidx.compose.material.icons.outlined.Movie
-import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.ui.text.style.TextOverflow
 import com.github.tvbox.osc.util.HawkConfig
@@ -211,7 +174,6 @@ private class Tab private constructor(
     companion object {
         val Home = Tab("home", "主页", Icons.Outlined.Home, Icons.Rounded.Home, 0)
         val Channel = Tab("channel", "频道", Icons.Outlined.LiveTv, Icons.Rounded.LiveTv, 30)
-        val ShortDrama = Tab("shortDrama", "短剧", Icons.Outlined.Movie, Icons.Rounded.Movie, 40)
         val Settings = Tab("settings", "设置", Icons.Outlined.Settings, Icons.Rounded.Settings, 100)
         private val builtins = listOf(Home, Channel, Settings)
 
@@ -225,41 +187,13 @@ private class Tab private constructor(
     }
 }
 
-private enum class Page { Tabs, Detail, ApiList, LiveConfig, TmdbConfig, TmdbSourceMatch, Extension, ShortDramaSources, ThemeSetting, RfwTheme, NavigationSetting, DanmakuStyleSetting, PlaybackSetting, EpisodeRuleSetting, WallpaperSetting, Changelog, CacheManage, LogSettings, BackupSync, WallpaperLibrary, NodeWebview, Search, Favorite, History, SourceFolder }
-
-/** TMDB 页面栈：Detail 可叠加 Person/Season/新 Detail */
-internal sealed interface TmdbRoute {
-    data class Detail(
-        val tmdbId: Int,
-        val isMovie: Boolean,
-        val vodRef: TmdbVodRef?,
-        val historyResume: HistoryResume? = null,
-    ) : TmdbRoute
-
-    data class Person(val personId: Int) : TmdbRoute
-    data class Season(val tvId: Int, val seasonNumber: Int, val tvName: String?) : TmdbRoute
-}
-
-internal suspend fun HistoryItem.inlineResumeRoute(item: VodItem): TmdbRoute.Detail? {
-    if (!TmdbStore.inlinePlaybackActive || item.id.isBlank() || item.id.contains("msearch:")) return null
-    if (historyApi != RoomDataManger.currentHistoryApi()) return null
-    val source = com.github.tvbox.osc.api.ApiConfig.get().getSource(item.sourceKey) ?: return null
-    if (source.isPush || source.key == "push_fallback") return null
-    val match = TmdbNavigator.resolve(item.name, item.sourceKey, item.id) as? TmdbNavAction.OpenTmdb ?: return null
-    return TmdbRoute.Detail(
-        match.tmdbId, match.isMovie, TmdbVodRef(item.sourceKey, item.id, item.name, item.pic),
-        historyResume = HistoryResume(historyApi,
-            com.github.tvbox.osc.mobile.data.PlaybackHistory.read(historyApi, item.sourceKey, item.id) ?: vodInfo
-        ),
-    )
-}
+private enum class Page { Tabs, Detail, ApiList, LiveConfig, Extension, ThemeSetting, RfwTheme, NavigationSetting, DanmakuStyleSetting, PlaybackSetting, EpisodeRuleSetting, WallpaperSetting, CacheManage, LogSettings, BackupSync, WallpaperLibrary, NodeWebview, Search, Favorite, History, SourceFolder }
 
 @Composable
 fun MobileRoot() {
     val hazeState = rememberHazeState()
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
-    val marketState = (activity as? MainActivity)?.pluginMarketState?.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val backupActions = com.github.tvbox.osc.mobile.ui.settings.rememberBackupActions()
     val navigationConfig = LocalThemeConfig.current.navigation
@@ -293,7 +227,6 @@ fun MobileRoot() {
     var liveFullscreen by remember { mutableStateOf(false) }
     /** 首页主题打开了二级分类页：这时不显示底部导航 */
     var homeSubPage by remember { mutableStateOf(false) }
-    var showAbout by remember { mutableStateOf(false) }
     var showApiPicker by remember { mutableStateOf(false) }
     var showPush by rememberSaveable { mutableStateOf(false) }
     var pendingLocalVideo by rememberSaveable { mutableStateOf<String?>(null) }
@@ -305,21 +238,9 @@ fun MobileRoot() {
     var detailOrigin by remember { mutableStateOf(Page.Tabs) }
     // 配置中心 WebView 的来路
     var webviewOrigin by remember { mutableStateOf(Page.Tabs) }
-    // 页面切换方向：TMDB↔详情等跳转的进/退场与 Page 序号无关，显式记录
+    // 页面切换方向：进/退场与 Page 序号无关，显式记录
     var navForward by remember { mutableStateOf(true) }
 
-    // TMDB 导航栈与弹窗：栈非空时作为全屏覆盖层盖在当前页上面，
-    // 不切换 page —— 播放详情页的 PlayerSession 不会被销毁，返回继续播
-    var tmdbStack by remember { mutableStateOf<List<TmdbRoute>>(emptyList()) }
-    // 播放器「剧情」侧边面板（tmdbId, isMovie, title）+ 两段式关闭动画
-    var tmdbPlotPanel by remember { mutableStateOf<Triple<Int, Boolean, String>?>(null) }
-    var tmdbPlotVisible by remember { mutableStateOf(false) }
-    var tmdbMatchLoading by remember { mutableStateOf<String?>(null) }
-    var tmdbMatchFailed by remember { mutableStateOf<TmdbNavAction.MatchFailed?>(null) }
-    var tmdbPendingItem by remember { mutableStateOf<VodItem?>(null) }
-    var tmdbNetworkError by remember { mutableStateOf<TmdbNavAction.NetworkError?>(null) }
-    var tmdbEditMatchFor by remember { mutableStateOf<TmdbRoute.Detail?>(null) }
-    var personSheet by remember { mutableStateOf<Pair<Int, String?>?>(null) }
     // 简介超链接的分类页：站源 + 链接
     var vodLinkCategory by remember { mutableStateOf<Pair<String, com.github.tvbox.osc.mobile.ui.detail.VodLinkSpan>?>(null) }
     // 从链接列表点进详情：详情盖在列表上，返回先回列表，不退到首页
@@ -352,7 +273,7 @@ fun MobileRoot() {
         }
     }
     val configurationReady by homeVm.configurationReady.collectAsStateWithLifecycle()
-    // 缓存：内存吃紧时放掉内存层、轮播素材预读；首页起来后再做每天一次的维护
+    // 缓存：内存吃紧时放掉内存层；首页起来后再做每天一次的维护
     LaunchedEffect(Unit) {
         com.github.tvbox.osc.mobile.cache.CacheCenter.install(context)
         kotlinx.coroutines.delay(20_000)
@@ -365,12 +286,6 @@ fun MobileRoot() {
     val apiLines by apiVm.lines.collectAsStateWithLifecycle()
     val activeApiUrl by apiVm.activeUrl.collectAsStateWithLifecycle()
     val nodeState by com.github.tvbox.osc.mobile.node.NodeJsSpiderService.state.collectAsStateWithLifecycle()
-    val dramaSourceRevision by com.github.tvbox.osc.mobile.data.shortdrama.ShortDramaRepository.sourceRevision.collectAsStateWithLifecycle()
-    var sourceCatalogRevision by remember { mutableIntStateOf(0) }
-    // 分类标记来自接口，也可由用户手动归类；无合格站源时不占主导航位置。
-    val shortDramaAvailable = remember(homeState.sites, homeState.phase, activeApiUrl, nodeState, dramaSourceRevision, sourceCatalogRevision) {
-        com.github.tvbox.osc.mobile.data.shortdrama.ShortDramaRepository.sources().isNotEmpty()
-    }
     val searchVm: com.github.tvbox.osc.mobile.data.SearchViewModel = viewModel()
     val libraryVm: com.github.tvbox.osc.mobile.data.LibraryViewModel = viewModel()
     LaunchedEffect(activeApiUrl) { libraryVm.loadHistory(activeApiUrl.trim()) }
@@ -380,10 +295,9 @@ fun MobileRoot() {
     val browseState by browseVm.state.collectAsStateWithLifecycle()
 
     val navigationItems = Tab.all.map { entry ->
-        val available = (entry != Tab.ShortDrama || shortDramaAvailable) &&
-            runCatching { entry.extension?.visible() ?: true }.getOrDefault(false)
+        val available = runCatching { entry.extension?.visible() ?: true }.getOrDefault(false)
         NavigationItem(entry.key, entry.label, entry.icon, entry.activeIcon, available,
-            if (available) null else if (entry == Tab.ShortDrama) "添加短剧站源后可用" else "请先启用对应插件功能")
+            if (available) null else "请先启用对应插件功能")
     }
     LaunchedEffect(configurationReady, navigationItems.map { it.key to it.available }) {
         if (configurationReady && !startupNavigationResolved) {
@@ -442,7 +356,6 @@ fun MobileRoot() {
     LaunchedEffect(Unit) {
         com.github.tvbox.osc.mobile.node.NodeUiEvents.sitesMerged.collect {
             homeVm.onNodeSitesMerged()
-            sourceCatalogRevision++
         }
     }
 
@@ -479,27 +392,6 @@ fun MobileRoot() {
         if (page == Page.Search) searchVm.resumeSearch() else searchVm.pauseSearch()
     }
 
-    // 自动刮削：列表数据到齐后后台匹配（并发 2、间隔 300ms，见 TmdbAutoScraper）
-    LaunchedEffect(
-        homeState.sourceKey, homeState.selectedTypeId, homeState.selectedFilters,
-        homeState.page, homeState.items,
-    ) {
-        if (homeState.items.isEmpty()) return@LaunchedEffect
-        val searchOnlySource = com.github.tvbox.osc.api.ApiConfig.get()
-            .getSource(homeState.sourceKey)?.indexs == 1
-        TmdbAutoScraper.scrapeList(
-            sourceKey = homeState.sourceKey.ifEmpty { null },
-            sessionKey = "${homeState.sourceKey}|${homeState.selectedTypeId}|${homeState.selectedFilters}|${homeState.page}",
-            items = homeState.items.map {
-                Triple(
-                    it.id,
-                    it.name,
-                    it.action == null && !it.isFolder && !it.id.contains("msearch:") && !searchOnlySource,
-                )
-            },
-        )
-    }
-
     val openVodDetail: (VodItem) -> Unit = { item ->
         // 进详情先让搜索让路，详情才有车道
         searchVm.pauseSearch()
@@ -515,8 +407,6 @@ fun MobileRoot() {
     }
 
     fun openPlaybackItem(item: VodItem) {
-        tmdbStack = emptyList()
-        tmdbPlotPanel = null
         vodLinkCategory = null
         showApiPicker = false
         searchVm.pauseSearch()
@@ -623,49 +513,12 @@ fun MobileRoot() {
                 }
                 if (id.isNullOrBlank()) item else item.copy(id = id)
             } else item
-            val route = if (history != null && stillOnEntry()) history.inlineResumeRoute(fixed) else null
             ensureActive()
             if (stillOnEntry()) {
-                if (route == null) {
-                    openLibraryDetail(fixed, history?.let { HistoryResume(it.historyApi, it.vodInfo) })
-                } else {
-                    navForward = true
-                    tmdbStack = tmdbStack + route
-                }
+                openLibraryDetail(fixed, history?.let { HistoryResume(it.historyApi, it.vodInfo) })
             }
         }
         libraryRequest = null
-    }
-
-    val openTmdbDetail: (Int, Boolean, TmdbVodRef?) -> Unit = { tmdbId, isMovie, vodRef ->
-        navForward = true
-        tmdbStack = tmdbStack + TmdbRoute.Detail(tmdbId, isMovie, vodRef)
-    }
-
-    // 绑定站源快搜多结果选择弹窗
-    var boundSearchResults by remember { mutableStateOf<List<VodItem>?>(null) }
-    var boundSearchTitle by remember { mutableStateOf("") }
-    var boundSearchSourceName by remember { mutableStateOf("") }
-    var boundSearchMeta by remember { mutableStateOf<TmdbPlayMeta?>(null) }
-
-    /** 播放选中的绑定源结果：跳该源 VOD 详情页 */
-    val playBoundResult: (VodItem, TmdbPlayMeta) -> Unit = { item, meta ->
-        detailItem = item
-        tmdbStack = emptyList()
-        enterDetail()
-        detailVm.openWithTmdb(
-            item,
-            detailVm.sourceNameOf(item.sourceKey),
-            meta,
-            onReady = {},
-            onError = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() },
-        )
-    }
-
-    /** 退一级 TMDB 栈；栈退空后覆盖层整体滑出，露出原页面（播放状态保持） */
-    val popTmdb: () -> Unit = {
-        navForward = false
-        tmdbStack = tmdbStack.dropLast(1)
     }
 
     /** 长按卡片快搜：带片名直接进搜索页开搜 */
@@ -699,13 +552,7 @@ fun MobileRoot() {
                 searchVm.onInput(keyword)
                 searchVm.search(keyword)
                 navForward = true
-                tmdbStack = emptyList()
                 page = Page.Search
-            }
-
-            override fun openTmdbDetail(tmdbId: Int, isMovie: Boolean) {
-                navForward = true
-                tmdbStack = tmdbStack + TmdbRoute.Detail(tmdbId, isMovie, null)
             }
 
             override fun openVod(sourceKey: String, vodId: String, name: String, pic: String) {
@@ -723,7 +570,6 @@ fun MobileRoot() {
                 )
                 searchVm.pauseSearch()
                 detailItem = item
-                tmdbStack = emptyList()
                 if (page != Page.Detail) detailOrigin = page
                 navForward = true
                 page = Page.Detail
@@ -809,27 +655,7 @@ fun MobileRoot() {
                     .getSource(item.sourceKey)?.indexs == 1 -> openQuickSearch(item)
             else -> {
                 android.util.Log.i("MobileVodClick", "dispatch=detail-request id=${item.id} name=${item.name}")
-                // TMDB 匹配链：未配置/关闭时直接 VOD 详情
-                val tmdbActive = TmdbApi.isConfigured &&
-                    TmdbStore.integrationEnabled &&
-                    TmdbStore.isSourceMatchEnabled(item.sourceKey) &&
-                    !item.id.contains("msearch:")
-                if (!tmdbActive) {
-                    openVodDetail(item)
-                } else {
-                    tmdbPendingItem = item
-                    scope.launch {
-                        tmdbMatchLoading = item.name
-                        val vodRef = TmdbVodRef(item.sourceKey, item.id, item.name, item.pic)
-                        when (val action = TmdbNavigator.resolve(item.name, item.sourceKey, item.id)) {
-                            is TmdbNavAction.OpenVod -> openVodDetail(item)
-                            is TmdbNavAction.OpenTmdb -> openTmdbDetail(action.tmdbId, action.isMovie, vodRef)
-                            is TmdbNavAction.MatchFailed -> tmdbMatchFailed = action
-                            is TmdbNavAction.NetworkError -> tmdbNetworkError = action
-                        }
-                        tmdbMatchLoading = null
-                    }
-                }
+                openVodDetail(item)
             }
         }
     }
@@ -856,7 +682,6 @@ fun MobileRoot() {
             searchVm.onInput(span.categoryName)
             searchVm.search(span.categoryName)
             navForward = true
-            tmdbStack = emptyList()
             page = Page.Search
             return
         }
@@ -870,19 +695,17 @@ fun MobileRoot() {
         vodLinkUnderDetail = false
     }
 
-    // 系统返回：先关剧情面板 → 退 TMDB 栈 → 取消加载 → 退详情页、文件夹，最后回首页 tab
+    // 系统返回：取消加载 → 退详情页、文件夹，最后回首页 tab
     LaunchedEffect(page) { if (page != Page.Detail) vodLinkUnderDetail = false }
     val homeLoadInProgress = page == Page.Tabs && tab == Tab.Home &&
         (homeState.phase == LoadPhase.Loading ||
             homeState.phase == LoadPhase.Ready && homeState.listPhase == LoadPhase.Loading)
     BackHandler(
-        enabled = vodLinkCategory != null || tmdbPlotPanel != null || tmdbStack.isNotEmpty() || openingItem != null ||
+        enabled = vodLinkCategory != null || openingItem != null ||
             page != Page.Tabs || homeState.canGoBack || tab != Tab.Home || homeLoadInProgress,
     ) {
         when {
             vodLinkCategory != null && !vodLinkUnderDetail -> vodLinkCategory = null
-            tmdbPlotVisible -> tmdbPlotVisible = false
-            tmdbStack.isNotEmpty() -> popTmdb()
             detailVm.cancelOpening() -> Unit
             homeLoadInProgress -> homeVm.cancelHomeLoading()
             page == Page.WallpaperLibrary -> {
@@ -898,11 +721,11 @@ fun MobileRoot() {
                 page = Page.Tabs
             }
             page == Page.NodeWebview -> closeNodeWebview()
-            page == Page.TmdbConfig || page == Page.TmdbSourceMatch || page == Page.ApiList ||
+            page == Page.ApiList ||
                 page == Page.LiveConfig ||
                 page == Page.Extension ||
-                page == Page.WallpaperSetting || page == Page.ShortDramaSources || page == Page.ThemeSetting || page == Page.RfwTheme || page == Page.DanmakuStyleSetting || page == Page.PlaybackSetting ||
-                page == Page.Changelog || page == Page.CacheManage || page == Page.LogSettings || page == Page.BackupSync ||
+                page == Page.WallpaperSetting || page == Page.ThemeSetting || page == Page.RfwTheme || page == Page.DanmakuStyleSetting || page == Page.PlaybackSetting ||
+                page == Page.CacheManage || page == Page.LogSettings || page == Page.BackupSync ||
                 page == Page.Search || page == Page.Favorite || page == Page.History -> {
                 navForward = false
                 page = Page.Tabs
@@ -966,7 +789,7 @@ fun MobileRoot() {
                 }
                 val density = LocalDensity.current
                 val imeVisible = WindowInsets.ime.getBottom(density) > 0
-                val showNav = !liveFullscreen && tab != Tab.ShortDrama && !imeVisible &&
+                val showNav = !liveFullscreen && !imeVisible &&
                     !(homeSubPage && tab == Tab.Home) && !hideAppNavigation
                 val endRail = customNav && navigationConfig.railOnRight
                 val railSize = if (customNav) navigationConfig.railWidthDp.dp else NavRailWidth
@@ -1019,7 +842,7 @@ fun MobileRoot() {
                 }
                 androidx.compose.runtime.CompositionLocalProvider(
                     com.github.tvbox.osc.mobile.ui.adaptive.LocalNavRailInset provides railInset,
-                    com.github.tvbox.osc.mobile.ui.home.rfw.LocalRfwHomeVisible provides (page == Page.Tabs && tab == Tab.Home && tmdbStack.isEmpty()),
+                    com.github.tvbox.osc.mobile.ui.home.rfw.LocalRfwHomeVisible provides (page == Page.Tabs && tab == Tab.Home),
                     LocalNavRailEndInset provides railEndInset,
                     LocalBottomNavigationInset provides bottomInset,
                     LocalSetAppNavigationHidden provides setAppNavigationHidden,
@@ -1118,15 +941,8 @@ fun MobileRoot() {
                                 },
                             )
 
-                            Tab.ShortDrama -> com.github.tvbox.osc.mobile.ui.shortdrama.ShortDramaScreen(
-                                active = tab == Tab.ShortDrama && page == Page.Tabs && !showApiPicker && tmdbStack.isEmpty(),
-                                onExit = { tab = Tab.Home },
-                                onOpenApi = { showApiPicker = true },
-                            )
-
                             Tab.Settings -> SettingsScreen(
                                 onBackupSync = { navForward = true; page = Page.BackupSync },
-                                onPluginManager = { (activity as? com.github.tvbox.osc.mobile.MainActivity)?.openPluginManager() },
                                 onCacheCleared = {
                                     // 爬虫包清掉后按新接口重新拉一遍，不然首页还是旧数据
                                     activity?.let { homeVm.load(it, force = true) }
@@ -1140,20 +956,10 @@ fun MobileRoot() {
                                     navForward = true
                                     page = Page.ApiList
                                 },
-                                onAbout = { showAbout = true },
-                                onTmdbConfig = {
-                                    navForward = true
-                                    page = Page.TmdbConfig
-                                },
                                 onExtensionEntry = { entry -> entry.onClick(extensionNavigator) },
                                 onWallpaperSetting = {
                                     navForward = true
                                     page = Page.WallpaperSetting
-                                },
-                                onShortDrama = { tab = Tab.ShortDrama },
-                                onShortDramaSources = {
-                                    navForward = true
-                                    page = Page.ShortDramaSources
                                 },
                                 onThemeSetting = {
                                     navForward = true
@@ -1175,10 +981,6 @@ fun MobileRoot() {
                                     navForward = true
                                     page = Page.PlaybackSetting
                                 },
-                                onChangelog = {
-                                    navForward = true
-                                    page = Page.Changelog
-                                },
                                 onCacheManage = {
                                     navForward = true
                                     page = Page.CacheManage
@@ -1191,21 +993,17 @@ fun MobileRoot() {
 
                             // 扩展插件登记的 tab
                             else -> {
-                                // 追更扩展原生适配壁纸；外部 SDK 扩展（如网页 tab、计算器）无权访问宿主 BaseThemeOverlay，
+                                // 外部 SDK 扩展无权访问宿主 BaseThemeOverlay，
                                 // 由宿主恢复实底主题与匹配的系统栏图标色，避免在壁纸模式下整页/菜单/弹窗变透明看不清。
-                                val extId = current.extension?.id.orEmpty()
-                                val wallpaperAwareExtension = extId.startsWith("zhuiju.")
-                                val tabBody: @Composable () -> Unit = {
-                                    val extScheme = MaterialTheme.colorScheme
-                                    if (!wallpaperAwareExtension) {
-                                        com.github.tvbox.osc.mobile.ui.theme.SystemBarIconClaim(
-                                            lightIcons = extScheme.background.isDarkTone(),
-                                        )
-                                    }
+                                val extScheme = MaterialTheme.colorScheme
+                                com.github.tvbox.osc.mobile.ui.theme.SystemBarIconClaim(
+                                    lightIcons = extScheme.background.isDarkTone(),
+                                )
+                                com.github.tvbox.osc.mobile.ui.wallpaper.BaseThemeOverlay {
                                     Box(
                                         Modifier
                                             .fillMaxSize()
-                                            .then(if (!wallpaperAwareExtension) Modifier.background(extScheme.background) else Modifier)
+                                            .background(extScheme.background)
                                             .tabContentPadding(),
                                     ) {
                                         androidx.compose.runtime.CompositionLocalProvider(LocalTabPaddingApplied provides true) {
@@ -1213,13 +1011,6 @@ fun MobileRoot() {
                                                 com.github.tvbox.osc.mobile.ui.adaptive.bottomNavClearance(48.dp),
                                             )
                                         }
-                                    }
-                                }
-                                if (wallpaperAwareExtension) {
-                                    tabBody()
-                                } else {
-                                    com.github.tvbox.osc.mobile.ui.wallpaper.BaseThemeOverlay {
-                                        tabBody()
                                     }
                                 }
                             }
@@ -1288,74 +1079,28 @@ fun MobileRoot() {
                 } else if (!customNav && showNav && shellLandscape) SideNavRail(
                     hazeState = hazeState,
                     current = tab,
-                    shortDramaAvailable = shortDramaAvailable,
                     onSelect = { startupNavigationResolved = true; tab = it },
                     modifier = Modifier.align(Alignment.CenterStart),
                 ) else if (!customNav && showNav) BottomNavBar(
                     hazeState = hazeState,
                     current = tab,
-                    shortDramaAvailable = shortDramaAvailable,
                     onSelect = { startupNavigationResolved = true; tab = it },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
-                if (tab == Tab.Home && tmdbStack.isEmpty() && !homeSubPage && !imeVisible &&
-                    !showPush && !showApiPicker && openingItem == null && tmdbMatchLoading == null) {
-                    val updates = marketState?.value?.homeUpdates.orEmpty()
-                    val previewUpdateNames = if (com.github.tvbox.osc.mobile.BuildConfig.DEBUG &&
-                        activity?.intent?.getBooleanExtra("debug_preview_update_notice", false) == true &&
-                        updates.isEmpty()
-                    ) listOf("CM Video 本体", "界面插件") else updates.map { it.name }
-                    var updateNoticeHeight by remember { mutableStateOf(0.dp) }
-                    if (previewUpdateNames.isNotEmpty()) {
-                        Box(
-                            Modifier.align(Alignment.BottomCenter).padding(
-                                start = maxOf(railInset, safeStartInset(ignoreVisibility = true)) + 16.dp,
-                                end = maxOf(railEndInset, safeEndInset(ignoreVisibility = true)) + 16.dp,
-                                bottom = if (shellLandscape) systemBottom + 16.dp else bottomInset ?: (systemBottom + 116.dp),
-                            ).onSizeChanged { updateNoticeHeight = with(density) { it.height.toDp() } },
-                        ) {
-                            com.github.tvbox.osc.mobile.ui.wallpaper.BaseThemeOverlay {
-                                com.github.tvbox.osc.mobile.plugins.manager.PluginUpdateNotice(
-                                    names = previewUpdateNames,
-                                    onOpenMarket = { (activity as? MainActivity)?.openPluginMarket() },
-                                    onDismiss = { (activity as? MainActivity)?.dismissHomeUpdates() },
-                                    onIgnoreVersions = { (activity as? MainActivity)?.ignoreHomeUpdates() },
-                                    onDisableNotices = { (activity as? MainActivity)?.setHomeUpdateNoticesEnabled(false) },
-                                )
-                            }
-                        }
-                    }
+                if (tab == Tab.Home && !homeSubPage && !imeVisible &&
+                    !showPush && !showApiPicker && openingItem == null) {
                     com.github.tvbox.osc.mobile.ui.home.HomePushOverlay(
                         onPush = { showPush = true },
                         modifier = Modifier.padding(
                             start = maxOf(railInset, safeStartInset(ignoreVisibility = true)) + 6.dp,
                             end = maxOf(railEndInset, safeEndInset(ignoreVisibility = true)) + 6.dp,
                             top = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding() + 64.dp,
-                            bottom = (if (shellLandscape) systemBottom + 16.dp else bottomInset ?: (systemBottom + 116.dp)) +
-                                (if (updates.isNotEmpty()) updateNoticeHeight + 12.dp else 0.dp),
+                            bottom = if (shellLandscape) systemBottom + 16.dp else bottomInset ?: (systemBottom + 116.dp),
                         ),
                     )
                 }
-                if (openingItem != null || tmdbMatchLoading != null) {
+                if (openingItem != null) {
                     LinearProgressIndicator(Modifier.fillMaxWidth().statusBarsPadding().align(Alignment.TopCenter))
-                }
-                tmdbMatchLoading?.let { name ->
-                    if (com.github.tvbox.osc.mobile.ui.theme.isModernUi()) {
-                        com.github.tvbox.osc.mobile.ui.modern.ModernMatchingHud(name)
-                        return@let
-                    }
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            "正在匹配影视信息…\n$name",
-                            color = Color.White,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color.Black.copy(alpha = 0.7f))
-                                .padding(horizontal = 22.dp, vertical = 16.dp),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            fontSize = 14.sp,
-                        )
-                    }
                 }
                 }
                 } // LocalNavRailInset
@@ -1397,12 +1142,6 @@ fun MobileRoot() {
                     onQuickSearch = detailVm::quickSearchMulti,
                     onQuickSelectSource = detailVm::selectQuickSource,
                     onOpenItem = openItem,
-                    onOpenTmdbDetail = openTmdbDetail,
-                    onOpenPersonSheet = { personId, name -> personSheet = personId to name },
-                    onOpenTmdbPlot = { tmdbId, isMovie, title ->
-                        tmdbPlotPanel = Triple(tmdbId, isMovie, title)
-                        tmdbPlotVisible = true
-                    },
                     isFavorite = detailState.isFavorite,
                     onToggleFavorite = detailVm::toggleFavorite,
                     onOpenVodLink = ::openVodLink,
@@ -1438,26 +1177,6 @@ fun MobileRoot() {
                 )
             }
 
-            Page.TmdbConfig -> WallpaperBackground(Modifier.fillMaxSize()) {
-                TmdbConfigScreen(
-                    onBack = {
-                        navForward = false
-                        page = Page.Tabs
-                    },
-                    onOpenSourceMatch = {
-                        navForward = true
-                        page = Page.TmdbSourceMatch
-                    },
-                )
-            }
-
-            Page.TmdbSourceMatch -> WallpaperBackground(Modifier.fillMaxSize()) {
-                TmdbSourceMatchScreen(onBack = {
-                    navForward = false
-                    page = Page.TmdbConfig
-                })
-            }
-
             Page.Extension -> {
                 val extension = extensionPage?.let { com.github.tvbox.osc.mobile.extension.MobileExtensions.registry.page(it) }
                 val close: () -> Unit = {
@@ -1466,13 +1185,6 @@ fun MobileRoot() {
                 }
                 if (extension == null) LaunchedEffect(Unit) { close() }
                 else ExtensionPageHost(extension, close)
-            }
-
-            Page.ShortDramaSources -> WallpaperBackground(Modifier.fillMaxSize()) {
-                com.github.tvbox.osc.mobile.ui.shortdrama.ShortDramaSourceAssignments(onBack = {
-                    navForward = false
-                    page = Page.Tabs
-                })
             }
 
             // 主题页不铺壁纸，底色直接展示当前主题
@@ -1546,13 +1258,6 @@ fun MobileRoot() {
 
             Page.LogSettings -> WallpaperBackground(Modifier.fillMaxSize()) {
                 com.github.tvbox.osc.mobile.ui.settings.LogSettingScreen(onBack = {
-                    navForward = false
-                    page = Page.Tabs
-                })
-            }
-
-            Page.Changelog -> WallpaperBackground(Modifier.fillMaxSize()) {
-                com.github.tvbox.osc.mobile.ui.settings.ChangelogScreen(onBack = {
                     navForward = false
                     page = Page.Tabs
                 })
@@ -1660,110 +1365,7 @@ fun MobileRoot() {
             }
         }
 
-        // TMDB 全屏覆盖层：栈非空时盖在当前页上面（内层页面不 dispose，
-        // 播放详情页进 TMDB 后返回，播放器原地继续播）
-        TmdbNavigationOverlay(top = tmdbStack.lastOrNull(), forward = navForward, onBack = popTmdb) { top ->
-            TmdbStackHost(
-                top = top,
-                hazeState = hazeState,
-                onBack = popTmdb,
-                onOpenPerson = { personId -> tmdbStack = tmdbStack + TmdbRoute.Person(personId) },
-                onOpenSeason = { tvId, seasonNumber ->
-                    tmdbStack = tmdbStack + TmdbRoute.Season(tvId, seasonNumber, null)
-                },
-                onOpenItem = { id, isMovie ->
-                    // 猜你喜欢/人物作品：不带站源关联
-                    navForward = true
-                    tmdbStack = tmdbStack + TmdbRoute.Detail(id, isMovie, null)
-                },
-                onOpenEditMatch = { route -> tmdbEditMatchFor = route },
-                onSkipTmdb = { ref ->
-                    // 元数据加载失败也能直接拉取站源详情，不再经过 TMDB 导航或播放流程。
-                    val item = VodItem(
-                        id = ref.vodId,
-                        name = ref.vodName.orEmpty(),
-                        pic = ref.pic.orEmpty(),
-                        note = "",
-                        year = 0,
-                        type = "",
-                        area = "",
-                        sourceKey = ref.sourceKey.orEmpty(),
-                        tag = "",
-                    )
-                    if (tmdbStack.lastOrNull() == top) {
-                        tmdbStack = emptyList()
-                        val resume = (top as? TmdbRoute.Detail)?.historyResume
-                        if (resume == null) openVodDetail(item) else openLibraryDetail(item, resume)
-                    }
-                },
-                onPlayVod = { vodRef, meta ->
-                    // 非内联模式：进 VOD 详情页
-                    scope.launch {
-                        val item = VodItem(
-                            id = vodRef.vodId,
-                            name = vodRef.vodName ?: meta.title,
-                            pic = vodRef.pic ?: "",
-                            note = "",
-                            year = 0,
-                            type = "",
-                            area = "",
-                            sourceKey = vodRef.sourceKey ?: "",
-                            tag = "",
-                            action = null,
-                        )
-                        detailVm.openWithTmdb(
-                            item,
-                            detailVm.sourceNameOf(item.sourceKey),
-                            meta,
-                            onReady = {},
-                            onError = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() },
-                        )
-                        detailItem = item
-                        tmdbStack = emptyList()
-                        enterDetail()
-                    }
-                },
-                onOpenPersonSheet = { personId, name -> personSheet = personId to name },
-                onPlayWithoutSource = { meta ->
-                    // 无关联站源：
-                    // 有绑定站源→只在该源快搜，1 个结果直接进 VOD 详情播放、多个弹窗选、
-                    // 0 个/失败跳多站源搜索自动搜；无绑定站源→直接跳搜索页自动搜
-                    val preferred = com.github.tvbox.osc.mobile.extension.MobileExtensions.registry.preferredPlaySource()
-                    val boundKey = preferred?.sourceKey.orEmpty()
-                    val boundName = preferred?.sourceName.orEmpty()
-                    fun goSearch() {
-                        searchVm.onInput(meta.title)
-                        searchVm.search(meta.title)
-                        navForward = true
-                        tmdbStack = emptyList()
-                        page = Page.Search
-                    }
-                    if (boundKey.isNotEmpty() && com.github.tvbox.osc.api.ApiConfig.get().getSource(boundKey) != null) {
-                        Toast.makeText(context, "在 $boundName 搜索中…", Toast.LENGTH_SHORT).show()
-                        scope.launch {
-                            val results = searchVm.quickSearch(meta.title, boundKey)
-                            when {
-                                results.isEmpty() -> {
-                                    Toast.makeText(context, "$boundName 未找到“${meta.title}”，跳转搜索", Toast.LENGTH_SHORT).show()
-                                    goSearch()
-                                }
-                                results.size == 1 -> playBoundResult(results.first(), meta)
-                                else -> {
-                                    boundSearchTitle = meta.title
-                                    boundSearchSourceName = boundName
-                                    boundSearchMeta = meta
-                                    boundSearchResults = results
-                                }
-                            }
-                        }
-                    } else {
-                        goSearch()
-                    }
-                },
-            )
-        }
-
-        // 悬浮实时日志球：挂在这个根 Box 的最后一个子项，保证盖在任意页面和 TMDB 全屏层之上；
+        // 悬浮实时日志球：挂在这个根 Box 的最后一个子项，保证盖在任意页面之上；
         // 开关关着时函数内部直接 return，不占用任何测量/绘制开销。
         com.github.tvbox.osc.mobile.ui.settings.FloatingLogOverlayHost(
             onOpenFullLog = {
@@ -1818,13 +1420,6 @@ fun MobileRoot() {
         )
     }
 
-    if (showAbout) {
-        AboutDialog(
-            version = versionName(context),
-            onDismiss = { showAbout = false },
-        )
-    }
-
     if (showPush) {
         com.github.tvbox.osc.mobile.ui.push.PushDialog(
             onDismiss = { pendingLocalVideo = null; showPush = false },
@@ -1844,106 +1439,6 @@ fun MobileRoot() {
         )
     }
 
-    // 匹配失败弹窗（手动搜索/跳过）
-    tmdbMatchFailed?.let { failed ->
-        TmdbMatchFailedSheet(
-            title = failed.title,
-            sourceKey = failed.sourceKey,
-            vodId = tmdbPendingItem?.id.orEmpty(),
-            onDismiss = { tmdbMatchFailed = null },
-            onSkip = {
-                // 跳过：直接进 VOD 详情页
-                tmdbPendingItem?.let { openVodDetail(it) }
-            },
-            onMatched = { tmdbId, isMovie ->
-                val item = tmdbPendingItem
-                val vodRef = item?.let { TmdbVodRef(it.sourceKey, it.id, it.name, it.pic) }
-                openTmdbDetail(tmdbId, isMovie, vodRef)
-            },
-        )
-    }
-
-    // 网络错误弹窗（重试/进入详情页）
-    tmdbNetworkError?.let { error ->
-        AlertDialog(
-            onDismissRequest = { tmdbNetworkError = null },
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("网络连接失败") },
-            text = { Text("TMDB 服务暂时无法访问") },
-            confirmButton = {
-                TextButton(onClick = {
-                    tmdbNetworkError = null
-                    // 重试：重新走一次匹配链
-                    val item = tmdbPendingItem
-                    if (item != null) openItem(item)
-                }) { Text("重试") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    tmdbNetworkError = null
-                    tmdbPendingItem?.let { openVodDetail(it) }
-                }) { Text("进入详情页") }
-            },
-        )
-    }
-
-    // 编辑匹配弹窗（TMDB 详情页）
-    tmdbEditMatchFor?.let { route ->
-        TmdbEditMatchSheet(
-            defaultQuery = route.vodRef?.vodName ?: "",
-            sourceKey = route.vodRef?.sourceKey,
-            vodId = route.vodRef?.vodId ?: "",
-            onDismiss = { tmdbEditMatchFor = null },
-            onMatched = { tmdbId, isMovie ->
-                tmdbEditMatchFor = null
-                // 编辑匹配后替换当前详情页
-                tmdbStack = tmdbStack.dropLast(1) + TmdbRoute.Detail(tmdbId, isMovie, route.vodRef)
-            },
-        )
-    }
-
-    // 播放器「剧情」侧边面板：先收动画再卸载内容
-    tmdbPlotPanel?.let { (plotId, plotIsMovie, plotTitle) ->
-        BackHandler(enabled = tmdbPlotVisible) { tmdbPlotVisible = false }
-        com.github.tvbox.osc.mobile.ui.tmdb.TmdbPlotSidePanel(
-            tmdbId = plotId,
-            isMovie = plotIsMovie,
-            title = plotTitle,
-            visible = tmdbPlotVisible,
-            onDismiss = { tmdbPlotVisible = false },
-            onOpenPersonSheet = { personId, name -> personSheet = personId to name },
-        )
-    }
-    LaunchedEffect(tmdbPlotVisible) {
-        if (!tmdbPlotVisible) {
-            kotlinx.coroutines.delay(AppMotion.Duration.toLong())
-            tmdbPlotPanel = null
-        }
-    }
-
-    // 人物弹窗（VOD 详情剧情 tab / TMDB 内联选集页点演员）
-    personSheet?.let { (personId, name) ->
-        TmdbPersonSheet(
-            personId = personId,
-            initialName = name,
-            onDismiss = { personSheet = null },
-            onOpenItem = { id, isMovie ->
-                personSheet = null
-                openTmdbDetail(id, isMovie, null)
-            },
-            // 只有竖屏详情页播放器整宽贴顶，人物面板才从播放器下缘开始；横屏分栏按普通底部弹层
-            anchorTop = if (
-                page == Page.Detail &&
-                com.github.tvbox.osc.mobile.ui.adaptive.windowLayout().portrait
-            ) {
-                WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
-                    LocalConfiguration.current.screenWidthDp.dp * 9f / 16f
-            } else {
-                null
-            },
-        )
-    }
-
     // 简介超链接的分类列表
     vodLinkCategory?.takeIf { !(vodLinkUnderDetail && page == Page.Detail) }?.let { (sourceKey, span) ->
         com.github.tvbox.osc.mobile.ui.detail.VodLinkCategoryScreen(
@@ -1955,27 +1450,6 @@ fun MobileRoot() {
                 // 列表留着，详情退出时回到这里
                 vodLinkUnderDetail = true
                 openVodItem(item.copy(sourceKey = item.sourceKey.ifEmpty { sourceKey }))
-            },
-        )
-    }
-
-    // 绑定站源快搜多结果选择弹窗
-    boundSearchResults?.let { results ->
-        BoundSourceResultSheet(
-            results = results,
-            sourceName = boundSearchSourceName,
-            onDismiss = { boundSearchResults = null },
-            onPlay = { item ->
-                boundSearchResults = null
-                boundSearchMeta?.let { playBoundResult(item, it) }
-            },
-            onMultiSearch = {
-                boundSearchResults = null
-                searchVm.onInput(boundSearchTitle)
-                searchVm.search(boundSearchTitle)
-                navForward = true
-                tmdbStack = emptyList()
-                page = Page.Search
             },
         )
     }
@@ -1996,690 +1470,11 @@ internal fun ExtensionPageHost(page: ExtensionPage, onBack: () -> Unit) {
     }
 }
 
-/** TMDB 栈渲染：栈顶页面 + 内联播放覆盖层 */
-@Composable
-private fun TmdbStackHost(
-    top: TmdbRoute,
-    hazeState: HazeState,
-    onBack: () -> Unit,
-    onOpenPerson: (Int) -> Unit,
-    onOpenSeason: (Int, Int) -> Unit,
-    onOpenItem: (Int, Boolean) -> Unit,
-    onOpenEditMatch: (TmdbRoute.Detail) -> Unit,
-    onPlayVod: (TmdbVodRef, TmdbPlayMeta) -> Unit,
-    onOpenPersonSheet: (Int, String?) -> Unit,
-    onPlayWithoutSource: (TmdbPlayMeta) -> Unit,
-    onSkipTmdb: (TmdbVodRef) -> Unit,
-) {
-    when (top) {
-        is TmdbRoute.Person -> WithUiStyle(UiStyle.CLASSIC) {
-            TmdbPersonScreen(
-                personId = top.personId,
-                onBack = onBack,
-                onOpenItem = onOpenItem,
-            )
-        }
-        is TmdbRoute.Season -> WithUiStyle(UiStyle.CLASSIC) {
-            TmdbSeasonScreen(
-                tvId = top.tvId,
-                seasonNumber = top.seasonNumber,
-                tvName = top.tvName,
-                onBack = onBack,
-                onOpenPerson = onOpenPerson,
-            )
-        }
-        is TmdbRoute.Detail -> TmdbDetailWithPlay(
-            route = top,
-            hazeState = hazeState,
-            onBack = onBack,
-            onOpenPerson = onOpenPerson,
-            onOpenSeason = onOpenSeason,
-            onOpenItem = onOpenItem,
-            onOpenEditMatch = onOpenEditMatch,
-            onPlayVod = onPlayVod,
-            onOpenPersonSheet = onOpenPersonSheet,
-            onPlayWithoutSource = onPlayWithoutSource,
-            onSkipTmdb = onSkipTmdb,
-        )
-    }
-}
-
-private class TmdbInlinePlaybackRequest(val binding: TmdbPlaybackBinding) {
-    var job: kotlinx.coroutines.Job? = null
-    var requestId = 0
-    var target: Triple<Int, Int, String>? = null
-    var active = true
-
-    fun invalidate() {
-        ++requestId
-        job?.cancel()
-        job = null
-        target = null
-    }
-}
-
-/** TMDB 详情页 + 内联播放（内联开关开启且有站源影片时） */
-@Composable
-internal fun TmdbDetailWithPlay(
-    route: TmdbRoute.Detail,
-    hazeState: HazeState,
-    onBack: () -> Unit,
-    onOpenPerson: (Int) -> Unit,
-    onOpenSeason: (Int, Int) -> Unit,
-    onOpenItem: (Int, Boolean) -> Unit,
-    onOpenEditMatch: (TmdbRoute.Detail) -> Unit,
-    onPlayVod: (TmdbVodRef, TmdbPlayMeta) -> Unit,
-    onOpenPersonSheet: (Int, String?) -> Unit,
-    onPlayWithoutSource: (TmdbPlayMeta) -> Unit,
-    onSkipTmdb: (TmdbVodRef) -> Unit,
-) {
-    val binding = TmdbPlaybackBinding.from(route.tmdbId, route.isMovie, route.vodRef)
-    val vm: TmdbDetailViewModel = viewModel(key = binding.viewModelKey)
-    // Read both states during composition even before the inline binding is ready.
-    // Conditional delegated reads otherwise miss the asynchronous source-list update.
-    val state = vm.state.collectAsStateWithLifecycle().value
-    val inline = vm.inline.collectAsStateWithLifecycle().value
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-
-    val inlineMode = TmdbStore.inlinePlaybackActive && route.vodRef != null
-    var previewSourceIndex by remember(binding, inlineMode) { mutableIntStateOf(inline.sourceIndex) }
-    var episodeSheetOpen by remember(binding, inlineMode) { mutableStateOf(false) }
-    // 选集面板两段式关闭：先收动画（统一 320ms）再卸载
-    var episodeSheetMounted by remember(binding, inlineMode) { mutableStateOf(false) }
-    var episodeSheetVisible by remember(binding, inlineMode) { mutableStateOf(false) }
-    LaunchedEffect(episodeSheetOpen) {
-        if (episodeSheetOpen) {
-            episodeSheetMounted = true
-            episodeSheetVisible = true
-        } else {
-            episodeSheetVisible = false
-            kotlinx.coroutines.delay(AppMotion.Duration.toLong())
-            episodeSheetMounted = false
-        }
-    }
-    // 内联播放器：默认半屏停靠页面顶部，
-    // 全屏由播放器控制条切换；返回键先退全屏、再退详情
-    var inlineFullscreen by remember(binding, inlineMode) { mutableStateOf(false) }
-    var inlinePlayerSheet by remember(binding, inlineMode) {
-        mutableStateOf(com.github.tvbox.osc.mobile.ui.player.PlayerSheet.None)
-    }
-    BackHandler(enabled = inlineFullscreen) { inlineFullscreen = false }
-
-    // 内联模式：进入即预加载 VOD 详情
-    LaunchedEffect(vm, binding, inlineMode) {
-        if (inlineMode) {
-            // Bind before loading, including when inline mode is enabled on an existing page.
-            vm.start(route.tmdbId, route.isMovie, route.vodRef)
-            vm.loadInlineVod()
-        }
-    }
-
-    val session = remember(context, binding, inlineMode) {
-        if (inlineMode) com.github.tvbox.osc.mobile.ui.player.PlayerSession(context) else null
-    }
-    var playingEpisode by remember(session) { mutableStateOf<Pair<Int, Int>?>(null) }
-    val inlinePlayback = remember(session, binding, inlineMode) { TmdbInlinePlaybackRequest(binding) }
-    DisposableEffect(session, inlinePlayback) {
-        vm.attachSeamlessDriver(session)
-        onDispose {
-            vm.attachSeamlessDriver(null)
-            vm.clearPreloadState()
-            inlinePlayback.active = false
-            inlinePlayback.invalidate()
-            session?.release()
-        }
-    }
-
-    fun hasCurrentInlineBinding(): Boolean = inlineMode && inlinePlayback.active &&
-        inlinePlayback.binding == binding &&
-        vm.isInlineBoundTo(route.tmdbId, route.isMovie, route.vodRef)
-
-    val resume = route.historyResume
-    fun playInlineEpisode(
-        index: Int,
-        lineIndex: Int = vm.inline.value.sourceIndex,
-        startPositionMs: Long = 0L,
-        bypassPreload: Boolean = false,
-    ) {
-        val player = session ?: return
-        if (!hasCurrentInlineBinding()) return
-        // 通知与自动续播在后台仍运行，集数必须从 ViewModel 读取，不能使用页面快照。
-        val current = vm.inline.value
-        val source = current.sources.getOrNull(lineIndex) ?: return
-        val episode = source.episodes.getOrNull(index) ?: return
-        resume?.consumed = true
-        // 手动点选紧邻下一集或点「下一集」时，若 L3 无缝队列已就绪直接同实例瞬切（零封面零转圈）
-        if (startPositionMs <= 0L && !bypassPreload &&
-            lineIndex == current.playingSourceIndex &&
-            player.trySeamlessNext(index)
-        ) {
-            return
-        }
-        val target = Triple(lineIndex, index, episode.url)
-        if (!bypassPreload && inlinePlayback.target == target && inlinePlayback.job?.isActive == true) return
-        val requestId = ++inlinePlayback.requestId
-        inlinePlayback.job?.cancel()
-        inlinePlayback.target = target
-        previewSourceIndex = lineIndex
-        inlinePlayback.job = scope.launch {
-            val payload = vm.consumeOrResolveInlinePlay(context, lineIndex, index, bypassPreload = bypassPreload)
-            if (requestId != inlinePlayback.requestId || !hasCurrentInlineBinding()) return@launch
-            val latest = vm.inline.value
-            if (latest.sourceIndex != current.sourceIndex || latest.sources.getOrNull(lineIndex) !== source) return@launch
-            if (payload == null) {
-                Toast.makeText(context, "解析播放地址失败", Toast.LENGTH_SHORT).show()
-                return@launch
-            }
-            // Keep the playing line/episode intact until the requested stream is ready.
-            if (lineIndex != latest.sourceIndex) vm.selectInlineSource(lineIndex)
-            vm.selectInlineEpisode(index)
-            vm.setInlineQualities(payload.qualities)
-            if (payload.qualityIndex > 0 && payload.qualityIndex < payload.qualities.size) {
-                vm.selectInlineQuality(payload.qualityIndex)
-            }
-            val meta = vm.state.value
-            val title = meta.tv?.name ?: meta.movie?.title ?: route.vodRef?.vodName.orEmpty().ifBlank { current.info?.name.orEmpty() }
-            val full = payload.request.copy(
-                title = "$title · ${episode.name}",
-                requestId = requestId,
-                startPositionMs = startPositionMs,
-            )
-            vm.lastInlineRequest = full
-            vm.markInlinePlaying(lineIndex, index)
-            player.play(full)
-            playingEpisode = lineIndex to index
-        }
-    }
-
-    LaunchedEffect(resume, inlineMode, inline.sources, inline.loadFailed) {
-        if (resume == null || resume.consumed || !hasCurrentInlineBinding()) return@LaunchedEffect
-        if (resume.historyApi != RoomDataManger.currentHistoryApi()) return@LaunchedEffect
-        if (inline.sources.isEmpty()) {
-            if (inline.loadFailed) {
-                resume.consumed = true
-                route.vodRef?.let(onSkipTmdb)
-            }
-            return@LaunchedEffect
-        }
-        resume.consumed = true
-        val target = resume.target(inline.sources)
-        if (target == null) {
-            Toast.makeText(context, "上次播放的线路或剧集已变更，请重新选集", Toast.LENGTH_SHORT).show()
-        } else {
-            playInlineEpisode(target.second, target.first, resume.positionMs)
-        }
-    }
-
-    fun playAdjacentInlineEpisode(offset: Int) {
-        val current = vm.inline.value
-        val lineIdx = current.playingSourceIndex.takeIf { it >= 0 } ?: current.sourceIndex
-        val episodes = current.sources.getOrNull(lineIdx)?.episodes.orEmpty()
-        if (episodes.isEmpty()) return
-        val baseIdx = current.playingEpisodeIndex.takeIf { it >= 0 } ?: current.episodeIndex
-        val nextIdx = baseIdx + offset
-        when {
-            nextIdx in episodes.indices -> playInlineEpisode(nextIdx, lineIdx)
-            offset > 0 && session?.repeat == com.github.tvbox.osc.mobile.ui.player.RepeatMode.Loop && episodes.size > 1 ->
-                playInlineEpisode(0, lineIdx)
-        }
-    }
-
-    fun selectInlineSource(index: Int) {
-        if (!hasCurrentInlineBinding() || index !in vm.inline.value.sources.indices) return
-        inlinePlayback.invalidate()
-        previewSourceIndex = index
-        vm.selectInlineSource(index)
-    }
-
-    fun selectInlineQuality(index: Int) {
-        if (!hasCurrentInlineBinding()) return
-        val quality = vm.inline.value.qualities.getOrNull(index) ?: return
-        val base = vm.lastInlineRequest ?: return
-        vm.selectInlineQuality(index)
-        val request = base.copy(url = quality.url, startPositionMs = 0L)
-        vm.lastInlineRequest = request
-        // 同集换地址，PlayerSession 保进度。
-        session?.play(request)
-    }
-
-    DisposableEffect(session, vm, binding, inlinePlayback) {
-        session?.onPreloadTick = { snap -> vm.onPreloadProgress(context, snap) }
-        session?.onSeamlessAdopted = { token ->
-            vm.adoptSeamlessTransition(context, token)?.let { (srcIdx, epIdx) ->
-                playingEpisode = srcIdx to epIdx
-                previewSourceIndex = srcIdx
-            }
-        }
-        session?.onRecoverPreload = { failed ->
-            val current = vm.inline.value
-            val lineIdx = current.playingSourceIndex.takeIf { it >= 0 } ?: current.sourceIndex
-            val epIdx = failed.preloadEpisodeIndex.takeIf { it >= 0 }
-                ?: current.playingEpisodeIndex.takeIf { it >= 0 }
-                ?: current.episodeIndex
-            val episodes = current.sources.getOrNull(lineIdx)?.episodes.orEmpty()
-            if (epIdx in episodes.indices) {
-                vm.recordInlinePreloadFailure(context, failed)
-                playInlineEpisode(epIdx, lineIdx, startPositionMs = 0L, bypassPreload = true)
-                true
-            } else {
-                false
-            }
-        }
-        session?.onAbortQueuedPreload = { failed -> vm.recordInlinePreloadFailure(context, failed) }
-        session?.onEpisodePlaybackReady = { vm.onEpisodePlaybackReady() }
-        session?.preloadStatusProvider = { vm.preloadStatusText() }
-        session?.onCompleted = {
-            // 手动切集尚在解析时，旧流结束不能再跳过一集。
-            if (inlinePlayback.job?.isActive != true) playAdjacentInlineEpisode(1)
-        }
-        onDispose {
-            session?.onPreloadTick = null
-            session?.onSeamlessAdopted = null
-            session?.onRecoverPreload = null
-            session?.onAbortQueuedPreload = null
-            session?.onEpisodePlaybackReady = null
-            session?.preloadStatusProvider = null
-            session?.onCompleted = null
-        }
-    }
-
-    val rotateFullscreen = rememberFullscreenRotation(inlineFullscreen, session?.videoAspect ?: 0f)
-
-    val sourceIndex = previewSourceIndex
-    val source = inline.sources.getOrNull(sourceIndex)
-    val season = state.featuredSeason
-    val preview = if (!route.isMovie && hasCurrentInlineBinding() && source != null) {
-        val targets = season?.let {
-            rememberPreviewIndices(state.tv?.seasons.orEmpty(), source, inline.info?.name.orEmpty(), it)
-        }
-        TmdbPreviewPlayback(inline.sources, sourceIndex, season?.seasonNumber, targets,
-            playingIndex = playingEpisode?.takeIf { it.first == sourceIndex }?.second,
-            selectSource = { index ->
-                if (hasCurrentInlineBinding() && index in vm.inline.value.sources.indices && index != previewSourceIndex) {
-                    inlinePlayback.invalidate()
-                    previewSourceIndex = index
-                }
-            },
-            play = play@{ number ->
-                val index = targets?.get(number) ?: return@play
-                if (!hasCurrentInlineBinding() || previewSourceIndex != sourceIndex || vm.state.value.featuredSeason !== season ||
-                    vm.inline.value.sources.getOrNull(sourceIndex) !== source) return@play
-                playInlineEpisode(index, sourceIndex)
-            },
-        )
-    } else null
-
-    fun doPlay() {
-        val ref = route.vodRef
-        val meta = TmdbPlayMeta(
-            tmdbId = route.tmdbId,
-            isMovie = route.isMovie,
-            title = state.title,
-            posterPath = state.posterPath,
-            logoPath = state.logoPath,
-            overview = state.overview,
-            rating = state.vote,
-            year = state.date?.take(4),
-            genres = (state.movie?.genres ?: state.tv?.genres).orEmpty().take(3).joinToString(" / ") { it.name },
-        )
-        if (ref == null) {
-            // 无关联站源时在根作用域搜索（实现在根作用域）
-            onPlayWithoutSource(meta)
-            return
-        }
-        // 保存匹配（含 logo），下次点开直接进 TMDB 详情
-        TmdbStore.saveMatch(
-            ref.sourceKey, ref.vodId,
-            TmdbStore.SavedMatch(
-                tmdbId = route.tmdbId,
-                isMovie = route.isMovie,
-                title = state.title,
-                posterPath = state.posterPath,
-                logoPath = state.logoPath,
-            ),
-        )
-        if (!inlineMode || session == null) {
-            onPlayVod(ref, meta)
-            return
-        }
-        // 内联播放：解析当前集并直接在页面内起播
-        if (!hasCurrentInlineBinding()) {
-            Toast.makeText(context, "站源影片还没有加载好", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val current = vm.inline.value
-        val lineIndex = preview?.sourceIndex ?: current.sourceIndex
-        val episodeIndex = if (lineIndex == current.sourceIndex) current.episodeIndex else 0
-        if (current.sources.getOrNull(lineIndex)?.episodes?.getOrNull(episodeIndex) == null) {
-            Toast.makeText(context, "站源影片还没有加载好", Toast.LENGTH_SHORT).show()
-            return
-        }
-        playInlineEpisode(episodeIndex, lineIndex)
-    }
-
-    val portraitArtwork = remember(binding) { mutableStateOf(PortraitSheetArtwork()) }
-    val style2 = TmdbStore.style2Enabled
-    // 样式二在页面内采样弹出菜单背景；选集面板使用当前主图与底色。
-    val detailSurface = if (style2) Modifier else Modifier.hazeSource(hazeState)
-    Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().then(detailSurface)) {
-            WithUiStyle(UiStyle.CLASSIC) {
-                TmdbDetailScreen(
-                    tmdbId = route.tmdbId,
-                    isMovie = route.isMovie,
-                    vodRef = route.vodRef,
-                    onBack = onBack,
-                    onPlay = ::doPlay,
-                    onOpenPerson = onOpenPerson,
-                    onOpenSeason = onOpenSeason,
-                    onOpenItem = onOpenItem,
-                    onOpenEditMatch = { onOpenEditMatch(route) },
-                    onSkipTmdb = route.vodRef?.let { ref -> { onSkipTmdb(ref) } },
-                    portraitArtwork = portraitArtwork,
-                    inlineCanShowEpisodes = hasCurrentInlineBinding() && inline.sources.isNotEmpty(),
-                    previewPlayback = preview,
-                    onInlineEpisodeClick = { episodeSheetOpen = true },
-                    hazeState = hazeState,
-                )
-            }
-        }
-
-        val playerSource = inline.sources.getOrNull(inline.sourceIndex)
-        val playerStarted = session != null && session.playState != xyz.doikki.videoplayer.player.VideoView.STATE_IDLE
-        val panelMetadata = if (playerStarted && !route.isMovie && playerSource != null && hasCurrentInlineBinding()) {
-            rememberPlayerPanelMetadata(
-                route.tmdbId, state.tv?.seasons.orEmpty(), playerSource, inline.info?.name.orEmpty(), state.featuredSeason,
-                panelOpen = episodeSheetOpen || inlinePlayerSheet == com.github.tvbox.osc.mobile.ui.player.PlayerSheet.Episodes,
-            )
-        } else null
-        // 内联播放器：非全屏时 16:9 停靠页面顶部，TMDB 详情内容在其下继续可见
-        if (inlineMode && session != null) {
-            if (playerStarted) {
-                com.github.tvbox.osc.mobile.ui.player.PlayerHost(
-                    session = session,
-                    fullscreen = inlineFullscreen,
-                    poster = TmdbApi.getImageUrl(state.posterPath, "w500"),
-                    resolving = false,
-                    canPlay = inline.sources.isNotEmpty(),
-                    sources = inline.sources,
-                    sourceIndex = inline.sourceIndex,
-                    episodes = inline.sources.getOrNull(inline.sourceIndex)?.episodes
-                        ?.mapIndexed { index, ep -> index to ep }.orEmpty(),
-                    episodeIndex = inline.episodeIndex,
-                    episodeMeta = panelMetadata.orEmpty(),
-                    episodeName = inline.sources.getOrNull(inline.sourceIndex)
-                        ?.episodes?.getOrNull(inline.episodeIndex)?.name.orEmpty(),
-                    title = state.title,
-                    meta = "",
-                    hasPrev = inline.episodeIndex > 0,
-                    hasNext = inline.episodeIndex < (inline.sources.getOrNull(inline.sourceIndex)?.episodes?.size ?: 0) - 1,
-                    onPlay = { doPlay() },
-                    onBack = { if (inlineFullscreen) inlineFullscreen = false else session.stopForSwitch() },
-                    onPrev = { playAdjacentInlineEpisode(-1) },
-                    onNext = { playAdjacentInlineEpisode(1) },
-                    onToggleFullscreen = {
-                        android.util.Log.i("TmdbInline", "onToggleFullscreen -> ${!inlineFullscreen}")
-                        inlineFullscreen = !inlineFullscreen
-                    },
-                    onToggleOrientation = rotateFullscreen,
-                    onSelectSource = ::selectInlineSource,
-                    onSelectEpisode = ::playInlineEpisode,
-                    qualities = inline.qualities,
-                    qualityIndex = inline.qualityIndex,
-                    onSelectQuality = ::selectInlineQuality,
-                    tmdbLogoUrl = TmdbApi.getImageUrl(state.displayLogoPath, "original"),
-                    // 全屏播放左下角头像条：数据来自 TMDB 详情的 credits
-                    tmdbCast = state.credits?.cast.orEmpty().take(12).map {
-                        com.github.tvbox.osc.mobile.data.DetailTmdbCast(it.id, it.name, it.profilePath)
-                    },
-                    onOpenTmdbPerson = onOpenPersonSheet,
-                    sheet = inlinePlayerSheet,
-                    onOpenSheet = { inlinePlayerSheet = it },
-                    modifier = if (inlineFullscreen) {
-                        Modifier.fillMaxSize().zIndex(2f)
-                    } else {
-                        // 半屏停靠在状态栏下方（不遮系统栏）；横屏时改为右上角小窗（占屏宽 46%），
-                        // 不再整宽 16:9 把整屏盖住，TMDB 详情在左侧继续可见
-                        val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-                        val landscape = com.github.tvbox.osc.mobile.ui.adaptive.windowLayout().landscape
-                        if (landscape) {
-                            Modifier
-                                .align(Alignment.TopEnd)
-                                .windowInsetsPadding(
-                                    WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.End),
-                                )
-                                .padding(top = statusTop + 8.dp, end = 12.dp)
-                                .fillMaxWidth(0.46f)
-                                .aspectRatio(16f / 9f)
-                                .clip(RoundedCornerShape(14.dp))
-                        } else {
-                            Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(top = statusTop)
-                                .fillMaxWidth()
-                                .aspectRatio(16f / 9f)
-                        }
-                    },
-                )
-            }
-        }
-
-        // 内联选集面板
-        if ((if (style2) episodeSheetOpen else episodeSheetMounted) && hasCurrentInlineBinding()) {
-            WithUiStyle(UiStyle.CLASSIC) {
-                InlineEpisodeSheet(
-                    inline = inline,
-                    playerEpisodeMeta = panelMetadata,
-                    hazeState = hazeState,
-                    portraitArtwork = if (style2) portraitArtwork.value else null,
-                    visible = episodeSheetVisible,
-                    onSelectSource = ::selectInlineSource,
-                    onSelectEpisode = { index ->
-                        episodeSheetOpen = false
-                        playInlineEpisode(index)
-                    },
-                    onSelectQuality = ::selectInlineQuality,
-                    onDismiss = { episodeSheetOpen = false },
-                )
-            }
-        }
-    }
-}
-
-/**
- * TMDB 页内选集面板：
- * 样式二共用取色磨砂面板；样式一保留可采样的玻璃效果与透明模式。
- */
-@Composable
-private fun InlineEpisodeSheet(
-    playerEpisodeMeta: List<EpisodeMeta?>?,
-    inline: com.github.tvbox.osc.mobile.ui.tmdb.InlineVodState,
-    hazeState: HazeState,
-    portraitArtwork: PortraitSheetArtwork?,
-    visible: Boolean,
-    onSelectSource: (Int) -> Unit,
-    onSelectEpisode: (Int) -> Unit,
-    onSelectQuality: (Int) -> Unit = {},
-    onDismiss: () -> Unit,
-) {
-    val config = androidx.compose.ui.platform.LocalConfiguration.current
-    val landscape = config.screenWidthDp > config.screenHeightDp
-    val playerHeight = config.screenWidthDp.dp * 9f / 16f
-    val panelHeight = (config.screenHeightDp.dp - playerHeight).coerceAtLeast(config.screenHeightDp.dp * 0.7f)
-    // 横屏屏高矮，面板给到 86% 屏高、宽度限制在 640dp 居中，不会只剩一两行
-    val sheetHeight = if (landscape) config.screenHeightDp.dp * 0.86f else minOf(panelHeight, config.screenHeightDp.dp * 0.5f)
-    var frosted by remember { mutableStateOf(com.github.tvbox.osc.mobile.tmdb.TmdbStore.inlineEpisodePanelFrosted) }
-    val episodeContent: @Composable () -> Unit = {
-        com.github.tvbox.osc.mobile.ui.player.EpisodePanel(
-            hasSheetHeader = portraitArtwork != null,
-            sources = inline.sources,
-            sourceIndex = inline.sourceIndex,
-            episodeIndex = inline.episodeIndex,
-            onSelectSource = onSelectSource,
-            onPickEpisode = onSelectEpisode,
-            onDismiss = onDismiss,
-            episodeMeta = playerEpisodeMeta.orEmpty(),
-            allowDisplayModeSwitch = playerEpisodeMeta != null,
-            qualities = inline.qualities,
-            qualityIndex = inline.qualityIndex,
-            onSelectQuality = onSelectQuality,
-            toolbarActions = {
-                Box(
-                    Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color.Black.copy(alpha = 0.24f))
-                        .clickable {
-                            frosted = !frosted
-                            com.github.tvbox.osc.mobile.tmdb.TmdbStore.inlineEpisodePanelFrosted = frosted
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        if (frosted) Icons.Rounded.LayersClear else Icons.Rounded.BlurOn,
-                        contentDescription = if (frosted) "切换为透明" else "切换为磨砂",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            },
-        )
-    }
-    if (portraitArtwork != null) {
-        TmdbStyle2Sheet("选集", portraitArtwork, onDismiss, frosted, content = episodeContent)
-        return
-    }
-    val panelShape = RoundedCornerShape(28.dp)
-
-    Box(Modifier.fillMaxSize()) {
-        // 遮罩：淡入淡出，点击关闭
-        AnimatedVisibility(
-            visible = visible,
-            enter = AppMotion.scrimEnter(),
-            exit = AppMotion.scrimExit(),
-        ) {
-            Box(Modifier.fillMaxSize().clickable(onClick = onDismiss))
-        }
-        // 面板：底部升起（统一规范）
-        AnimatedVisibility(
-            visible = visible,
-            enter = AppMotion.sheetEnter(),
-            exit = AppMotion.sheetExit(),
-            modifier = Modifier.align(Alignment.BottomCenter),
-        ) {
-        Column(
-            Modifier
-                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
-                .navigationBarsPadding()
-                .then(if (landscape) Modifier.widthIn(max = 640.dp).fillMaxWidth() else Modifier.fillMaxWidth())
-                .height(sheetHeight)
-                .shadow(
-                    elevation = 20.dp,
-                    shape = panelShape,
-                    ambientColor = Color.Black.copy(alpha = if (frosted) 0.16f else 0.08f),
-                    spotColor = Color.Black.copy(alpha = if (frosted) 0.16f else 0.08f),
-                )
-                .clip(panelShape)
-                .then(
-                    if (frosted) {
-                        // 真毛玻璃：Haze 取 TMDB 页实时内容的背景模糊
-                        Modifier
-                            .hazeBlur(
-                                HazeInput.Sources(hazeState),
-                                HazeMaterials.regular(Color.White),
-                            )
-                            .background(
-                                androidx.compose.ui.graphics.Brush.linearGradient(
-                                    listOf(
-                                        Color.White.copy(alpha = 0.12f),
-                                        Color.White.copy(alpha = 0.06f),
-                                        Color.White.copy(alpha = 0.02f),
-                                    ),
-                                ),
-                            )
-                    } else {
-                        Modifier.background(Color.Black.copy(alpha = 0.2f))
-                    },
-                )
-                .border(
-                    1.dp,
-                    Color.White.copy(alpha = if (frosted) 0.28f else 0.16f),
-                    panelShape,
-                )
-                // 面板空白处的点击不落到遮罩上（否则点面板空白会关闭）
-                .clickable(remember { MutableInteractionSource() }, indication = null) {},
-        ) {
-            // 壳内直接嵌选集面板，磨砂切换挂面板工具栏（toolbarActions）；
-            // 配色随壳切换：磨砂=白玻璃配深字，透明=黑玻璃配白字
-            androidx.compose.material3.MaterialTheme(
-                colorScheme = if (frosted) {
-                    androidx.compose.material3.lightColorScheme(
-                        background = Color.Transparent,
-                        surface = Color.Transparent,
-                        surfaceContainer = Color.Black.copy(alpha = 0.05f),
-                        surfaceContainerHighest = Color.Black.copy(alpha = 0.10f),
-                        onSurface = Color(0xFF17181C),
-                        onSurfaceVariant = Color(0xFF17181C).copy(alpha = 0.72f),
-                        outline = Color(0xFF17181C).copy(alpha = 0.45f),
-                        outlineVariant = Color(0xFF17181C).copy(alpha = 0.16f),
-                        primary = Color(0xFF17181C).copy(alpha = 0.85f),
-                        primaryContainer = Color(0xFF17181C).copy(alpha = 0.12f),
-                        onPrimaryContainer = Color(0xFF17181C),
-                        secondaryContainer = Color(0xFF17181C).copy(alpha = 0.12f),
-                        onSecondaryContainer = Color(0xFF17181C),
-                    )
-                } else {
-                    androidx.compose.material3.darkColorScheme(
-                        background = Color.Transparent,
-                        surface = Color.Transparent,
-                        surfaceContainer = Color.Black.copy(alpha = 0.30f),
-                        surfaceContainerHighest = Color.Black.copy(alpha = 0.36f),
-                        onSurface = Color.White,
-                        onSurfaceVariant = Color.White.copy(alpha = 0.72f),
-                        outline = Color.White.copy(alpha = 0.45f),
-                        outlineVariant = Color.White.copy(alpha = 0.16f),
-                        primary = Color.White.copy(alpha = 0.92f),
-                        primaryContainer = Color.White.copy(alpha = 0.12f),
-                        onPrimaryContainer = Color.White,
-                        secondaryContainer = Color.White.copy(alpha = 0.12f),
-                        onSecondaryContainer = Color.White,
-                    )
-                },
-            ) {
-                episodeContent()
-            }
-        }
-        }
-    }
-}
-
-/** 传给 VOD 详情页的 TMDB 元数据 */
-data class TmdbPlayMeta(
-    val tmdbId: Int,
-    val isMovie: Boolean,
-    val title: String,
-    val posterPath: String?,
-    val logoPath: String?,
-    val overview: String?,
-    val rating: Double?,
-    val year: String?,
-    val genres: String,
-)
-
-@Composable
-private fun Placeholder(text: String) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
 /** 底部导航：悬浮胶囊，图标 + 文字，选中主色 */
 @Composable
 private fun BottomNavBar(
     hazeState: HazeState,
     current: Tab,
-    shortDramaAvailable: Boolean,
     onSelect: (Tab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -2687,7 +1482,7 @@ private fun BottomNavBar(
     val interaction = remember { MutableInteractionSource() }
     val themeConfig = com.github.tvbox.osc.mobile.ui.theme.LocalThemeConfig.current
     if (themeConfig.uiStyle == com.github.tvbox.osc.mobile.ui.theme.UiStyle.MODERN) {
-        ModernLiquidNavBar(hazeState, current, shortDramaAvailable, themeConfig.navLabels, onSelect, modifier)
+        ModernLiquidNavBar(hazeState, current, themeConfig.navLabels, onSelect, modifier)
         return
     }
     val shape = com.github.tvbox.osc.mobile.ui.theme.themedShape(30.dp)
@@ -2736,7 +1531,7 @@ private fun BottomNavBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // 扩展 tab 按扩展自己的条件显示
-                val navEntries = visibleTabs(shortDramaAvailable)
+                val navEntries = visibleTabs()
                 navEntries.forEach { entry ->
                     val selected = entry == current
                     val tint = if (selected) scheme.primary else inactiveTint
@@ -2782,7 +1577,6 @@ private fun BottomNavBar(
 private fun ModernLiquidNavBar(
     hazeState: HazeState,
     current: Tab,
-    shortDramaAvailable: Boolean,
     showLabels: Boolean,
     onSelect: (Tab) -> Unit,
     modifier: Modifier,
@@ -2795,7 +1589,7 @@ private fun ModernLiquidNavBar(
     val accent = if (glassLight) tones.light else tones.dark
     val idle = if (glassLight) Color.Black.copy(alpha = 0.62f) else Color.White.copy(alpha = 0.7f)
     val shape = RoundedCornerShape(50)
-    val entries = visibleTabs(shortDramaAvailable)
+    val entries = visibleTabs()
     val selectedIndex = entries.indexOf(current).coerceAtLeast(0)
 
     com.github.tvbox.osc.mobile.ui.glass.LiquidGlass(
@@ -2852,10 +1646,9 @@ private fun Color.isLightTone(): Boolean = (red + green + blue) / 3f >= 0.5f
 /** 横屏侧边导航宽度（不含左侧安全区） */
 private val NavRailWidth = 76.dp
 
-/** 底栏/侧栏共用的可见 Tab：短剧按可用性、扩展 tab 按扩展自己的条件显示 */
-private fun visibleTabs(shortDramaAvailable: Boolean): List<Tab> = Tab.all.filter {
-    (it != Tab.ShortDrama || shortDramaAvailable) &&
-        (it.extension?.let { ext -> runCatching { ext.visible() }.getOrDefault(false) } ?: true)
+/** 底栏/侧栏共用的可见 Tab：扩展 tab 按扩展自己的条件显示 */
+private fun visibleTabs(): List<Tab> = Tab.all.filter {
+    it.extension?.let { ext -> runCatching { ext.visible() }.getOrDefault(false) } ?: true
 }
 
 /**
@@ -2866,7 +1659,6 @@ private fun visibleTabs(shortDramaAvailable: Boolean): List<Tab> = Tab.all.filte
 private fun SideNavRail(
     hazeState: HazeState,
     current: Tab,
-    shortDramaAvailable: Boolean,
     onSelect: (Tab) -> Unit,
     modifier: Modifier,
 ) {
@@ -2875,7 +1667,7 @@ private fun SideNavRail(
     val modern = themeConfig.uiStyle == com.github.tvbox.osc.mobile.ui.theme.UiStyle.MODERN
     val tones = com.github.tvbox.osc.mobile.ui.theme.LocalAccentTones.current
     val wallpaper by com.github.tvbox.osc.mobile.ui.wallpaper.WallpaperStore.state.collectAsStateWithLifecycle()
-    val entries = visibleTabs(shortDramaAvailable)
+    val entries = visibleTabs()
     val shape = if (modern) RoundedCornerShape(50) else com.github.tvbox.osc.mobile.ui.theme.themedShape(30.dp)
     val showLabels = themeConfig.navLabels
 
@@ -3011,135 +1803,6 @@ private fun LiquidNavItem(entry: Tab, selected: Boolean, tint: Color, showLabel:
     }
 }
 
-/**
- * 绑定站源快搜多结果选择弹窗：
- * 海报 + 标题(去HTML) + 年份 + 备注 chip + 播放图标；头部带「多站源搜索」兜底。
- */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@Composable
-private fun BoundSourceResultSheet(
-    results: List<VodItem>,
-    sourceName: String,
-    onDismiss: () -> Unit,
-    onPlay: (VodItem) -> Unit,
-    onMultiSearch: () -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = scheme.surface,
-        // skipPartiallyExpanded：去掉 M3 两段式展开，列表到顶下滑直接收面板
-        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        // 关掉 M3 默认把手，用 40×4 指示条，避免顶部出现两根条
-        dragHandle = null,
-    ) {
-        Column(Modifier.fillMaxWidth()) {
-            // 拖拽指示条
-            Box(
-                Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .padding(top = 12.dp)
-                    .width(40.dp)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(scheme.outlineVariant),
-            )
-            // 标题行
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("选择播放源", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = scheme.onSurface)
-                    Spacer(Modifier.height(4.dp))
-                    Text("在 $sourceName 找到 ${results.size} 个结果", fontSize = 12.sp, color = scheme.onSurfaceVariant)
-                }
-                androidx.compose.material3.TextButton(onClick = onMultiSearch) {
-                    androidx.compose.material3.Icon(Icons.Rounded.Search, null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("多站源搜索", fontSize = 13.sp)
-                }
-            }
-            androidx.compose.material3.HorizontalDivider(thickness = 0.6.dp, color = scheme.outlineVariant.copy(alpha = 0.5f))
-            // 结果列表
-            LazyColumn(
-                Modifier
-                    .fillMaxWidth()
-                    .height(com.github.tvbox.osc.mobile.ui.adaptive.adaptiveSheetHeight(0.6f, 0.62f)),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
-            ) {
-                items(results, key = { "${it.sourceKey}:${it.id}" }) { item ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { onPlay(item) }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            Modifier
-                                .width(80.dp)
-                                .height(110.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(scheme.surfaceContainerHighest),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (item.pic.isNotEmpty()) {
-                                coil3.compose.AsyncImage(
-                                    model = com.github.tvbox.osc.mobile.ui.image.rememberPicModel(item.pic),
-                                    contentDescription = null,
-                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            } else {
-                                Icon(Icons.Rounded.Movie, null, tint = scheme.onSurfaceVariant)
-                            }
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                item.name.replace(Regex("<[^>]*>"), ""),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = scheme.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (item.year > 0) {
-                                Spacer(Modifier.height(6.dp))
-                                Text("${item.year}", fontSize = 12.sp, color = scheme.onSurfaceVariant)
-                            }
-                            if (item.note.isNotEmpty()) {
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    item.note.replace(Regex("<[^>]*>"), ""),
-                                    fontSize = 11.sp,
-                                    color = scheme.onPrimaryContainer,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(scheme.primaryContainer)
-                                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Icon(
-                            Icons.Outlined.PlayCircleOutline,
-                            null,
-                            tint = scheme.primary,
-                            modifier = Modifier.size(28.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
 private fun Context.findActivity(): Activity? {
     var c: Context? = this
     while (c is ContextWrapper) {
@@ -3149,6 +1812,3 @@ private fun Context.findActivity(): Activity? {
     return null
 }
 
-private fun versionName(context: Context): String = runCatching {
-    context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
-}.getOrDefault("")

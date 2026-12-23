@@ -95,7 +95,7 @@ import kotlin.math.roundToInt
  * 实时滚动的日志小窗，不用来回切换到「日志与诊断」页就能边操作边看。
  *
  * 挂载点很关键：FloatingLogOverlayHost() 是在 MobileRoot() 根 Box 的最后一个子项里调用的，
- * 这个 Box 本身已经按声明顺序把「当前页面」「TMDB 全屏层」逐层画在上面，悬浮球作为最后一个
+ * 这个 Box 本身已经把「当前页面」画在下面，悬浮球作为最后一个
  * 子项自然盖在这一切之上；真正的系统弹窗（AlertDialog/Dialog 等）在 MobileRoot 里是在这个
  * Box 外面单独声明的，依然会盖在悬浮球上面——这是预期行为，就像任何悬浮窗被系统对话框遮挡一样。
  *

@@ -8,14 +8,11 @@ import android.os.Build
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.Composable
 import androidx.core.content.ContextCompat
 import java.io.File
 
 /**
- * core 的本地地址仍使用 clan://localhost；关联原文件保留原路径，导入副本由 LocalConfigImporter 负责。
+ * core 的本地地址仍使用 clan://localhost；本地配置保留原路径，直接读原文件不复制。
  */
 object LocalConfig {
     val storageRoot: File get() = Environment.getExternalStorageDirectory()
@@ -70,7 +67,7 @@ object LocalConfig {
         }
     }.getOrNull()?.takeIf { it.isNotBlank() && File(it).isFile }
 
-    /** 系统选择的目录 → 真实目录；仅用于有存储权限的原路径关联，不创建副本。 */
+    /** 系统选择的目录 → 真实目录；直接读原目录，不复制。 */
     fun fromTreeUri(context: Context, uri: Uri): File? = runCatching {
         val path = when {
             uri.scheme == "file" -> uri.path
@@ -110,15 +107,3 @@ object LocalConfig {
     }.getOrNull()
 }
 
-/** 批量选择本地 py/js 脚本，交给自定义站源聚合器统一导入。 */
-@Composable
-fun rememberLocalScriptMultiPicker(onPicked: (List<Uri>) -> Unit): () -> Unit {
-    val launcher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments(),
-    ) { uris ->
-        if (uris.isNotEmpty()) onPicked(uris)
-    }
-    return {
-        launcher.launch(arrayOf("*/*"))
-    }
-}

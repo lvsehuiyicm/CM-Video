@@ -89,7 +89,7 @@ object NodeRuntimeFiles {
 
     private fun prepareLocal(context: Context, url: String, dir: File): Prepared {
         val entry = NodeJsApiStore.localEntryFile(url, context)
-            ?: throw NodeServiceException("无法读取 Node 配置原路径，请重新选择本地配置；系统未提供真实路径时请使用导入副本")
+            ?: throw NodeServiceException("无法读取 Node 配置原路径，请从手机存储重新选择本地配置原文件")
         val source = NodeJsApiStore.validateLocalPackage(entry)
         val sourceDir = source.entry.parentFile ?: throw NodeServiceException("无效的本地路径：$url")
         val sourceIndex = source.index

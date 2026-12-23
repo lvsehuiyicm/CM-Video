@@ -99,7 +99,6 @@ import com.github.tvbox.osc.mobile.cache.CacheKind
 import com.github.tvbox.osc.mobile.cache.CachePrefs
 import com.github.tvbox.osc.mobile.cache.CacheReport
 import com.github.tvbox.osc.mobile.cache.CacheStats
-import com.github.tvbox.osc.mobile.tmdb.TmdbStore
 import com.github.tvbox.osc.mobile.ui.adaptive.horizontalSafePadding
 import com.github.tvbox.osc.mobile.ui.adaptive.readableWidth
 import com.github.tvbox.osc.mobile.ui.adaptive.windowLayout
@@ -124,8 +123,6 @@ private class KindLook(val title: String, val detail: String, val icon: ImageVec
 private fun lookOf(kind: CacheKind): KindLook = when (kind) {
     CacheKind.Image -> KindLook("图片", "海报、剧照、头像和站源图标", Icons.Rounded.Image, Color(0xFF14B8A6),
         "图片会在下次显示时重新下载。")
-    CacheKind.Tmdb -> KindLook("TMDB 资料", "匹配过的简介、横图、演员和分集", Icons.Rounded.Movie, Color(0xFF0EA5E9),
-        "横图、简介和演员信息需要重新联网获取。")
     CacheKind.Home -> KindLook("首页快照", "冷启动先显示的分类和列表", Icons.Rounded.Bolt, Color(0xFF8B5CF6),
         "下次冷启动要等接口返回才显示首页。")
     CacheKind.Spider -> KindLook("爬虫包", "jar / py / js 源脚本", Icons.Rounded.Extension, Color(0xFFF59E0B),
@@ -145,7 +142,6 @@ private val WideMaxWidth = 1320.dp
 private class CacheUi(
     val report: CacheReport?,
     val stats: CacheStats.Totals?,
-    val matchCount: Int?,
     /** 正在跑的清理：smart / custom / 某个类别名 */
     val busy: String?,
 )
@@ -156,7 +152,6 @@ fun CacheManageScreen(onBack: () -> Unit, onSpiderCleared: () -> Unit) {
     val scope = rememberCoroutineScope()
     var report by remember { mutableStateOf<CacheReport?>(null) }
     var stats by remember { mutableStateOf<CacheStats.Totals?>(null) }
-    var matchCount by remember { mutableStateOf<Int?>(null) }
     /** 正在跑的清理：smart / custom / 某个类别名 */
     var busy by remember { mutableStateOf<String?>(null) }
     var confirmKind by remember { mutableStateOf<CacheKind?>(null) }
@@ -165,7 +160,6 @@ fun CacheManageScreen(onBack: () -> Unit, onSpiderCleared: () -> Unit) {
     suspend fun rescan() {
         report = CacheCenter.scan(context)
         stats = withContext(Dispatchers.IO) { CacheStats.snapshot() }
-        matchCount = withContext(Dispatchers.IO) { runCatching { TmdbStore.allSavedMatches().size }.getOrNull() }
     }
     LaunchedEffect(Unit) { rescan() }
 
@@ -189,7 +183,7 @@ fun CacheManageScreen(onBack: () -> Unit, onSpiderCleared: () -> Unit) {
         }
     }
 
-    val ui = CacheUi(report, stats, matchCount, busy)
+    val ui = CacheUi(report, stats, busy)
     val onSmart: () -> Unit = { runClean("smart") { CacheCenter.smartClean(context) to false } }
     val onCustom: () -> Unit = { pickerOpen = true }
     val onClear: (CacheKind) -> Unit = { confirmKind = it }
@@ -220,7 +214,6 @@ fun CacheManageScreen(onBack: () -> Unit, onSpiderCleared: () -> Unit) {
     confirmKind?.let { kind ->
         val look = lookOf(kind)
         val size = report?.of(kind)?.bytes ?: 0L
-        var withMatches by remember(kind) { mutableStateOf(false) }
         BaseThemeOverlay {
             val scheme = MaterialTheme.colorScheme
             AlertDialog(
@@ -231,32 +224,13 @@ fun CacheManageScreen(onBack: () -> Unit, onSpiderCleared: () -> Unit) {
                 text = {
                     Column {
                         Text("将释放 ${formatBytes(size)}。${look.consequence}", color = scheme.onSurfaceVariant, fontSize = 14.sp, lineHeight = 20.sp)
-                        if (kind == CacheKind.Tmdb && (matchCount ?: 0) > 0) {
-                            Spacer(Modifier.height(12.dp))
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(scheme.onSurface.copy(alpha = 0.05f))
-                                    .clickable { withMatches = !withMatches }
-                                    .padding(end = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Checkbox(checked = withMatches, onCheckedChange = { withMatches = it })
-                                Column(Modifier.weight(1f)) {
-                                    Text("同时清除匹配记录", fontSize = 14.sp, color = scheme.onSurface)
-                                    Text("${matchCount} 部影片要重新刮削", fontSize = 12.sp, color = scheme.onSurfaceVariant)
-                                }
-                            }
-                        }
                     }
                 },
                 confirmButton = {
                     TextButton(onClick = {
                         confirmKind = null
-                        val matches = withMatches
                         runClean(kind.name) {
-                            CacheCenter.clear(context, setOf(kind), includeMatches = matches).let { it.freed to it.reloadHome }
+                            CacheCenter.clear(context, setOf(kind)).let { it.freed to it.reloadHome }
                         }
                     }) { Text("清理", color = scheme.error) }
                 },
@@ -449,7 +423,7 @@ private fun categoryMeta(report: CacheReport?): String = when (report) {
 @Composable
 private fun CacheFootnote() {
     SettingsFootnote(
-        "缓存只存在这台设备上。TMDB 资料按保鲜期自动更新，首页快照每次加载完都会刷新；" +
+        "缓存只存在这台设备上。首页快照每次加载完都会刷新；" +
             "接口数据和壁纸属于你的内容，不会被一键清理带走。",
     )
 }
@@ -944,24 +918,12 @@ private fun LastCleanLine(report: CacheReport?) {
 @Composable
 private fun MetricTiles(ui: CacheUi, compact: Boolean) {
     val stats = ui.stats
-    val served = stats?.tmdbServed ?: 0L
-    val hitRate: Float? = if (stats == null || served + stats.tmdbNetwork == 0L) null else stats.tmdbHitRate
     val instant = stats?.homeInstantMs ?: -1L
     val live = stats?.homeLiveMs ?: -1L
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
     ) {
-        MetricTile(
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-            compact = compact,
-            icon = Icons.Rounded.Speed,
-            color = SettingsTint.Teal,
-            title = "TMDB 命中",
-            value = hitRate?.let { "${(it * 100).roundToInt()}%" } ?: "—",
-            caption = if (served > 0) "少发 ${compactCount(served)} 次请求" else "用得越多越省",
-            progress = hitRate,
-        )
         MetricTile(
             modifier = Modifier.weight(1f).fillMaxHeight(),
             compact = compact,
@@ -980,15 +942,6 @@ private fun MetricTiles(ui: CacheUi, compact: Boolean) {
                 live > 0 -> "上次没有快照"
                 else -> "冷启动后统计"
             },
-        )
-        MetricTile(
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-            compact = compact,
-            icon = Icons.Rounded.Movie,
-            color = Color(0xFF0EA5E9),
-            title = "已匹配影片",
-            value = ui.matchCount?.let { compactCount(it.toLong()) } ?: "—",
-            caption = "TMDB 匹配记录",
         )
     }
 }
@@ -1382,7 +1335,6 @@ private fun SkeletonCard(modifier: Modifier) {
 @Composable
 private fun StrategyPanel(report: CacheReport?, twoColumns: Boolean) {
     var homeInstant by remember { mutableStateOf(CachePrefs.homeInstant) }
-    var tmdbDays by remember { mutableStateOf(CachePrefs.tmdbFreshDays) }
     var imageMb by remember { mutableStateOf(CachePrefs.imageCacheMb) }
     var autoMaintain by remember { mutableStateOf(CachePrefs.autoMaintain) }
     // 这里不能用 BoxWithConstraints 量宽度：并排时外层 Row 用了 IntrinsicSize.Min，子布局不允许 SubcomposeLayout
@@ -1412,16 +1364,6 @@ private fun StrategyPanel(report: CacheReport?, twoColumns: Boolean) {
     }
     val limits: @Composable (Modifier) -> Unit = { modifier ->
         SettingsSurface(modifier) {
-            SettingsBlock(
-                title = "TMDB 资料保鲜期",
-                hint = "保鲜期内直接用本地资料；过期后先显示旧的、后台悄悄更新；没网时继续用旧的。热门榜单固定 3 小时更新。",
-            ) {
-                SettingsChoices(
-                    options = CachePrefs.tmdbDayOptions.map { it to "$it 天" },
-                    selected = tmdbDays,
-                    onSelect = { tmdbDays = it; CachePrefs.tmdbFreshDays = it },
-                )
-            }
             SettingsBlock(
                 title = "图片缓存上限",
                 hint = buildString {

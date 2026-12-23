@@ -2,15 +2,12 @@ package com.github.tvbox.osc.mobile.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.github.tvbox.osc.mobile.MainActivity
 import com.github.tvbox.osc.mobile.ui.settings.Disclaimer
 import com.github.tvbox.osc.mobile.ui.settings.DisclaimerGate
 import com.github.tvbox.osc.mobile.ui.theme.KoreplayTheme
@@ -23,18 +20,7 @@ import com.github.tvbox.osc.mobile.ui.theme.isDark
 fun KoreplayApp(onDecline: () -> Unit = {}) {
     val config by ThemeState.config.collectAsStateWithLifecycle()
     val dark = config.isDark()
-    val context = LocalContext.current
-    val activity = context as? MainActivity
-    DisposableEffect(activity) {
-        activity?.registerHomeUpdateUi()
-        onDispose {}
-    }
-    val pluginManagerVisibleState = if (activity != null) {
-        activity.pluginManagerVisible.collectAsStateWithLifecycle()
-    } else {
-        null
-    }
-    val pluginManagerVisible = pluginManagerVisibleState?.value == true
+    val context = androidx.compose.ui.platform.LocalContext.current
     val window = (context as? ComponentActivity)?.window
     val systemBarController = remember(window) {
         window?.let { WindowCompat.getInsetsController(it, it.decorView) }
@@ -56,9 +42,6 @@ fun KoreplayApp(onDecline: () -> Unit = {}) {
         var accepted by remember { mutableStateOf(Disclaimer.isAccepted()) }
         if (accepted) {
             MobileRoot()
-            if (activity != null && pluginManagerVisible) {
-                activity.PluginToolsContent()
-            }
         } else {
             DisclaimerGate(
                 onAccept = {

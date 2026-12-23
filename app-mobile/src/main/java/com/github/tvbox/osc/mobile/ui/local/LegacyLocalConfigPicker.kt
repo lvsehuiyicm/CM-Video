@@ -52,12 +52,10 @@ private data class LocalConfigLinkError(val target: LocalConfigTarget, val messa
 @Composable
 internal fun rememberLegacyLocalConfigPicker(
     onPicked: (api: String, name: String) -> Unit,
-    onImportCopy: (LocalConfigTarget) -> Unit,
 ): LegacyLocalConfigPicker {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val picked by rememberUpdatedState(onPicked)
-    val importCopy by rememberUpdatedState(onImportCopy)
     var busy by remember { mutableStateOf(false) }
     var candidates by remember { mutableStateOf<List<LinkedLocalConfig>?>(null) }
     var error by remember { mutableStateOf<LocalConfigLinkError?>(null) }
@@ -77,7 +75,7 @@ internal fun rememberLegacyLocalConfigPicker(
         scope.launch {
             try {
                 if (!LocalConfig.hasStoragePermission(context)) {
-                    throw IOException("存储权限已关闭，请重新授权后选择原文件，或改用“导入副本”。")
+                    throw IOException("存储权限已关闭，请重新授权后选择原文件。")
                 }
                 action()
             } catch (cancelled: CancellationException) {
@@ -94,7 +92,7 @@ internal fun rememberLegacyLocalConfigPicker(
         if (uri != null) read(LocalConfigTarget.FILE) {
             val config = withContext(Dispatchers.IO) {
                 val path = LocalConfig.fromContentUri(context, uri)
-                    ?: throw IOException("读不到这个文件的真实路径，请从手机存储里选择原文件，或改用“导入副本”。")
+                    ?: throw IOException("读不到这个文件的真实路径，请从手机存储里选择原文件。")
                 linkedLocalConfig(File(path))
             }
             accept(config)
@@ -104,7 +102,7 @@ internal fun rememberLegacyLocalConfigPicker(
         if (uri != null) read(LocalConfigTarget.FOLDER) {
             val found = withContext(Dispatchers.IO) {
                 val directory = LocalConfig.fromTreeUri(context, uri)
-                    ?: throw IOException("读不到这个文件夹的真实路径，请从手机存储里选择原目录，或改用“导入副本”。")
+                    ?: throw IOException("读不到这个文件夹的真实路径，请从手机存储里选择原目录。")
                 linkedLocalConfigs(directory)
             }
             if (found.size == 1) {
@@ -224,10 +222,8 @@ internal fun rememberLegacyLocalConfigPicker(
                     TextButton(onClick = {
                         error = null
                         candidates = null
-                        importCopy(failure.target)
-                    }) { Text("改用导入副本") }
+                    }) { Text("知道了") }
                 },
-                dismissButton = { TextButton(onClick = { error = null }) { Text("取消") } },
             )
         }
     }
@@ -257,7 +253,7 @@ private fun linkedLocalConfigCandidate(file: File, relativePath: String = file.n
     // The interface dispatcher uses the checksum entry; index.js is its implementation.
     val entry = if (file.name.equals("index.js", ignoreCase = true)) File(file.parentFile, "index.js.md5") else file
     val api = LocalConfig.toApi(entry)
-        ?: throw IOException("这个原文件不在手机存储目录中，请从手机存储里选择，或改用“导入副本”。")
+        ?: throw IOException("这个原文件不在手机存储目录中，请从手机存储里选择。")
     return LinkedLocalConfig(entry, api, if (entry == file) relativePath else entry.name)
 }
 
@@ -265,7 +261,7 @@ internal suspend fun linkedLocalConfigs(directory: File): List<LinkedLocalConfig
     val root = directory.canonicalFile
     val storage = LocalConfig.storageRoot.canonicalPath.trimEnd('/')
     if (root.path != storage && !root.path.startsWith("$storage/")) {
-        throw IOException("这个原目录不在手机存储目录中，请从手机存储里选择，或改用“导入副本”。")
+        throw IOException("这个原目录不在手机存储目录中，请从手机存储里选择。")
     }
     val configs = mutableListOf<LinkedLocalConfig>()
     val children = root.listFiles() ?: throw IOException("无法读取目录 ${root.name}，请检查存储权限后重试。")

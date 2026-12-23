@@ -175,7 +175,7 @@ import com.github.tvbox.osc.mobile.ui.wallpaper.secondaryTextColor
 import com.github.tvbox.osc.mobile.ui.theme.isDarkTone
 import kotlinx.coroutines.launch
 
-/** 扩展插件登记的详情页签：插在「简介/剧情」和「推荐/快搜」之间 */
+/** 扩展插件登记的详情页签：插在「简介」和「推荐/快搜」之间 */
 private val extensionDetailTabs by lazy { com.github.tvbox.osc.mobile.extension.MobileExtensions.registry.detailTabs }
 
 /** 沉浸内容区配色：容器全透明贴海报，chips 只有微玻璃 */
@@ -241,9 +241,6 @@ fun DetailScreen(
     onQuickSearch: (String) -> Unit,
     onQuickSelectSource: (Int) -> Unit = {},
     onOpenItem: (VodItem) -> Unit,
-    onOpenTmdbDetail: (Int, Boolean, com.github.tvbox.osc.mobile.ui.tmdb.TmdbVodRef?) -> Unit = { _, _, _ -> },
-    onOpenPersonSheet: (Int, String?) -> Unit = { _, _ -> },
-    onOpenTmdbPlot: (Int, Boolean, String) -> Unit = { _, _, _ -> },
     onOpenVodLink: (VodLinkSpan) -> Unit = {},
     isFavorite: Boolean = false,
     onToggleFavorite: () -> Unit = {},
@@ -256,16 +253,11 @@ fun DetailScreen(
     // 用户壁纸：有壁纸时海报沉浸背景让位
     val wallpaper by com.github.tvbox.osc.mobile.ui.wallpaper.WallpaperStore.state.collectAsStateWithLifecycle()
     val wallpaperActive = wallpaper.isActive
-    // TMDB 沉浸模式：有氛围背景时整页切玻璃深色风格
-    // 没开 TMDB 时，「壁纸背景 → 沉浸式详情」开关用详情页封面当氛围背景，版式不变
-    // 横屏用横版剧照铺满，竖屏用竖版海报（比例对得上，不会只剩中间一截）
-    val landscapeAmbient = com.github.tvbox.osc.mobile.ui.adaptive.windowLayout().landscape
-    val ambientUrls = when {
-        landscapeAmbient && state.tmdbAmbientLandscape.isNotEmpty() -> state.tmdbAmbientLandscape
-        state.tmdbAmbient.isNotEmpty() -> state.tmdbAmbient
-        com.github.tvbox.osc.mobile.ui.detail.DetailBackgroundPrefs.immersive ->
-            listOfNotNull((state.effectiveInfo ?: state.info)?.pic?.takeIf { it.isNotBlank() })
-        else -> emptyList()
+    // 沉浸式详情：「壁纸背景 → 沉浸式详情」开关用详情页封面当氛围背景，整页切玻璃深色风格
+    val ambientUrls = if (com.github.tvbox.osc.mobile.ui.detail.DetailBackgroundPrefs.immersive) {
+        listOfNotNull((state.effectiveInfo ?: state.info)?.pic?.takeIf { it.isNotBlank() })
+    } else {
+        emptyList()
     }
     val immersive = ambientUrls.isNotEmpty() && !wallpaperActive
     // 背景 12s 轮换，图标按当前这张取色
@@ -299,19 +291,16 @@ fun DetailScreen(
             else -> scheme.background.isDarkTone()
         },
     )
-    // 有 TMDB 匹配时在「简介」后插入「剧情」
-    val tabs = remember(state.tmdb) {
-        listOfNotNull("简介", if (state.tmdb != null) "剧情" else null) +
-            extensionDetailTabs.map { it.title } + listOf("推荐", "快搜")
+    val tabs = remember {
+        listOf("简介") + extensionDetailTabs.map { it.title } + listOf("推荐", "快搜")
     }
-    val plotTabIndex = if (state.tmdb != null) 1 else -1
-    val extensionTabStart = if (state.tmdb != null) 2 else 1
+    val extensionTabStart = 1
     val recommendTabIndex = tabs.indexOf("推荐")
     val quickSearchTabIndex = tabs.indexOf("快搜")
     var tab by remember(tabs) { mutableIntStateOf(0) }
     var posterOpen by remember { mutableStateOf(false) }
     var fullscreen by remember { mutableStateOf(false) }
-    // 扩展页签推入的整页，例如单篇剧评详情
+    // 扩展页签推入的整页
     var extensionOverlay by remember { mutableStateOf<(@Composable (() -> Unit) -> Unit)?>(null) }
     // 画中画：进出由播放器回调，pip 中整页只留视频
     var pip by remember { mutableStateOf(false) }
@@ -365,7 +354,7 @@ fun DetailScreen(
             com.github.tvbox.osc.mobile.node.NodeJsSpiderService.dispatchPendingDanmuPushIfAny()
         }
     }
-    // 播放进度交给扩展插件（例如追更进度同步，周历里能接着看）
+    // 播放进度交给扩展插件
     session.onHistoryProgress = progress@{ media, position, duration ->
         val latest = latestPlaybackState()
         val info = latest.info ?: return@progress
@@ -373,7 +362,6 @@ fun DetailScreen(
         if (info.historyApi != media.historyApi || info.id != entry.id || info.sourceKey != entry.sourceKey) return@progress
         if (position > 0) {
             val progress = com.github.tvbox.osc.mobile.extension.PlaybackProgress(
-                tmdbId = latest.tmdb?.tmdbId?.toString(),
                 title = info.name,
                 sourceKey = info.sourceKey,
                 sourceName = info.sourceName,
@@ -565,13 +553,6 @@ fun DetailScreen(
                 sheet = playerSheet,
                 onOpenSheet = { playerSheet = it },
                 showKey = showKey,
-                tmdbLogoUrl = "",
-                tmdbTitle = "",
-                tmdbCast = emptyList(),
-                onOpenTmdbPerson = onOpenPersonSheet,
-                tmdbId = 0,
-                onOpenTmdbPlot = {},
-                episodeMeta = state.episodeMeta,
                 modifier = playerModifier,
             )
         }
@@ -611,8 +592,7 @@ fun DetailScreen(
     }
 
     Box(Modifier.fillMaxSize().background(if (immersive) Color(0xFF0D1014) else scheme.background)) {
-        // 沉浸背景：TMDB 用剧照，开关模式用封面
-        // 剧照 0.28 清晰层 + 0.74 模糊放大层 + 黑色遮罩组，12s 轮换、1800ms 淡入淡出
+        // 沉浸背景：封面 0.28 清晰层 + 0.74 模糊放大层 + 黑色遮罩组
         if (immersive) {
             AmbientBackground(url = ambientUrl)
         }
@@ -697,7 +677,7 @@ fun DetailScreen(
                             .fillMaxSize()
                             .clipToBounds()
                             .then(
-                                // 剧情页签沿用照片背景，只叠 6% 黑色调；
+                                // 非简介页签沿用照片背景，只叠 6% 黑色调；
                                 // 白字白玻璃由外层暗色 MaterialTheme 提供
                                 if (tab != 0 && immersive) Modifier.background(Color.Black.copy(alpha = 0.06f)) else Modifier,
                             ),
@@ -724,16 +704,6 @@ fun DetailScreen(
                             onOpenLink = onOpenVodLink,
                         )
 
-                        plotTabIndex -> state.tmdb?.let { tmdb ->
-                            Box(Modifier.fillMaxSize()) {
-                                com.github.tvbox.osc.mobile.ui.tmdb.TmdbPlotTab(
-                                    tmdbId = tmdb.tmdbId,
-                                    isMovie = tmdb.isMovie,
-                                    onOpenPerson = onOpenPersonSheet,
-                                )
-                            }
-                        } ?: EmptyTab("剧情")
-
                         recommendTabIndex -> ItemGridTab(
                             items = state.recommend,
                             loading = state.recommendLoading,
@@ -757,8 +727,6 @@ fun DetailScreen(
                                     vodId = state.info?.id.orEmpty(),
                                     year = state.info?.year?.takeIf { it > 0 }?.toString().orEmpty(),
                                     sourceKey = state.info?.sourceKey,
-                                    isMovieHint = state.tmdb?.isMovie,
-                                    tmdbId = state.tmdb?.tmdbId?.toString(),
                                     dark = immersive,
                                     showKey = showKey,
                                     showOverlay = { content -> extensionOverlay = content },
@@ -801,7 +769,6 @@ fun DetailScreen(
                                     onOpenSheet = { playerSheet = it },
                                     onDismiss = { playerSheet = PlayerSheet.None },
                                     showKey = showKey,
-                                    episodeMeta = state.episodeMeta,
                                 )
 
                                 DetailInlineSlot.Intro -> state.effectiveInfo?.let { info ->
@@ -826,17 +793,10 @@ fun DetailScreen(
         }
         }
 
-        // 进播放器前把演员头像抓好
-        LaunchedEffect(state.tmdbCast) {
-            com.github.tvbox.osc.mobile.ui.danmaku.warmDanmakuAvatars(context, state.tmdbCast)
-        }
-
         PlayerHost(
             session = session,
             fullscreen = fullscreen || pip,
-            poster = state.tmdb?.posterPath?.takeIf { it.isNotEmpty() }
-                ?.let { com.github.tvbox.osc.mobile.tmdb.TmdbApi.getImageUrl(it, "w500") }
-                ?: state.effectiveInfo?.pic.orEmpty(),
+            poster = state.effectiveInfo?.pic.orEmpty(),
             resolving = state.resolving,
             canPlay = state.currentSource?.episodes.orEmpty().isNotEmpty(),
             sources = state.sources,
@@ -866,15 +826,6 @@ fun DetailScreen(
             sheet = playerSheet,
             onOpenSheet = { playerSheet = it },
             showKey = showKey,
-            tmdbLogoUrl = com.github.tvbox.osc.mobile.tmdb.TmdbApi.getImageUrl(state.tmdb?.displayLogoPath, "original"),
-            tmdbTitle = state.tmdb?.title.orEmpty(),
-            tmdbCast = state.tmdbCast,
-            onOpenTmdbPerson = onOpenPersonSheet,
-            tmdbId = state.tmdb?.tmdbId ?: 0,
-            onOpenTmdbPlot = {
-                state.tmdb?.let { onOpenTmdbPlot(it.tmdbId, it.isMovie, it.title) }
-            },
-            episodeMeta = state.episodeMeta,
             sheetAnchorTop = if (inlineHost) {
                 statusTop + LocalConfiguration.current.screenWidthDp.dp * 9f / 16f
             } else {
@@ -949,9 +900,7 @@ fun DetailScreen(
                 ) {
                 AsyncImage(
                     model = rememberPicModel(
-                        state.tmdb?.posterPath?.takeIf { it.isNotEmpty() }
-                            ?.let { com.github.tvbox.osc.mobile.tmdb.TmdbApi.getImageUrl(it, "w780") }
-                            ?: state.effectiveInfo?.pic.orEmpty(),
+                        state.effectiveInfo?.pic.orEmpty(),
                     ),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
@@ -1002,8 +951,7 @@ private fun IntroTab(
     val baseInlineHeight = inlineEpisodeHeight()
     val landscapeWindow = com.github.tvbox.osc.mobile.ui.adaptive.windowLayout().landscape
     val rawEpisodes = state.currentSource?.episodes.orEmpty()
-    val hasTmdb = remember(state.episodeMeta) { state.hasTmdbEpisodeText }
-    val mode = state.episodeDisplayMode.visible(hasTmdb)
+    val mode = state.episodeDisplayMode
     val paging = rememberEpisodePanelPaging(
         sourceIndex = state.sourceIndex,
         flag = state.currentSource?.flag,
@@ -1034,7 +982,6 @@ private fun IntroTab(
                     if (modern) state.effectiveInfo?.let { info ->
                         ModernIntroCard(
                             info = info,
-                            tmdb = state.tmdb,
                             loading = state.detailLoading,
                             onToggle = onToggleSummary,
                             onShowPoster = onShowPoster,
@@ -1044,8 +991,7 @@ private fun IntroTab(
                     } else state.effectiveInfo?.let { info ->
                         IntroCard(
                             info = info,
-                            tmdb = state.tmdb,
-                            tmdbAmbientActive = immersive,
+                            immersiveActive = immersive,
                             loading = state.detailLoading,
                             onToggle = onToggleSummary,
                             onShowPoster = onShowPoster,
@@ -1078,7 +1024,7 @@ private fun IntroTab(
                             current = state.currentEpisode,
                             reversed = state.reversed,
                             mode = mode,
-                            nextMode = mode.next(hasTmdb),
+                            nextMode = mode.next(),
                             resolving = state.resolving,
                             playing = playing,
                             onToggleReversed = onToggleReversed,
@@ -1126,7 +1072,7 @@ private fun IntroTab(
                         current = state.currentEpisode,
                         reversed = state.reversed,
                         mode = mode,
-                        nextMode = mode.next(hasTmdb),
+                        nextMode = mode.next(),
                         resolving = state.resolving,
                         onToggleReversed = onToggleReversed,
                         onToggleLayout = onToggleEpisodeLayout,
@@ -1184,19 +1130,10 @@ private fun IntroTab(
                             ) {
                                 items(pageItems, key = { it }) { index ->
                                     val episode = rawEpisodes[index]
-                                    val meta = state.episodeMeta.getOrNull(index)
                                     val selected = index == state.episodeIndex
                                     val pick = { onPlay(index) }
-                                    val label = mode.episodeLabel(episode, index, meta)
-                                    if (mode == EpisodeDisplayMode.TMDB && meta != null) {
-                                        val description = meta.overview.orEmpty()
-                                        val still = com.github.tvbox.osc.mobile.tmdb.TmdbApi.getImageUrl(meta.stillPath, "w300")
-                                        if (modern) {
-                                            ModernEpisodeCard(label, description, still, selected, playing, pick)
-                                        } else {
-                                            InlineRichEpisodeCell(label, description, still, selected, pick)
-                                        }
-                                    } else if (modern) {
+                                    val label = mode.episodeLabel(episode, index)
+                                    if (modern) {
                                         ModernEpisodeCell(episode, index, label, selected, compact, playing, pick)
                                     } else {
                                         EpisodeCell(
@@ -1699,8 +1636,7 @@ private fun DetailTabRow(
 @Composable
 private fun IntroCard(
     info: DetailInfo,
-    tmdb: com.github.tvbox.osc.mobile.data.DetailTmdbInfo?,
-    tmdbAmbientActive: Boolean = false,
+    immersiveActive: Boolean = false,
     loading: Boolean,
     onToggle: () -> Unit,
     onShowPoster: () -> Unit,
@@ -1714,10 +1650,8 @@ private fun IntroCard(
         .collectAsStateWithLifecycle()
     if (wallpaperActive.isActive) {
         val wallpaper = wallpaperActive
-        val summaryW = summaryLines(info, tmdb)
-        val posterUrlW = tmdb?.posterPath?.takeIf { it.isNotEmpty() }
-            ?.let { com.github.tvbox.osc.mobile.tmdb.TmdbApi.getImageUrl(it, "w500") }?.ifEmpty { null }
-            ?: info.pic.ifEmpty { null }
+        val summaryW = summaryLines(info)
+        val posterUrlW = info.pic.ifEmpty { null }
         Row(
             modifier
                 .padding(start = 8.dp, top = 6.dp, end = 8.dp, bottom = 4.dp),
@@ -1811,14 +1745,9 @@ private fun IntroCard(
     }
     val shape = RoundedCornerShape(22.dp)
     // 沉浸模式：黑玻璃卡（black 0.24 + 白 0.08 边框）
-    val immersiveCard = tmdbAmbientActive
-    // TMDB 匹配时：海报/简介/年份优先用 TMDB
-    val posterUrl = tmdb?.posterPath
-        ?.takeIf { it.isNotEmpty() }
-        ?.let { com.github.tvbox.osc.mobile.tmdb.TmdbApi.getImageUrl(it, "w500") }
-        ?.ifEmpty { null }
-        ?: info.pic.ifEmpty { null }
-    val summary = remember(info, tmdb) { summaryLines(info, tmdb) }
+    val immersiveCard = immersiveActive
+    val posterUrl = info.pic.ifEmpty { null }
+    val summary = remember(info) { summaryLines(info) }
     Box(
         modifier
             .fillMaxWidth()
@@ -1878,47 +1807,15 @@ private fun IntroCard(
                     .testTag("detailIntroInfo")
                     .clickable(onClick = onToggle),
             ) {
-                // 有 TMDB logo 时标题行换成 logo 图（h38 + 投影）
-                val logoUrl = tmdb?.displayLogoPath?.takeIf { it.isNotEmpty() }
-                    ?.let { com.github.tvbox.osc.mobile.tmdb.TmdbApi.getImageUrl(it, "original") }.orEmpty()
-                if (logoUrl.isNotEmpty()) {
-                    Box(Modifier.fillMaxWidth().height(38.dp)) {
-                        AsyncImage(
-                            model = rememberPicModel(logoUrl),
-                            contentDescription = info.name,
-                            contentScale = ContentScale.Fit,
-                            alignment = Alignment.CenterStart,
-                            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
-                                Color.Black,
-                                androidx.compose.ui.graphics.BlendMode.SrcIn,
-                            ),
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    translationY = 4.dp.toPx()
-                                    alpha = 0.36f
-                                }
-                                .blur(10.dp),
-                        )
-                        AsyncImage(
-                            model = rememberPicModel(logoUrl),
-                            contentDescription = info.name,
-                            contentScale = ContentScale.Fit,
-                            alignment = Alignment.CenterStart,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                } else {
-                    Text(
-                        text = info.name,
-                        fontSize = detailTitleFontSize(16),
-                        lineHeight = detailTitleLineHeight(),
-                        fontWeight = FontWeight.SemiBold,
-                        color = scheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    text = info.name,
+                    fontSize = detailTitleFontSize(16),
+                    lineHeight = detailTitleLineHeight(),
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Spacer(Modifier.height(8.dp))
                 if (info.sourceName.isNotBlank()) {
                     // 沉浸时白玻璃白字，普通模式保持主色样式
@@ -2478,23 +2375,9 @@ private fun EpisodeCell(
     }
 }
 
-/** 头部简介：TMDB 优先（类型 · 年份 / 简介 / 演员 / 导演），否则用接口数据 */
-internal fun summaryLines(info: DetailInfo, tmdb: com.github.tvbox.osc.mobile.data.DetailTmdbInfo?): List<String> {
+/** 头部简介：类型 · 地区 · 年份 / 备注 / 演员 / 导演 / 简介，全部用源数据 */
+internal fun summaryLines(info: DetailInfo): List<String> {
     val lines = ArrayList<String>(5)
-    if (tmdb != null) {
-        val head = listOfNotNull(
-            tmdb.genres?.takeIf { it.isNotBlank() },
-            tmdb.year?.takeIf { it.isNotBlank() },
-        ).joinToString(" · ")
-        if (head.isNotEmpty()) lines += head
-        if (tmdb.rating != null && tmdb.rating > 0) lines += "TMDB 评分：%.1f".format(tmdb.rating)
-        if (!tmdb.overview.isNullOrBlank()) {
-            lines += "简介：${tmdb.overview.trim()}"
-        } else {
-            lines += "简介：${stripHtml(info.content).ifBlank { "暂无简介" }}"
-        }
-        return lines
-    }
     val head = listOfNotNull(
         info.type.takeIf { it.isNotBlank() },
         info.area.takeIf { it.isNotBlank() },
@@ -2658,64 +2541,3 @@ private fun AmbientBackground(url: String) {
     }
 }
 
-/** 详情页内嵌选集的富集卡：剧照 + 第X集标题 + 简介 */
-@Composable
-private fun InlineRichEpisodeCell(
-    title: String,
-    description: String,
-    still: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(10.dp)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(if (selected) scheme.primaryContainer else scheme.surfaceContainerHighest.copy(alpha = 0.45f))
-            .then(if (selected) Modifier.border(1.2.dp, scheme.primary, shape) else Modifier)
-            .clickable(onClick = onClick)
-            .padding(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .size(width = 96.dp, height = 54.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(scheme.surfaceContainerHighest),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (still.isNotEmpty()) {
-                AsyncImage(
-                    model = rememberPicModel(still),
-                    contentDescription = title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                fontSize = 13.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (selected) scheme.primary else scheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (description.isNotBlank()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = description,
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
-                    color = scheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}

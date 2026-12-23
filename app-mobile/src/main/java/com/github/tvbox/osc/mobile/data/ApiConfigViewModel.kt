@@ -83,6 +83,51 @@ class ApiConfigViewModel : ViewModel() {
         }
     }
 
+    /**
+     * 文件夹接口：登记所选文件夹（直接读原文件夹不复制），同步后切到聚合线，
+     * 线名显示所选文件夹名。onDone(本次新增源数, 聚合源总数)。
+     */
+    fun importFolderInterface(
+        activity: Activity,
+        folder: java.io.File,
+        onDone: (added: Int, total: Int) -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            val (added, total) = withContext(Dispatchers.IO) {
+                val added = LocalScriptSourceStore.importFolder(folder)
+                LocalScriptSourceStore.syncDirectory()
+                added to LocalScriptSourceStore.records().size
+            }
+            if (total <= 0) {
+                onDone(added, 0)
+                return@launch
+            }
+            ensureCustomSourceLine()
+            activate(activity, LocalScriptSourceStore.aggregateApi()) {
+                onDone(added, total)
+            }
+        }
+    }
+
+    /** 单源接口：登记单个 py/js 原文件（直接读原文件），切到聚合线。onDone 同 store 返回码。 */
+    fun importSingleScriptFile(
+        activity: Activity,
+        file: java.io.File,
+        onDone: (Int) -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { LocalScriptSourceStore.importSingleFile(file) }
+            if (result < 0) {
+                onDone(result)
+                return@launch
+            }
+            ensureCustomSourceLine()
+            activate(activity, LocalScriptSourceStore.aggregateApi()) {
+                onDone(result)
+            }
+        }
+    }
+
     /** 清除聚合自定义站源及其接口记录。 */
     fun removeCustomSources(activity: Activity, onDone: () -> Unit = {}) {
         viewModelScope.launch {

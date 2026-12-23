@@ -7,7 +7,7 @@ import com.orhanobut.hawk.Hawk
 
 /**
  * 详情页沉浸背景（壁纸背景 → 沉浸式详情）：
- * 不开 TMDB 也套 TMDB 那套沉浸版式，背景图换成详情页自己的封面。
+ * 沉浸版式背景图用详情页自己的封面。
  */
 object DetailBackgroundPrefs {
 

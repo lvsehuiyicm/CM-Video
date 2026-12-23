@@ -35,8 +35,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.github.tvbox.osc.mobile.data.DetailInfo
-import com.github.tvbox.osc.mobile.data.DetailTmdbInfo
-import com.github.tvbox.osc.mobile.tmdb.TmdbApi
 import com.github.tvbox.osc.mobile.ui.image.rememberPicModel
 import com.github.tvbox.osc.mobile.ui.modern.ModernIcons
 import com.github.tvbox.osc.mobile.ui.modern.ModernPoster
@@ -50,13 +48,12 @@ private val PosterW = 100.dp
 private val PosterH = 142.dp
 
 /**
- * 现代简介头：带投影的海报 + 片名（有 TMDB logo 用 logo）+ 元信息胶囊 + 备注 + 简介摘要 + 站源。
+ * 现代简介头：带投影的海报 + 片名 + 元信息胶囊 + 备注 + 简介摘要 + 站源（全部用源数据）。
  * 普通、壁纸、沉浸三种背景共用一套，颜色全部取 [modernPalette]；点信息区展开详情面板（与经典相同）。
  */
 @Composable
 internal fun ModernIntroCard(
     info: DetailInfo,
-    tmdb: DetailTmdbInfo?,
     loading: Boolean,
     onToggle: () -> Unit,
     onShowPoster: () -> Unit,
@@ -66,9 +63,7 @@ internal fun ModernIntroCard(
     val palette = modernPalette()
     val overImage = palette.glass && palette.dark
     val shade = if (overImage) TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 10f)) else TextStyle.Default
-    val poster = tmdb?.posterPath?.takeIf { it.isNotEmpty() }?.let { TmdbApi.getImageUrl(it, "w500") }?.ifEmpty { null }
-        ?: info.pic.ifEmpty { null }
-    val logo = tmdb?.displayLogoPath?.takeIf { it.isNotEmpty() }?.let { TmdbApi.getImageUrl(it, "original") }.orEmpty()
+    val poster = info.pic.ifEmpty { null }
     val remarks = stripHtml(info.remarks)
     val summaryLines = if (remarks.isNotEmpty()) 2 else 3
 
@@ -94,36 +89,24 @@ internal fun ModernIntroCard(
                 .testTag("detailIntroInfo")
                 .modernClick(pressed = 0.985f, onClick = onToggle),
         ) {
-            if (logo.isNotEmpty()) {
-                AsyncImage(
-                    model = rememberPicModel(logo),
-                    contentDescription = info.name,
-                    contentScale = ContentScale.Fit,
-                    alignment = Alignment.CenterStart,
-                    modifier = Modifier.fillMaxWidth().height(34.dp),
-                )
-            } else {
-                Text(
-                    info.name,
-                    color = palette.label,
-                    fontSize = detailTitleFontSize(19),
-                    lineHeight = detailTitleFontSize(19) * (24f / 19f),
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    style = shade,
-                )
-            }
+            Text(
+                info.name,
+                color = palette.label,
+                fontSize = detailTitleFontSize(19),
+                lineHeight = detailTitleFontSize(19) * (24f / 19f),
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = shade,
+            )
             Row(
                 Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                val rating = tmdb?.rating?.takeIf { it > 0 }
-                if (rating != null) MetaChip("★ %.1f".format(rating), highlight = true)
-                val year = tmdb?.year?.takeIf { it.isNotBlank() } ?: info.year.takeIf { it > 0 }?.toString()
+                val year = info.year.takeIf { it > 0 }?.toString()
                 year?.let { MetaChip(it) }
                 info.area.takeIf { it.isNotBlank() }?.let { MetaChip(it) }
-                (tmdb?.genres?.takeIf { it.isNotBlank() } ?: info.type.takeIf { it.isNotBlank() })
+                info.type.takeIf { it.isNotBlank() }
                     ?.split('/', ',', '，', '·')?.map { it.trim() }?.filter { it.isNotEmpty() }?.take(2)
                     ?.forEach { MetaChip(it) }
             }
@@ -146,7 +129,7 @@ internal fun ModernIntroCard(
                     SkeletonBox(Modifier.padding(top = 3.dp, bottom = 3.dp).fillMaxWidth(fraction).height(10.dp), brush, RoundedCornerShape(4.dp))
                 }
             } else {
-                val overview = tmdb?.overview?.takeIf { it.isNotBlank() }?.trim() ?: stripHtml(info.content).ifBlank { "暂无简介" }
+                val overview = stripHtml(info.content).ifBlank { "暂无简介" }
                 VodLinkText(
                     text = overview,
                     fontSize = 12.5.sp,

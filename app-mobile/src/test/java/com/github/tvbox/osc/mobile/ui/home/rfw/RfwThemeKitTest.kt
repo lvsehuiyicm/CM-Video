@@ -70,65 +70,6 @@ class RfwThemeKitTest {
     }
 
     @Test
-    fun allTemplatesSurviveTmdbArt() {
-        val themes = RfwFixtures.themes()
-        val failures = ArrayList<String>()
-        themes.forEach { (name, source) ->
-            val compiled = RfwCompiledTheme.compile(RfwTheme(name, name, true, source))
-            if (compiled == null) {
-                failures += "$name 解析失败"
-                return@forEach
-            }
-            val state = RfwFixtures.state(hasRecommend = true)
-            val art = RfwFixtures.tmdbArt(state)
-            listOf(400.0 to 890.0, 890.0 to 400.0, 1280.0 to 800.0).forEach { (w, h) ->
-                val label = "$name[${w.toInt()}x${h.toInt()} +TMDB]"
-                try {
-                    val root = compiled.runtime.render(data = RfwFixtures.data(state, w, h, art, RfwFixtures.tmdbOn, compiled = compiled))
-                    if (root == null) failures += "$label 求值为空"
-                } catch (e: Exception) {
-                    failures += "$label 求值失败：${e.message}"
-                }
-            }
-        }
-        assertTrue("有主题在 TMDB 数据下没跑通：\n" + failures.take(20).joinToString("\n"), failures.isEmpty())
-    }
-
-    /** 沉浸光影：横竖屏都用 TMDB 无字横图 + 标题 logo；只有横屏放简介；竖版海报不再上主视觉 */
-    @Test
-    fun immersiveThemeUsesTmdbArtwork() {
-        val name = "沉浸光影-动态取色"
-        val compiled = RfwCompiledTheme.compile(RfwTheme(name, name, true, RfwFixtures.theme(name)))
-        assertTrue("$name 解析失败", compiled != null)
-        val state = RfwFixtures.state(hasRecommend = true)
-        val art = RfwFixtures.tmdbArt(state)
-        val active = art.getValue(state.recommend.first().id)
-
-        listOf(400.0 to 890.0, 890.0 to 400.0).forEach { (w, h) ->
-            val root = compiled!!.runtime.render(data = RfwFixtures.data(state, w, h, art, RfwFixtures.tmdbOn, compiled = compiled))
-            assertTrue("${w.toInt()}x${h.toInt()} 求值为空", root != null)
-            val strings = collectStrings(root!!)
-            val label = "${w.toInt()}x${h.toInt()}"
-            assertTrue("$label 没用上 TMDB 标题 logo", active.logo in strings)
-            assertTrue("$label 没用上 TMDB 横图", active.backdrop in strings)
-            assertTrue("$label 没显示宣传语副标题", active.tagline in strings)
-            assertTrue("$label 不该再出现「今日推荐」占位", "今日推荐" !in strings)
-            assertTrue("$label 不该再放竖版海报", active.poster !in strings)
-            if (w > h) assertTrue("$label 横屏应当有简介", active.overview in strings)
-            else assertTrue("$label 竖屏不放简介", active.overview !in strings)
-        }
-    }
-
-    /** 只有写到 TMDB 字段的主题才去查素材；第三方主题照着写同样生效 */
-    @Test
-    fun onlyTmdbAwareThemesTriggerLookup() {
-        assertTrue(RfwTmdbFlags.usedBy(RfwFixtures.theme("沉浸光影-动态取色")))
-        assertTrue(RfwTmdbFlags.usedBy("widget A = T4Image(url: args.item.titleLogo);"))
-        assertTrue(RfwTmdbFlags.usedBy("widget A = switch data.home.tmdb.enabled { true: B(), false: C() };"))
-        assertEquals(false, RfwTmdbFlags.usedBy("widget A = T4Image(url: args.item.pic);"))
-    }
-
-    @Test
     fun builtinThemesPassLint() {
         val reports = RfwFixtures.themes().map { (name, source) -> name to RfwLint.check(source) }
         reports.forEach { (name, report) ->
@@ -140,51 +81,37 @@ class RfwThemeKitTest {
         assertTrue("有内置主题语法检查没过：$bad", bad.isEmpty())
     }
 
-    /** 主题读的是 data.home.tmdb，开关和素材都要在这个位置 */
+    /** 主题兼容字段 data.home.tmdb 恒为 false，老主题走回退版式 */
     @Test
-    fun homeDataExposesTmdbSwitches() {
+    fun homeDataExposesCompatSwitches() {
         val off = (RfwFixtures.data(RfwFixtures.state())["home"] as Map<*, *>)["tmdb"] as? Map<*, *>
-        assertTrue("home 数据里没有 tmdb 开关", off != null)
+        assertTrue("home 数据里没有兼容开关", off != null)
         assertEquals(false, off!!["enabled"])
-
-        val state = RfwFixtures.state()
-        val on = (RfwFixtures.data(state, art = RfwFixtures.tmdbArt(state), tmdb = RfwFixtures.tmdbOn)["home"] as Map<*, *>)["tmdb"] as Map<*, *>
-        assertEquals(true, on["enabled"])
-        assertEquals(true, on["integration"])
-        assertEquals(true, on["autoScrape"])
-        assertEquals(true, on["configured"])
+        assertEquals(false, off["integration"])
+        assertEquals(false, off["autoScrape"])
+        assertEquals(false, off["configured"])
     }
 
     // ------------------------------------------------------------ 百变 Emby
 
     private val emby = "百变Emby-多风格分区"
 
-    /** 分区首页：每个分类一行、只预览前 6 部；竖屏主视觉用竖版海报，横屏用横图 */
+    /** 分区首页：每个分类一行、只预览前 6 部；主视觉用站源海报 */
     @Test
     fun embyHomeSectionsAndHero() {
         val compiled = RfwCompiledTheme.compile(RfwTheme(emby, emby, true, RfwFixtures.theme(emby)))
         assertTrue("$emby 解析失败", compiled != null)
         val state = RfwFixtures.state(hasRecommend = true)
-        val art = RfwFixtures.tmdbArt(state)
-        val active = art.getValue(state.recommend.first().id)
 
-        val portrait = collectStrings(compiled!!.runtime.render(data = RfwFixtures.data(state, 400.0, 890.0, art, RfwFixtures.tmdbOn, compiled = compiled))!!)
+        val portrait = collectStrings(compiled!!.runtime.render(data = RfwFixtures.data(state, 400.0, 890.0, compiled = compiled))!!)
         listOf("剧集", "电影", "动漫", "综艺", "纪录片").forEach { assertTrue("分区缺少 $it", it in portrait) }
         assertTrue("合成的「精选」不该成为分区", "精选" !in portrait)
         assertTrue("分区应当预览第 1 部", "剧集 标题 0" in portrait)
         assertTrue("分区只预览前 6 部", "剧集 标题 5" in portrait && "剧集 标题 6" !in portrait)
-        assertTrue("竖屏主视觉应当用 TMDB 竖版海报", active.poster in portrait)
-        assertTrue("竖屏主视觉不该用横图", active.backdrop !in portrait)
-        assertTrue("竖屏应当有 TMDB 标题 logo", active.logo in portrait)
-        assertTrue("竖屏应当有简介", active.overview in portrait)
+        assertTrue("主视觉应当用站源海报", state.recommend.first().pic in portrait)
 
-        val wide = collectStrings(compiled.runtime.render(data = RfwFixtures.data(state, 1280.0, 800.0, art, RfwFixtures.tmdbOn, compiled = compiled))!!)
-        assertTrue("横屏主视觉应当用 TMDB 横图", active.backdrop in wide)
-        assertTrue("横屏应当有 TMDB 标题 logo", active.logo in wide)
-
-        // 没开 TMDB 时退回站源海报
-        val plain = collectStrings(compiled.runtime.render(data = RfwFixtures.data(state, 400.0, 890.0, compiled = compiled))!!)
-        assertTrue("没开 TMDB 时用站源海报", state.recommend.first().pic in plain)
+        val wide = collectStrings(compiled.runtime.render(data = RfwFixtures.data(state, 1280.0, 800.0, compiled = compiled))!!)
+        assertTrue("横屏主视觉应当用站源海报", state.recommend.first().pic in wide)
     }
 
     /** 二级分类页：分类页签、筛选组、条目网格；筛选多于 4 组时可以展开 */
@@ -315,16 +242,15 @@ class RfwThemeKitTest {
         assertEquals("Fixtures 必须与生产环境一样按视口过滤风格", "cream", home["skinId"])
     }
 
-    /** 背景页与文案页一一对应，由共享轮播同步切换；预告仍可以在背景播放。 */
+    /** 背景页与文案页一一对应，由共享轮播同步切换；背景用站源海报。 */
     @Test
-    fun embyTransparentUsesSynchronizedBackdropPagesAndTrailers() {
+    fun embyTransparentUsesSynchronizedBackdropPages() {
         val compiled = RfwCompiledTheme.compile(RfwTheme(emby, emby, true, RfwFixtures.theme(emby)))!!
         val state = RfwFixtures.state()
-        val art = RfwFixtures.tmdbArt(state)
-        val backdropUrls = art.values.map { it.backdrop }.toSet()
+        val backdropUrls = state.recommend.map { it.pic }.toSet()
         listOf(0, 2).forEach { activeIndex ->
             val data = RfwFixtures.data(
-                state, 1280.0, 800.0, art, RfwFixtures.tmdbOn, compiled = compiled, skinId = "transparent",
+                state, 1280.0, 800.0, compiled = compiled, skinId = "transparent",
                 immersive = RfwImmersive(index = activeIndex),
             )
             val root = compiled.runtime.render(data = data)!!
@@ -336,14 +262,14 @@ class RfwThemeKitTest {
                 findElements(background).single { it.type == "T4Image" && it.string("url") in backdropUrls }
             }
             assertEquals("背景页顺序必须与推荐轮播一致，不能依赖停稳后的 active 数据",
-                state.recommend.map { art.getValue(it.id).backdrop }, images.map { it.string("url") })
+                state.recommend.map { it.pic }, images.map { it.string("url") })
             assertTrue("大背景应当保持清晰", images.all { it.double("blur") == null || it.double("blur") == 0.0 })
-            assertTrue("所有背景页都应当提供预告播放位置", images.all { it.bool("trailerPreview") == true })
+            assertTrue("背景页保留主题的 trailerPreview 参数（宿主只画海报）", images.all { it.bool("trailerPreview") == true })
             val carousel = nodes.first { it.type == "PeekCarousel" }
             assertTrue("轮播文案不应再重复绘制大背景", findElements(carousel).none {
                 it.type == "T4Image" && it.string("url") in backdropUrls
             })
-            assertEquals("每页必须保留自动预告宿主", state.recommend.size, carousel.children().count { it.type == "PeekTrailerSlide" })
+            assertEquals("每页保留主题的 PeekTrailerSlide 节点（宿主只渲染子内容）", state.recommend.size, carousel.children().count { it.type == "PeekTrailerSlide" })
 
             val feed = nodes.first { it.type == "ListView" && it.string("scrollDirection") != "horizontal" }
             val intro = feed.children().first()
@@ -361,9 +287,8 @@ class RfwThemeKitTest {
     fun embyTransparentBackdropEndsAtHalfOfFirstPoster() {
         val compiled = RfwCompiledTheme.compile(RfwTheme(emby, emby, true, RfwFixtures.theme(emby)))!!
         val state = RfwFixtures.state()
-        val art = RfwFixtures.tmdbArt(state)
         listOf(560.0 to 320.0, 640.0 to 360.0, 890.0 to 400.0, 1280.0 to 800.0, 1920.0 to 1080.0).forEach { (w, h) ->
-            val data = RfwFixtures.data(state, w, h, art, RfwFixtures.tmdbOn, compiled = compiled, skinId = "transparent")
+            val data = RfwFixtures.data(state, w, h, compiled = compiled, skinId = "transparent")
             val home = data["home"] as Map<*, *>
             val metrics = home["metrics"] as Map<*, *>
             val hero = metrics["transparentHero"] as Double
@@ -383,24 +308,16 @@ class RfwThemeKitTest {
         }
     }
 
-    /** 缺少横图时单图退回海报；没有推荐和分类也保留可用的首页。 */
+    /** 没有推荐和分类也保留可用的首页；背景用站源海报。 */
     @Test
-    fun embyTransparentSurvivesMissingArtworkAndSections() {
+    fun embyTransparentSurvivesMissingSections() {
         val compiled = RfwCompiledTheme.compile(RfwTheme(emby, emby, true, RfwFixtures.theme(emby)))!!
         val state = RfwFixtures.state()
-        val art = RfwFixtures.tmdbArt(state)
-        val id = state.recommend.first().id
-        listOf(
-            art.mapValues { (_, value) -> value.copy(backdrop = "") } to art.getValue(id).poster,
-            art.mapValues { (_, value) -> value.copy(backdrop = "", poster = "") } to state.recommend.first().pic,
-            emptyMap<String, RfwTmdbArt>() to state.recommend.first().pic,
-        ).forEach { (missingArt, expected) ->
-            val root = compiled.runtime.render(data = RfwFixtures.data(state, 1280.0, 800.0, missingArt, RfwFixtures.tmdbOn, compiled = compiled, skinId = "transparent"))!!
-            val scene = findElements(root).single { it.type == "PeekCarouselScene" }
-            val background = scene.children("backgrounds").first()
-            val images = findElements(background).filter { it.type == "T4Image" }
-            assertEquals("缺少横图时每页仍只用一张背景", listOf(expected), images.map { it.string("url") })
-        }
+        val root = compiled.runtime.render(data = RfwFixtures.data(state, 1280.0, 800.0, compiled = compiled, skinId = "transparent"))!!
+        val scene = findElements(root).single { it.type == "PeekCarouselScene" }
+        val background = scene.children("backgrounds").first()
+        val images = findElements(background).filter { it.type == "T4Image" }
+        assertEquals("每页只用一张站源海报背景", listOf(state.recommend.first().pic), images.map { it.string("url") })
 
         val withoutRecommend = state.copy(recommend = emptyList())
         val noHero = compiled.runtime.render(data = RfwFixtures.data(withoutRecommend, 1280.0, 800.0, compiled = compiled, skinId = "transparent"))!!
@@ -410,9 +327,9 @@ class RfwThemeKitTest {
         assertTrue("无推荐仍应当保留分区", "剧集" in collectStrings(noHero))
 
         val withoutSections = state.copy(classes = emptyList(), sections = emptyMap())
-        val recommendOnly = compiled.runtime.render(data = RfwFixtures.data(withoutSections, 1280.0, 800.0, art, RfwFixtures.tmdbOn, compiled = compiled, skinId = "transparent"))!!
+        val recommendOnly = compiled.runtime.render(data = RfwFixtures.data(withoutSections, 1280.0, 800.0, compiled = compiled, skinId = "transparent"))!!
         assertTrue("无分区时保留精选推荐", "精选推荐" in collectStrings(recommendOnly))
-        assertTrue("无分区时仍使用大背景", art.getValue(id).backdrop in collectStrings(recommendOnly))
+        assertTrue("无分区时仍使用大背景", state.recommend.first().pic in collectStrings(recommendOnly))
         assertTrue("无推荐也无分区时仍可渲染", compiled.runtime.render(data = RfwFixtures.data(withoutSections.copy(recommend = emptyList()), 1280.0, 800.0, compiled = compiled, skinId = "transparent")) != null)
     }
 

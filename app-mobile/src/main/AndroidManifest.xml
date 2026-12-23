@@ -101,7 +101,7 @@
             </intent-filter>
         </activity>
 
-        <!-- 外部浏览器授权（Trakt 等）跳回 App 的落点：透明页，转给 MainActivity 后立即关闭 -->
+        <!-- 外部浏览器授权跳回 App 的落点：透明页，转给 MainActivity 后立即关闭 -->
         <activity
             android:name=".OAuthCallbackActivity"
             android:exported="true"

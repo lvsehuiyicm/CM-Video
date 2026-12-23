@@ -95,7 +95,7 @@ class MobileApp : App() {
                     // 带时间戳/签名的海报地址按去掉这些参数后的地址做缓存键，见 StableImageKeys
                     add(StableImageKeys)
                     add(KtorNetworkFetcherFactory(httpClient = { HttpClient(Android) }))
-                    // assets 里的 SVG（TMDB logo）直接按原文件渲染
+                    // assets 里的 SVG 直接按原文件渲染
                     add(coil3.svg.SvgDecoder.Factory())
                     // Android 9+ 的 GIF / 动图 WebP 用系统解码器。不能先注册 GifDecoder：
                     // 它会抢先接管 GIF，MovieDrawable 在极小绘制边界下可能创建出 0 尺寸位图。
@@ -111,10 +111,7 @@ class MobileApp : App() {
     }
 
     override fun onPreferencesReady() {
-        // 清掉旧版「豆瓣剧评服务地址」配置：剧评已改为本机直连豆瓣
-        com.github.tvbox.osc.mobile.extension.purgeLegacyExtensionPreferences()
         // 点播/直播默认 SurfaceView 渲染，可在「设置 → 播放设置」改成 TextureView
-        // （短剧自己指定 TextureView，不受影响）
         if (!Hawk.contains(HawkConfig.PLAY_RENDER)) Hawk.put(HawkConfig.PLAY_RENDER, 1)
         // Overlap Node preparation with the rest of Application initialization.
         // 插件加载失败只当作没有这个能力，不能连累整个启动流程。

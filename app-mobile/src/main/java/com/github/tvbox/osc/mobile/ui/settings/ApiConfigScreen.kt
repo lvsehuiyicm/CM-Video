@@ -34,11 +34,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Api
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DragIndicator
@@ -49,7 +49,6 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Tune
@@ -92,6 +91,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.tvbox.osc.mobile.ui.wallpaper.BaseThemeOverlay
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Refresh
 import com.github.tvbox.osc.mobile.data.ApiConfigViewModel
@@ -103,7 +103,6 @@ import com.github.tvbox.osc.mobile.data.LocalScriptSourceStore
 import com.github.tvbox.osc.mobile.ui.component.rememberReorderableLazyListState
 import com.github.tvbox.osc.mobile.ui.component.reorderDragHandle
 import com.github.tvbox.osc.mobile.ui.local.LocalConfig
-import com.github.tvbox.osc.mobile.ui.local.rememberLocalScriptMultiPicker
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.HorizontalDivider
@@ -130,6 +129,14 @@ fun ApiConfigScreen(
 
     var editing by remember { mutableStateOf<ApiLine?>(null) }
     var showEdit by remember { mutableStateOf(false) }
+    var editKind by remember { mutableStateOf<ApiEditKind?>(null) }
+    var pendingPermissionAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    fun openAdd(kind: ApiEditKind) {
+        editing = null
+        editKind = kind
+        showEdit = true
+    }
     var deleting by remember { mutableStateOf<ApiLine?>(null) }
     var failMessage by remember { mutableStateOf<String?>(null) }
     var failedUrl by remember { mutableStateOf<String?>(null) }
@@ -175,37 +182,70 @@ fun ApiConfigScreen(
         }
     }
 
-    val storageSettingsLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) {
+    fun afterStoragePermission() {
         showScriptStoragePermission = false
         val callback = pendingScriptSyncCallback.also { pendingScriptSyncCallback = null }
+        val action = pendingPermissionAction.also { pendingPermissionAction = null }
         if (LocalConfig.hasStoragePermission(context)) {
-            syncLocalScripts(onDone = callback ?: {})
+            if (action != null) action() else syncLocalScripts(onDone = callback ?: {})
         } else {
-            Toast.makeText(context, "未开启文件访问权限，无法扫描本地脚本目录", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "未开启文件访问权限，无法直接读取原文件", Toast.LENGTH_SHORT).show()
         }
     }
+    val storageSettingsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { afterStoragePermission() }
     val storagePermissionsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
-    ) {
-        showScriptStoragePermission = false
-        val callback = pendingScriptSyncCallback.also { pendingScriptSyncCallback = null }
+    ) { afterStoragePermission() }
+
+    /** 文件夹/单源都直接读原文件，先要文件访问权限，授权后接着打开选择器。 */
+    fun requireStorage(action: () -> Unit) {
         if (LocalConfig.hasStoragePermission(context)) {
-            syncLocalScripts(onDone = callback ?: {})
+            action()
         } else {
-            Toast.makeText(context, "未开启存储权限，无法扫描本地脚本目录", Toast.LENGTH_SHORT).show()
+            pendingPermissionAction = action
+            showScriptStoragePermission = true
         }
     }
 
-    val pickLocalScripts = rememberLocalScriptMultiPicker { uris ->
-        vm.importLocalScripts(activity, uris) { count ->
-            if (count > 0) onApplied()
-            Toast.makeText(
-                context,
-                if (count > 0) "已批量导入 $count 个自定义站源" else "未找到可导入的 .py/.js 文件",
-                Toast.LENGTH_SHORT,
-            ).show()
+    // 单源接口：选单个 py/js/json 文件，直接读原文件不复制。
+    // py/js 登记进自定义站源聚合；json 是单个配置文件，登记成一条本地接口线。
+    val pickSingleSource = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            val file = LocalConfig.fromContentUri(context, uri)?.let { java.io.File(it) }
+            when {
+                file == null -> Toast.makeText(
+                    context, "读不到这个文件的真实路径，请从手机存储里选择原文件", Toast.LENGTH_SHORT,
+                ).show()
+                file.extension.lowercase() in setOf("py", "js") ->
+                    vm.importSingleScriptFile(activity, file) { result ->
+                        if (result >= 0) onApplied()
+                        Toast.makeText(
+                            context,
+                            when (result) {
+                                1 -> "已添加单源「${file.nameWithoutExtension}」，直接读原文件"
+                                0 -> "单源「${file.nameWithoutExtension}」已在列表里"
+                                else -> "这个文件不可用，请选 py/js/json 文件"
+                            },
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                file.extension.equals("json", ignoreCase = true) -> {
+                    val api = LocalConfig.toApi(file)
+                    if (api == null) {
+                        Toast.makeText(context, "这个文件不在手机存储目录中，请从手机存储里选择", Toast.LENGTH_SHORT).show()
+                    } else {
+                        vm.save(null, file.nameWithoutExtension, api, activity) {
+                            onApplied()
+                            Toast.makeText(context, "已添加单源「${file.nameWithoutExtension}」，直接读原文件", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                else -> Toast.makeText(context, "单源只支持 py/js/json 文件", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -222,19 +262,22 @@ fun ApiConfigScreen(
         ActivityResultContracts.OpenDocumentTree(),
     ) { uri ->
         if (uri != null) {
-            val docId = android.provider.DocumentsContract.getTreeDocumentId(uri)
-            val path = when {
-                docId.startsWith("primary:") -> "/storage/emulated/0/" + docId.removePrefix("primary:")
-                docId.contains(':') -> "/storage/" + docId.substringBefore(':') + "/" + docId.substringAfter(':')
-                else -> null
-            }
-            val folder = path?.let { java.io.File(it) }
-            if (folder != null && folder.isDirectory) {
-                val added = com.github.tvbox.osc.mobile.data.LocalScriptSourceStore.importFolder(folder)
-                Toast.makeText(context, "文件夹接口已导入，新增 $added 个 py/js 源（直接读原文件夹）", Toast.LENGTH_SHORT).show()
-                syncLocalScripts()
+            val folder = LocalConfig.fromTreeUri(context, uri)
+            if (folder != null) {
+                vm.importFolderInterface(activity, folder) { added, total ->
+                    if (total > 0) onApplied()
+                    Toast.makeText(
+                        context,
+                        if (total > 0) {
+                            "已添加文件夹「${folder.name}」，新增 $added 个 py/js 源，直接读原文件夹"
+                        } else {
+                            "文件夹「${folder.name}」里没有 py/js 源"
+                        },
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
             } else {
-                Toast.makeText(context, "这个文件夹读不到，请先开启文件访问权限再选", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "读不到这个文件夹的真实路径，请从手机存储里选择原目录", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -259,12 +302,20 @@ fun ApiConfigScreen(
     Column(Modifier.fillMaxSize().adaptivePage()) {
         SettingsTopBar(title = "接口配置", onBack = onBack) {
             SettingsTopIcon(Icons.Rounded.Refresh, "刷新本地 py/js 站源") { syncLocalScripts() }
-            SettingsTopIcon(Icons.Rounded.Link, "添加自定义站源") { showCustomSourceDialog = true }
-            SettingsTopIcon(Icons.Rounded.FolderOpen, "批量导入 py/js 站源", pickLocalScripts)
-            SettingsTopIcon(Icons.Rounded.CreateNewFolder, "文件夹接口：选文件夹导入全部 py/js") { pickSourceFolder.launch(null) }
-            SettingsTopIcon(Icons.Rounded.Add, "新增接口") {
-                editing = null
-                showEdit = true
+        }
+
+        // 上面四个图标，和 Pro 版一样：在线接口/本地包接口/文件夹接口/单源接口，点哪个加哪个
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
+            ApiAddKindRow(
+                onOnline = { openAdd(ApiEditKind.ONLINE) },
+                onLocalPackage = { openAdd(ApiEditKind.LOCAL_PACKAGE) },
+                onFolder = { requireStorage { pickSourceFolder.launch(null) } },
+                onSingle = { requireStorage { pickSingleSource.launch(arrayOf("*/*")) } },
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { showCustomSourceDialog = true }) {
+                    Text("添加自定义站源（HTTP 单站）", fontSize = 13.sp)
+                }
             }
         }
 
@@ -272,13 +323,10 @@ fun ApiConfigScreen(
             SettingsEmpty(
                 icon = Icons.Outlined.Api,
                 title = "暂无接口配置",
-                detail = "支持 T4 接口链接、Node.js 接口和本地 py/js 站源",
-                action = "添加接口",
-                onAction = {
-                    editing = null
-                    showEdit = true
-                },
-                modifier = Modifier.padding(top = 60.dp),
+                detail = "点上面图标添加：在线接口、本地包接口、文件夹接口或单源接口",
+                action = "添加在线接口",
+                onAction = { openAdd(ApiEditKind.ONLINE) },
+                modifier = Modifier.padding(top = 24.dp),
             )
         } else {
             Column(
@@ -288,7 +336,7 @@ fun ApiConfigScreen(
                     .navigationBarsPadding()
                     .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
             ) {
-                SettingsIntro("在线接口、本地包接口、文件夹接口、单源接口都在这里。点一下切换，眼睛闭上不记历史，按住手柄排序，更多操作在 ⋮ 菜单里。")
+                SettingsIntro("点一下切换接口，眼睛闭上不记历史，按住手柄排序，更多操作在 ⋮ 菜单里。")
                 Spacer(Modifier.height(12.dp))
                 lines.forEachIndexed { index, line ->
                     val current = line.url == activeUrl
@@ -312,6 +360,7 @@ fun ApiConfigScreen(
                                 showCustomSourcesDialog = true
                             } else {
                                 editing = line
+                                editKind = null
                                 showEdit = true
                             }
                         },
@@ -384,6 +433,7 @@ fun ApiConfigScreen(
     if (showEdit) {
         ApiEditDialog(
             original = editing,
+            kind = editKind,
             onDismiss = { showEdit = false },
             onConfirm = { name, url ->
                 val target = editing
@@ -457,12 +507,13 @@ fun ApiConfigScreen(
                 onDismissRequest = {
                     showScriptStoragePermission = false
                     pendingScriptSyncCallback = null
+                    pendingPermissionAction = null
                 },
                 containerColor = dialogScheme.surface,
                 title = { Text("需要文件访问权限", color = dialogScheme.onSurface) },
                 text = {
                     Text(
-                        "开启文件访问权限后，应用可直接扫描 ${LocalScriptSourceStore.managedDirectory().absolutePath} 中新增或删除的 .py/.js 站源。",
+                        "开启文件访问权限后，应用可直接读取你选的原文件夹/原文件，并扫描 ${LocalScriptSourceStore.managedDirectory().absolutePath} 中的 .py/.js 站源，不复制文件。",
                         color = dialogScheme.onSurfaceVariant,
                     )
                 },
@@ -481,6 +532,7 @@ fun ApiConfigScreen(
                             }.onFailure {
                                 showScriptStoragePermission = false
                                 pendingScriptSyncCallback = null
+                                pendingPermissionAction = null
                                 Toast.makeText(context, "无法打开权限设置页，请在系统设置中开启文件访问权限", Toast.LENGTH_SHORT).show()
                             }
                         } else {
@@ -494,6 +546,7 @@ fun ApiConfigScreen(
                     TextButton(onClick = {
                         showScriptStoragePermission = false
                         pendingScriptSyncCallback = null
+                        pendingPermissionAction = null
                     }) { Text("取消") }
                 },
             )
@@ -695,6 +748,62 @@ fun ApiConfigScreen(
     }
 }
 
+/**
+ * 接口配置页上面四个添加入口（和 Pro 版源管理页一样）：圆形彩色图标 + 文字，
+ * 在线接口填链接、本地包接口选配置文件、文件夹接口选文件夹、单源接口选单个 py/js/json。
+ */
+@Composable
+private fun ApiAddKindRow(
+    onOnline: () -> Unit,
+    onLocalPackage: () -> Unit,
+    onFolder: () -> Unit,
+    onSingle: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val kinds = listOf(
+        ApiAddKind(Icons.Rounded.Link, "在线接口", SettingsTint.Blue, onOnline),
+        ApiAddKind(Icons.Rounded.Dns, "本地包接口", SettingsTint.Teal, onLocalPackage),
+        ApiAddKind(Icons.Rounded.FolderOpen, "文件夹接口", SettingsTint.Amber, onFolder),
+        ApiAddKind(Icons.Rounded.Description, "单源接口", SettingsTint.Purple, onSingle),
+    )
+    SettingsSurface {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            kinds.forEach { kind ->
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = kind.onClick)
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        Modifier
+                            .size(52.dp)
+                            .clip(CircleShape)
+                            .background(kind.color),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(kind.icon, contentDescription = kind.label, tint = Color.White, modifier = Modifier.size(26.dp))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(kind.label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = scheme.onSurface, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+private data class ApiAddKind(
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val label: String,
+    val color: Color,
+    val onClick: () -> Unit,
+)
+
 @Composable
 private fun ApiConfigCard(
     line: ApiLine,
@@ -713,6 +822,9 @@ private fun ApiConfigCard(
     val scheme = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
     val aggregate = LocalScriptSourceStore.isAggregate(line.url)
+    val folderNames = remember(line.url, line.name) {
+        if (aggregate) LocalScriptSourceStore.folderNames() else emptyList()
+    }
     SettingsSurface(
         selected = current,
         onClick = onSelect,
@@ -726,11 +838,13 @@ private fun ApiConfigCard(
         ) {
             SettingsIconTile(
                 icon = when {
+                    aggregate && folderNames.isNotEmpty() -> Icons.Rounded.FolderOpen
                     aggregate -> Icons.Rounded.Code
                     line.isNode -> Icons.Rounded.Hub
                     else -> Icons.Rounded.Link
                 },
                 color = when {
+                    aggregate && folderNames.isNotEmpty() -> SettingsTint.Amber
                     aggregate -> SettingsTint.Purple
                     line.isNode -> SettingsTint.Green
                     else -> SettingsTint.Blue
@@ -757,6 +871,7 @@ private fun ApiConfigCard(
                 Spacer(Modifier.height(3.dp))
                 Text(
                     text = when {
+                        aggregate && folderNames.isNotEmpty() -> "文件夹接口 · 直接读原文件夹"
                         aggregate -> "本地 py/js 与自定义站源"
                         line.isNode -> "Node.js 接口 · " + line.url
                         else -> line.url

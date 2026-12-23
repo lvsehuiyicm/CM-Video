@@ -19,7 +19,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 
-/** 点播、TMDB 与短剧共用的播放结果解析；每次请求独立取消，不取消其他播放器的任务。 */
+/** 点播共用的播放结果解析；每次请求独立取消，不取消其他播放器的任务。 */
 object MobilePlayResolver {
     data class Result(
         val url: String,

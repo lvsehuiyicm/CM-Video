@@ -105,7 +105,6 @@ class RfwPeekHost(
     /** PeekGlass 的背景模糊来源；为空时只画着色和描边 */
     val hazeState: HazeState? = null,
     val homeVisible: Boolean = true,
-    val allowTrailerPreview: Boolean = false,
 )
 
 val LocalRfwPeekHost = compositionLocalOf { RfwPeekHost() }
@@ -152,14 +151,8 @@ internal fun T4Image(e: RfwElement, modifier: Modifier, imageLoader: ImageLoader
     val outer = if (fadeBottom > 0f || fadeLeft > 0f || drift) {
         modifier.clipToBounds().edgeFade(fadeBottom, fadeLeft, fadeLeftMin, smoothBottom)
     } else modifier
-    if (e.bool("trailerPreview") == true) {
-        Box(outer.clipToBounds(), propagateMinConstraints = true) {
-            T4PosterImage(e, Modifier, blur, drift, imageLoader)
-            RfwPosterPreview(Modifier.matchParentSize())
-        }
-    } else {
-        T4PosterImage(e, outer, blur, drift, imageLoader)
-    }
+    // 主题兼容：trailerPreview 参数已无预告播放，只画海报
+    T4PosterImage(e, outer, blur, drift, imageLoader)
 }
 
 @Composable
@@ -572,27 +565,13 @@ internal fun PeekCarousel(e: RfwElement, modifier: Modifier) {
             pager.settledPage.takeIf { !pager.isScrollInProgress && abs(pager.currentPageOffsetFraction) < 0.001f }
         }
     }
-    val slide = children[actual(pager.settledPage)]
-    val trailerSlide = style != "stack" && slide.type == "PeekTrailerSlide"
-    var inViewport by remember { mutableStateOf(false) }
-    val viewportModifier = if (trailerSlide) {
-        modifier.onVisibilityChanged(minFractionVisible = 0.5f) { inViewport = it }
-    } else modifier
-    val active = !static && e.bool("paused") != true &&
-        (!trailerSlide || (host.homeVisible && inViewport && trailerWindowActive()))
-    val preview = if (active && trailerSlide && host.allowTrailerPreview) {
-        rememberTrailerPreview(idlePage, slide)
-    } else null
-    // 独立大背景与文案共用同一播放器、停留计时和轮播页。
-    SideEffect { scene?.preview = preview }
-    DisposableEffect(scene) { onDispose { scene?.preview = null } }
+    val active = !static && e.bool("paused") != true
 
     val scope = rememberCoroutineScope()
-    LaunchedEffect(pager, idlePage, autoPlay, active, interval, count, preview) {
+    LaunchedEffect(pager, idlePage, autoPlay, active, interval, count) {
         val page = idlePage ?: return@LaunchedEffect
         if (!active || !autoPlay || count < 2) return@LaunchedEffect
         delay(interval)
-        preview?.awaitFinished()
         if (!pager.isScrollInProgress && pager.currentPage == page) {
             // 开始动画会让 idlePage 变空并取消计时器；翻页动画由轮播本身持有。
             scope.launch { pager.animateScrollToPage(page + 1, animationSpec = tween(420, easing = EaseOutCubic)) }
@@ -680,7 +659,6 @@ internal fun PeekCarousel(e: RfwElement, modifier: Modifier) {
                     val a = actual(page)
                     CompositionLocalProvider(
                         LocalRfwPageActive provides (a == settled),
-                        LocalRfwTrailerPreview provides preview.takeIf { page == idlePage },
                     ) {
                         if (bleed) {
                             // 通栏：页与页之间没有缝，离开的一页慢移 + 淡出、进来的一页正常滑入压在上面

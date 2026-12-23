@@ -7,7 +7,6 @@ import android.os.Process
 import android.util.Base64
 import com.github.tvbox.osc.mobile.BuildConfig
 import com.github.tvbox.osc.mobile.security.NativeIdentity
-import com.github.tvbox.osc.mobile.plugins.manager.PluginCompatibility
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream

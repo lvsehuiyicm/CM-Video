@@ -20,7 +20,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import com.github.tvbox.osc.mobile.tmdb.TmdbStore
 import com.orhanobut.hawk.Hawk
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -41,7 +40,6 @@ class DetailViewModel : ViewModel() {
     private var quickJob: Job? = null
     private var playJob: Job? = null
     private var linkedDetailJob: Job? = null
-    private var episodeMetaJob: Job? = null
     private var detailRequestId = 0
     private var playRequestId = 0
     private var resolvingTarget: Triple<String, String, String>? = null
@@ -63,7 +61,7 @@ class DetailViewModel : ViewModel() {
     private fun savedEpisodeMode(): EpisodeDisplayMode {
         val saved = Hawk.get<String?>(EPISODE_DISPLAY_MODE_KEY, null)
         return EpisodeDisplayMode.entries.firstOrNull { it.name == saved }
-            ?: if (Hawk.get("detailEpisodeGrid", true)) EpisodeDisplayMode.SHORT else EpisodeDisplayMode.TMDB
+            ?: EpisodeDisplayMode.SHORT
     }
 
     private val _state = MutableStateFlow(DetailUiState(episodeDisplayMode = savedEpisodeMode()))
@@ -87,7 +85,6 @@ class DetailViewModel : ViewModel() {
     ) {
         pushRedirects.clear()
         preloader.resetAll(appContextOrNull())
-        pendingTmdbMeta = null
         linkedDetailCache.clear()
         linkedDetailJob?.cancel()
         endQuickSearch()
@@ -97,45 +94,6 @@ class DetailViewModel : ViewModel() {
         fetch(item.sourceKey, item.id, sourceName, item, onReady, onError, resumeFlag, resumeIndex, requestedAutoplay)
     }
 
-    /** 从 TMDB 详情页播放进入：详情就绪后把 TMDB 元数据并入详情页 */
-    fun openWithTmdb(
-        item: VodItem,
-        sourceName: String,
-        meta: com.github.tvbox.osc.mobile.ui.TmdbPlayMeta,
-        onReady: () -> Unit,
-        onError: (String) -> Unit,
-    ) {
-        pushRedirects.clear()
-        preloader.resetAll(appContextOrNull())
-        if (item.id.isNotBlank()) {
-            TmdbStore.saveMatch(
-                item.sourceKey, item.id,
-                TmdbStore.SavedMatch(meta.tmdbId, meta.isMovie, meta.title, meta.posterPath, meta.logoPath),
-            )
-        }
-        pendingTmdbMeta = DetailTmdbInfo(
-            tmdbId = meta.tmdbId,
-            isMovie = meta.isMovie,
-            title = meta.title,
-            posterPath = meta.posterPath,
-            logoPath = meta.logoPath,
-            overview = meta.overview,
-            rating = meta.rating,
-            year = meta.year,
-            genres = meta.genres,
-        )
-        linkedDetailCache.clear()
-        linkedDetailJob?.cancel()
-        endQuickSearch()
-        pendingResumePosition = 0L
-        pendingResumeEpisode = -1
-        _state.value = DetailUiState(phase = LoadPhase.Loading, episodeDisplayMode = _state.value.episodeDisplayMode)
-        fetch(item.sourceKey, item.id, sourceName, item, onReady, onError)
-    }
-
-    /** TMDB 元数据（从 TMDB 详情页带入），详情加载成功后并入 state */
-    private var pendingTmdbMeta: DetailTmdbInfo? = null
-
     /** 详情加载出的完整 VodInfo，收藏/历史记录都以它为载体 */
     private var lastVodInfo: VodInfo? = null
     private var historyFactory: (() -> VodInfo)? = null
@@ -144,108 +102,6 @@ class DetailViewModel : ViewModel() {
     private var pendingResumePosition = 0L
     private var pendingResumeEpisode = -1
     private var pendingResumeSource = -1
-
-    /** 演员头像缓存：movie:id / tv:id -> cast，避免重试重复请求 */
-    private val tmdbCastCache = HashMap<String, List<DetailTmdbCast>>()
-
-    /** 沉浸背景缓存：movie:id / tv:id -> 剧照 url 列表 */
-    private val tmdbAmbientCache = HashMap<String, Pair<List<String>, List<String>>>()
-    private val linkedDetailCache = HashMap<String, DetailInfo>()
-
-    /** 拉详情页沉浸背景：backdrops w1280，取 8 张轮换 */
-    private fun loadTmdbAmbient(info: DetailTmdbInfo) {
-        val key = "${if (info.isMovie) "movie" else "tv"}:${info.tmdbId}"
-        tmdbAmbientCache[key]?.let { (portrait, landscape) ->
-            _state.update { it.copy(tmdbAmbient = portrait, tmdbAmbientLandscape = landscape) }
-            return
-        }
-        viewModelScope.launch {
-            try {
-                val images = if (info.isMovie) {
-                    com.github.tvbox.osc.mobile.tmdb.TmdbApi.getMovieImages(info.tmdbId, allLanguages = true)
-                } else {
-                    com.github.tvbox.osc.mobile.tmdb.TmdbApi.getTvImages(info.tmdbId, allLanguages = true)
-                }
-                // 竖屏优先海报轮换：
-                // 海报（匹配海报 + posters 前 4）不足 2 张再退回背景图
-                val paths = LinkedHashSet<String>()
-                fun add(path: String?) {
-                    if (!path.isNullOrEmpty()) paths.add(path)
-                }
-                add(info.posterPath)
-                images.posters.forEach { img ->
-                    if (paths.size >= 4) return@forEach
-                    add(img.filePath)
-                }
-                if (paths.size < 2) {
-                    images.backdrops.forEach { img ->
-                        if (paths.size >= 4) return@forEach
-                        add(img.filePath)
-                    }
-                }
-                val urls = paths.map { com.github.tvbox.osc.mobile.tmdb.TmdbApi.getImageUrl(it, "w1280") }
-                    .filter { it.isNotEmpty() }
-                // 横屏：横版剧照铺满（backdrops 前 6 张），没有横图再用竖版海报兜底
-                val landscape = images.backdrops.asSequence()
-                    .mapNotNull { it.filePath?.takeIf { p -> p.isNotEmpty() } }
-                    .distinct().take(6)
-                    .map { com.github.tvbox.osc.mobile.tmdb.TmdbApi.getImageUrl(it, "w1280") }
-                    .filter { it.isNotEmpty() }
-                    .toList()
-                    .ifEmpty { urls }
-                tmdbAmbientCache[key] = urls to landscape
-                if (_state.value.tmdb?.tmdbId == info.tmdbId) {
-                    _state.update { it.copy(tmdbAmbient = urls, tmdbAmbientLandscape = landscape) }
-                }
-            } catch (_: Exception) {
-                // 背景拉不到就保持普通底色
-            }
-        }
-    }
-
-    private fun loadTmdbCast(info: DetailTmdbInfo) {
-        val key = "${if (info.isMovie) "movie" else "tv"}:${info.tmdbId}"
-        tmdbCastCache[key]?.let { cached ->
-            _state.update { it.copy(tmdbCast = cached) }
-            return
-        }
-        viewModelScope.launch {
-            try {
-                val credits = if (info.isMovie) {
-                    com.github.tvbox.osc.mobile.tmdb.TmdbApi.getMovieCredits(info.tmdbId)
-                } else {
-                    com.github.tvbox.osc.mobile.tmdb.TmdbApi.getTvCredits(info.tmdbId)
-                }
-                val cast = credits.cast.take(12).map {
-                    DetailTmdbCast(it.id, it.name, it.profilePath)
-                }
-                tmdbCastCache[key] = cast
-                if (_state.value.tmdb?.tmdbId == info.tmdbId) {
-                    _state.update { it.copy(tmdbCast = cast) }
-                }
-            } catch (_: Exception) {
-                // 头像条拉不到就保持为空，左下角回退快照卡
-            }
-        }
-    }
-
-    /** 详情加载后按保存的匹配补全 TMDB 信息（决定「剧情」Tab 是否显示） */
-    private fun tmdbInfoFor(sourceKey: String, vodId: String, requestedId: String?): DetailTmdbInfo? {
-        pendingTmdbMeta?.let { return it }
-        if (!com.github.tvbox.osc.mobile.tmdb.TmdbApi.isConfigured) return null
-        if (!TmdbStore.integrationEnabled) return null
-        if (!TmdbStore.isSourceMatchEnabled(sourceKey)) return null
-        val saved = TmdbStore.getSavedMatch(sourceKey, vodId)
-            ?: requestedId?.takeIf { it != vodId }?.let { TmdbStore.getSavedMatch(sourceKey, it) }
-            ?: return null
-        return DetailTmdbInfo(
-            tmdbId = saved.tmdbId,
-            isMovie = saved.isMovie,
-            title = saved.title,
-            posterPath = saved.posterPath,
-            logoPath = saved.logoPath,
-        )
-    }
 
     /** 对应 TV 关闭临时 DetailActivity；原页面及其播放状态保持在原位。 */
     fun cancelOpening(): Boolean {
@@ -259,7 +115,6 @@ class DetailViewModel : ViewModel() {
     }
 
     fun close() {
-        episodeMetaJob?.cancel()
         ++detailRequestId
         ++playRequestId
         resolvingTarget = null
@@ -308,7 +163,6 @@ class DetailViewModel : ViewModel() {
         requestedAutoplay: Boolean? = null,
     ) {
         val historyApi = RoomDataManger.currentHistoryApi()
-        episodeMetaJob?.cancel()
         val requestId = ++detailRequestId
         detailJob?.cancel()
         ++playRequestId
@@ -381,7 +235,7 @@ class DetailViewModel : ViewModel() {
                 val record = PlaybackHistory.read(historyApi, resolvedSourceKey, vId)
                 if (requestId != detailRequestId) return@launch
                 val target = record?.let {
-                    com.github.tvbox.osc.mobile.ui.tmdb.HistoryResume(historyApi, it).target(playSources)
+                    HistoryResume(historyApi, it).target(playSources)
                 }
                 val fallback = playSources.indexOfFirst { it.flag == resumeFlag }
                 val resumeSource = target?.first ?: fallback.coerceAtLeast(0)
@@ -416,22 +270,9 @@ class DetailViewModel : ViewModel() {
                         sourceIndex = resumeSource,
                         // 选中态只代表已经实际交给播放器的线路/集；自动播放成功后由 play() 写入。
                         episodeIndex = -1,
-                        episodeMeta = emptyList(),
-                        tmdb = tmdbInfoFor(
-                            resolvedSourceKey,
-                            vId,
-                            vodId.takeIf { resolvedSourceKey == sourceKey },
-                        ),
                     )
                 }
-                // 有匹配时拉演员头像（播放器左下角头像条，取前 12 个）+ 沉浸背景剧照
-                _state.value.tmdb?.let {
-                    loadTmdbCast(it)
-                    loadTmdbAmbient(it)
-                }
                 loadLinkedDisplayDetail(resumeSource)
-                // 每集 TMDB 元数据按线路匹配
-                ensureEpisodeMeta()
                 checkFavorite()
                 _openingItem.value = null
                 onReady?.invoke()
@@ -616,15 +457,12 @@ class DetailViewModel : ViewModel() {
                 episodeIndex = selectedEpisode.takeIf { episode ->
                     episode >= 0 && episode < it.sources[index].episodes.size
                 } ?: -1,
-                episodeMeta = emptyList(),
                 qualities = emptyList(),
                 qualityIndex = 0,
                 displayInfo = null,
             )
         }
         loadLinkedDisplayDetail(index)
-        // 换线路重新对齐每集元数据，缓存 key 包含线路名
-        ensureEpisodeMeta()
         // 内置推送的两条线路只是同一地址的播放方式，切换时直接重试当前集。
         if (previous.info?.sourceKey == "push_fallback" && previous.episodeIndex >= 0 &&
             (previous.inlinePlay != null || previous.resolving)) {
@@ -703,7 +541,7 @@ class DetailViewModel : ViewModel() {
 
     fun toggleEpisodeLayout() {
         val state = _state.value
-        val next = state.episodeDisplayMode.next(state.hasTmdbEpisodeText)
+        val next = state.episodeDisplayMode.next()
         Hawk.put(EPISODE_DISPLAY_MODE_KEY, next.name)
         _state.update { it.copy(episodeDisplayMode = next) }
     }
@@ -895,9 +733,6 @@ class DetailViewModel : ViewModel() {
         val expiresAtMs = PlayUrlExpiry.computeExpiresAtMs(candidateUrls, System.currentTimeMillis())
         val subtitles = com.github.tvbox.osc.mobile.data.parseExternalSubtitles(result)
         val request = PlayRequest(
-            segmentMedia = _state.value.tmdb?.let {
-                SegmentMedia(it.tmdbId, it.isMovie, sourceInfo.sourceKey, playSource, sourceInfo.name, episodeIndex)
-            },
             historyApi = sourceInfo.historyApi,
             historyEntry = createHistory?.invoke()?.apply { recordEpisode(playSource, episodeIndex) },
             title = "${sourceInfo.name} · ${episode.name}",
@@ -1064,7 +899,6 @@ class DetailViewModel : ViewModel() {
                         }
                         val pushSource = ApiConfig.get().getSource(sourceInfo.sourceKey)?.takeIf { it.isPush }
                             ?: ApiConfig.get().pushSourceBean
-                        pendingTmdbMeta = null
                         _state.value = DetailUiState(phase = LoadPhase.Loading, episodeDisplayMode = _state.value.episodeDisplayMode)
                         fetch(pushSource.key, pushUrl, pushSource.name, openingItem = VodItem(
                             id = pushUrl, name = sourceInfo.name, pic = sourceInfo.pic, note = "",
@@ -1259,25 +1093,6 @@ class DetailViewModel : ViewModel() {
         action = action,
     )
 
-    private fun ensureEpisodeMeta() {
-        episodeMetaJob?.cancel()
-        val detail = _state.value
-        val tmdb = detail.tmdb?.takeUnless { it.isMovie } ?: return
-        val source = detail.currentSource ?: return
-        val generation = detailRequestId
-        episodeMetaJob = viewModelScope.launch {
-            try {
-                val titles = loadEpisodeMetadata(tmdb.tmdbId, source, detail.info?.name.orEmpty())
-                if (generation == detailRequestId && _state.value.currentSource === source) {
-                    _state.update { it.copy(episodeMeta = titles) }
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                android.util.Log.w("DetailVM", "TMDB episode metadata unavailable for TV ${tmdb.tmdbId}", error)
-            }
-        }
-    }
 }
 
 private const val EPISODE_DISPLAY_MODE_KEY = "detailEpisodeDisplayMode"

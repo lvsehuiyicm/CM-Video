@@ -372,7 +372,7 @@ private fun NavigationRoot(
         }
     }
 
-    SettingsGroup("更多", footer = "主导航只出现在主页面。全屏播放、短剧播放和二级页面继续使用各自的导航方式。") {
+    SettingsGroup("更多", footer = "主导航只出现在主页面。全屏播放和二级页面继续使用各自的导航方式。") {
         val sections = listOf(NavSection.ACTIONS, NavSection.SAVED)
         sections.forEachIndexed { index, entry ->
             SettingsRow(

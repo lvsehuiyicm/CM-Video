@@ -72,7 +72,7 @@ data class ThemeConfig(
     val navLabels: Boolean = true,
     val navigation: NavigationConfig = NavigationConfig(),
     val navigationPresets: List<SavedNavigationPreset> = emptyList(),
-    /** 短剧（红橙）与直播全屏面板（蓝）保留各自品牌色；关闭后统一用强调色 */
+    /** 直播全屏面板（蓝）等保留各自品牌色；关闭后统一用强调色 */
     val brandColors: Boolean = true,
     /** 最近用过的自定义颜色，新的在前 */
     val customColors: List<Int> = emptyList(),

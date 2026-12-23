@@ -324,7 +324,7 @@ class NavigationAppearanceTest {
             NavigationItem("home", "首页", Icons.Outlined.Home, Icons.Rounded.Home),
             NavigationItem("channel", "频道", Icons.Outlined.LiveTv, Icons.Rounded.LiveTv),
             NavigationItem("settings", "设置", Icons.Outlined.Settings, Icons.Rounded.Settings),
-        ) + listOf("推荐", "日历", "短剧", "计算器").map { label ->
+        ) + listOf("推荐", "日历", "剧场", "计算器").map { label ->
             NavigationItem("ext:" + label, label, Icons.Outlined.StarBorder, Icons.Rounded.Star)
         }
         config = NavigationConfig(enabled = true, maxVisibleItems = 7, material = NavMaterial.SOLID,

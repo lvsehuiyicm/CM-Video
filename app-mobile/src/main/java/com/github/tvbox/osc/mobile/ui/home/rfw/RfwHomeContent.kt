@@ -2,7 +2,6 @@
 
 package com.github.tvbox.osc.mobile.ui.home.rfw
 
-import com.github.tvbox.osc.mobile.tmdb.TmdbStore
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.blur
@@ -187,11 +186,9 @@ data class RfwHostOptions(
     val avoidNavRail: Boolean = true,
     /** 缩略图用的小尺寸渲染：逻辑尺寸不变，按比例降低像素密度 */
     val renderScale: Float = 1f,
-    /** 允许为轮播去 TMDB 查素材（预览、录缩略图时关掉，免得白跑网络） */
-    val allowTmdb: Boolean = true,
     /**
      * 首页首次加载中：state 是 [RfwSkeleton] 生成的占位数据，占位海报和文字画成呼吸的骨架，
-     * 不查 TMDB、不取色、不拉分区。
+     * 不取色、不拉分区。
      */
     val booting: Boolean = false,
 )
@@ -354,7 +351,7 @@ private fun RfwHomeViewport(
     }
     LaunchedEffect(showCategory) { currentCallbacks.onSubPage(showCategory) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { currentCallbacks.onSubPage(false) } }
-    // 只有首页本身在前台可见时才拦截返回键；进 TMDB 详情覆盖层或切到别的页面时放行，
+    // 只有首页本身在前台可见时才拦截返回键；切到别的页面时放行，
     // 避免把压在下面的二级分类页静默关掉、退出详情后直接回到首页。
     val homeVisible = LocalRfwHomeVisible.current
     androidx.activity.compose.BackHandler(enabled = showCategory && homeVisible) {
@@ -393,20 +390,7 @@ private fun RfwHomeViewport(
     }
     var paletteRequest by remember { mutableStateOf(0) }
 
-    // 轮播的 TMDB 素材：TMDB 集成和自动刮削都开着、而且主题里用到了 TMDB 字段才去查
-    val tmdbFlags = RfwTmdbFlags.read()
-    val themeUsesTmdb = remember(compiled) { RfwTmdbFlags.usedBy(compiled.theme.source) }
-    val tmdbActive = tmdbFlags.enabled && options.allowTmdb && themeUsesTmdb && !options.booting
-    // 本地已有的素材在第一次组合时就带上：冷启动第一帧就是 TMDB 横图，不会先出站源海报再换
-    // （素材文件在界面挂载时已经预读进内存，这里只是查表）
-    var tmdbArt by remember(compiled, state.sourceKey, tmdbActive) {
-        val initial = if (tmdbActive && state.recommend.isNotEmpty()) {
-            state.recommend.mapNotNull { vod -> RfwTmdbArtStore.cached(vod, state.sourceKey)?.let { vod.id to it } }.toMap()
-        } else emptyMap()
-        mutableStateOf(initial)
-    }
-    fun heroImage(vod: com.github.tvbox.osc.mobile.data.VodItem): String =
-        tmdbArt[vod.id]?.hero?.takeIf { it.isNotBlank() } ?: vod.pic
+    fun heroImage(vod: com.github.tvbox.osc.mobile.data.VodItem): String = vod.pic
 
     fun setImmersiveIndex(index: Int, force: Boolean = false) {
         val recommend = currentState.recommend
@@ -437,22 +421,6 @@ private fun RfwHomeViewport(
             setImmersiveIndex(immersive.index.coerceIn(0, state.recommend.size - 1), force = true)
         }
     }
-    // 素材是异步到的：主视觉换成 TMDB 横图后重新取色
-    LaunchedEffect(tmdbArt) {
-        val vod = state.recommend.getOrNull(immersive.index) ?: return@LaunchedEffect
-        val url = heroImage(vod)
-        if (url.isNotBlank() && url != immersive.imageUrl) setImmersiveIndex(immersive.index, force = true)
-    }
-    LaunchedEffect(compiled, state.recommend, state.sourceKey, tmdbActive) {
-        if (!tmdbActive || state.recommend.isEmpty()) {
-            tmdbArt = emptyMap()
-            return@LaunchedEffect
-        }
-        val sourceKey = state.sourceKey
-        tmdbArt = state.recommend.mapNotNull { vod -> RfwTmdbArtStore.cached(vod, sourceKey)?.let { vod.id to it } }.toMap()
-        RfwTmdbArtStore.load(sourceKey, state.recommend) { vod, art -> tmdbArt = tmdbArt + (vod.id to art) }
-    }
-
     val schemeColors = RfwSchemeColors(
         primary = scheme.primary.argb(),
         onPrimary = scheme.onPrimary.argb(),
@@ -526,14 +494,8 @@ private fun RfwHomeViewport(
     }
 
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), propagateMinConstraints = true) {
-        val displayArt = remember(tmdbArt, TmdbStore.logoLocks) {
-            tmdbArt.mapValues { (_, art) ->
-                val path = TmdbStore.lockedLogo(art.tmdbId, art.isMovie)
-                if (path == null) art else art.copy(logo = com.github.tvbox.osc.mobile.tmdb.TmdbApi.getImageUrl(path, "w500"))
-            }
-        }
-        val data = remember(state, refresh.holding, immersive, schemeColors, width, height, compiled, displayArt, tmdbFlags, showCategory, skin, options.booting) {
-            mapOf("home" to RfwHomeData.build(refresh.shown(state), compiled.theme.name, width, height, immersive, schemeColors, displayArt, tmdbFlags, showCategory, skin, options.booting))
+        val data = remember(state, refresh.holding, immersive, schemeColors, width, height, compiled, showCategory, skin, options.booting) {
+            mapOf("home" to RfwHomeData.build(refresh.shown(state), compiled.theme.name, width, height, immersive, schemeColors, showCategory, skin, options.booting))
         }
         // 骨架的呼吸：一个共享的进度，占位色块和文字条在绘制阶段读它，不触发重组
         val skeletonPulse = if (options.booting) {
@@ -597,7 +559,6 @@ private fun RfwHomeViewport(
                 onSurfaceVariant = scheme.onSurfaceVariant,
                 hazeState = hazeState,
                 homeVisible = LocalRfwHomeVisible.current && !categoryActive,
-                allowTrailerPreview = tmdbActive && TmdbStore.trailerAutoplayEnabled && options.inspector == null,
             ),
             LocalRfwScrollHost provides RfwScrollHost(
                 gridState = gridState,

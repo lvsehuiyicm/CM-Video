@@ -155,7 +155,7 @@ class MobilePlayResolverTest {
         assertEquals("https://correct.example/watch", backend.sniffed.single().url)
     }
 
-    @Test fun extensionTypesReceiveConfigurationFlagAndCanReturnProxyWebPages() = runBlocking {
+    @Test fun extensionTypesReceiveConfigurationFlagAndCanReturnProxyPages() = runBlocking {
         for (type in listOf(2, 3)) {
             val parser = MobilePlayResolver.Parser("插件", "Custom", type)
             val backend = Backend().apply {

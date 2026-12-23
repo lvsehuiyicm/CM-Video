@@ -36,7 +36,7 @@ class NavigationConfigTest {
             borderWidthDp = 1.5f, indicatorOpacity = .7f, indicatorInsetDp = 7, indicatorBorder = 2f,
             autoContrast = false, motion = NavMotion.LIVELY, haptics = false, animateIcons = false,
             swipeToSwitch = true, hideOnScroll = true, reselectScrollTop = true, quickAction = NavQuickAction.PUSH,
-            order = listOf("ext:zhuiju", "home", "channel", "settings"), hidden = setOf("shortDrama"),
+            order = listOf("ext:extra", "home", "channel", "settings"), hidden = setOf("extraTab"),
             overflow = setOf("settings"), itemOverrides = mapOf("home" to NavItemOverride("我的影院", "movie")),
             startupKey = "last",
         )
@@ -89,12 +89,12 @@ class NavigationConfigTest {
     @Test fun hiddenAndOverflowNeverMakeHomeOrSettingsUnreachable() {
         val result = normalizeNavigation(NavigationConfig(
             order = listOf(" home ", "home", "ext:later", "settings", "invalid/path", ""),
-            hidden = setOf("home", "settings", "channel", "shortDrama"),
+            hidden = setOf("home", "settings", "channel", "extraTab"),
             overflow = setOf("home", "settings", "channel", "ext:later"),
             startupKey = "channel",
         ))
         assertEquals(listOf("home", "ext:later", "settings"), result.order)
-        assertEquals(setOf("channel", "shortDrama"), result.hidden)
+        assertEquals(setOf("channel", "extraTab"), result.hidden)
         assertEquals(setOf("settings", "ext:later"), result.overflow)
         assertEquals("", result.startupKey)
     }

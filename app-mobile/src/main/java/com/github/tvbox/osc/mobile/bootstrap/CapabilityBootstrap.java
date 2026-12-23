@@ -9,7 +9,7 @@ import android.util.Base64;
 import com.github.tvbox.osc.mobile.BuildConfig;
 import com.github.tvbox.osc.mobile.security.NativeIdentity;
 import com.github.tvbox.osc.mobile.plugins.PluginPackageInstaller;
-import com.github.tvbox.osc.mobile.plugins.manager.PluginCompatibility;
+import com.github.tvbox.osc.mobile.plugins.PluginCompatibility;
 
 import org.json.JSONArray;
 import org.json.JSONObject;

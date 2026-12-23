@@ -201,7 +201,6 @@ fun DiyPreviewWorkspace(
                     callbacks = model.callbacks(),
                     inspector = if (inspect) onInspect else null,
                     modifier = Modifier.fillMaxSize(),
-                    allowTmdb = model.useReal,
                 )
             }
             if (compiled == null) {

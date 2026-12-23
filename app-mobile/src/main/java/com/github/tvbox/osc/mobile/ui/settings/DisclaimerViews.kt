@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /*
- * 免责声明的展示：设置页弹窗和首次启动条款页共用一套条款卡片。
+ * 免责声明的展示：首次启动条款页的条款卡片。
  * 每条一张浅底卡片：左侧彩色小图标说明这条讲什么，标题 + 正文；最后是确认说明。
  */
 
@@ -116,23 +116,6 @@ private fun DisclaimerFooterNote() {
         Icon(Icons.Rounded.TaskAlt, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(10.dp))
         Text(Disclaimer.FOOTER, fontSize = 12.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = scheme.onSurface)
-    }
-}
-
-/** 设置页里的免责声明弹窗 */
-@Composable
-internal fun DisclaimerDialog(onDismiss: () -> Unit) {
-    SettingsFormDialog(
-        icon = Icons.Rounded.Gavel,
-        iconColor = SettingsTint.Brown,
-        title = Disclaimer.TITLE,
-        subtitle = Disclaimer.LEAD,
-        confirmText = "我知道了",
-        dismissText = null,
-        onConfirm = onDismiss,
-        onDismiss = onDismiss,
-    ) {
-        DisclaimerClauseList()
     }
 }
 

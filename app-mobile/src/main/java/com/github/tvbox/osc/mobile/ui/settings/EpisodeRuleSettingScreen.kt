@@ -41,7 +41,7 @@ fun EpisodeRuleSettingScreen(onBack: () -> Unit) {
     SettingsPage(
         title = "集号匹配规则",
         onBack = onBack,
-        intro = "从集名里认出这是第几集，弹幕匹配和 TMDB 每集信息都靠它。自定义规则排最前，命中就用；没命中再走预制规则，最后还有一步自动清洗兜底。",
+        intro = "从集名里认出这是第几集，弹幕匹配靠它。自定义规则排最前，命中就用；没命中再走预制规则，最后还有一步自动清洗兜底。",
     ) {
         SettingsGroup(
             title = "自定义规则",

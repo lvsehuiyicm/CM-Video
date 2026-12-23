@@ -164,11 +164,6 @@ object LocalBackupManager {
                         }
                     }
                     store.rebindPreferences()
-                    // A restored queue is historical, not a new instruction to mutate a real account.
-                    // Store the fence in the restored namespace. If this fails, roll everything back.
-                    if (backup.preferences["Hawk2"].orEmpty().keys.any { it.startsWith("trakt_") || it == "zhuiju_follows" } &&
-                        !DefaultHawkFacade(HawkBuilder(store.context)).put("trakt_reconcile_after_restore", true))
-                        throw IOException("无法保存 Trakt 恢复状态，正在还原原有数据")
                 }
                 completed = true
                 backup.summary

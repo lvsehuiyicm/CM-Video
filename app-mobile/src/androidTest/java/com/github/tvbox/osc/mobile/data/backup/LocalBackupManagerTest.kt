@@ -125,7 +125,7 @@ class LocalBackupManagerTest {
     @Test fun navigationCustomizationAndSavedPresetsSurviveTheRealEncryptedBackup() {
         val navigation = NavigationConfig(enabled = true, layout = NavLayout.SPLIT,
             glass = NavGlass(refraction = .83f, dispersion = .05f), darkGlass = NavGlass(transmission = .23f),
-            order = listOf("home", "ext:zhuiju", "settings"), hidden = setOf("shortDrama"),
+            order = listOf("home", "ext:extra", "settings"), hidden = setOf("extraTab"),
             overflow = setOf("settings"), startupKey = "last")
         val theme = ThemeConfig(navigation = navigation,
             navigationPresets = listOf(SavedNavigationPreset("my-glass", "我的夜间玻璃", navigation)))

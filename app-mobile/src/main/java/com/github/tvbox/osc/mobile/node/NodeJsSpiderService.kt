@@ -18,7 +18,7 @@ object NodeJsSpiderService {
                 .getField("INSTANCE").get(null) as NodePlugin
         }
     }
-    private fun requireEngine(): NodePlugin = engine ?: throw NodeSpiderException("尚未安装 Node 插件，请到插件管理中自行安装")
+    private fun requireEngine(): NodePlugin = engine ?: throw NodeSpiderException("Node 运行环境未就绪，请重启应用")
     val state: StateFlow<NodeServiceState> get() = engine?.state ?: unavailable
     val serverBaseUrl: String get() = engine?.serverBaseUrl.orEmpty()
     var onToast: ((String) -> Unit)?
