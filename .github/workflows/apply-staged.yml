@@ -1,0 +1,72 @@
+name: Apply staged
+
+on:
+  workflow_dispatch:
+    inputs:
+      tarball_url:
+        description: Staged tarball URL
+        required: true
+        type: string
+        default: https://muse.ai/files/1334128339793343/1695977081619435/g94yanrah6ge3g93pjjg8tre/cm-video-run5.tar.gz
+      sha256:
+        description: Expected SHA-256
+        required: true
+        type: string
+        default: 737b9d14147127ef79b6ccc9a7b28821f14bb940e2cb6abefe992a63e4a232fd
+      commit_message:
+        description: Commit message
+        required: true
+        type: string
+        default: "CM Video 0.0.4 编译修复"
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download, verify and apply incremental staged tree
+        env:
+          TARBALL_URL: ${{ inputs.tarball_url }}
+          EXPECTED_SHA256: ${{ inputs.sha256 }}
+          COMMIT_MESSAGE: ${{ inputs.commit_message }}
+        run: |
+          set -euxo pipefail
+          curl -fL --retry 3 -o /tmp/staged.tar.gz "$TARBALL_URL"
+          echo "$EXPECTED_SHA256  /tmp/staged.tar.gz" | sha256sum -c -
+          rm -rf /tmp/staged && mkdir -p /tmp/staged
+          tar -xzf /tmp/staged.tar.gz -C /tmp/staged
+          find /tmp/staged -maxdepth 2 -print | sort | head -100
+          du -sh /tmp/staged
+          SRC=/tmp/staged
+          if [ -d /tmp/staged/run5 ]; then SRC=/tmp/staged/run5; fi
+          if [ -d /tmp/staged/cm-video-run5 ]; then SRC=/tmp/staged/cm-video-run5; fi
+          echo "SRC=$SRC"
+          ls -la "$SRC"
+          rsync -a --exclude '.git/' --exclude '.github/workflows/' "$SRC"/ ./
+          if [ -f deletions.txt ]; then
+            while IFS= read -r p || [ -n "$p" ]; do
+              case "$p" in ''|'#'*) continue;; esac
+              case "$p" in /*|*..*) echo "refusing unsafe deletion path: $p"; exit 1;; esac
+              rm -rf -- "$p"
+            done < deletions.txt
+          fi
+          rm -f .github/workflows/apply-staged.yml
+          rm -rf run2 run3 run4 run5 cm-video-run5
+          chmod +x gradlew || true
+          test -f .github/workflows/build.yml
+          grep -q 'video-0.0.4' .github/workflows/build.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git status --porcelain > /tmp/status.txt
+          cat /tmp/status.txt
+          test -s /tmp/status.txt
+          git commit -m "$COMMIT_MESSAGE"
+          git push origin HEAD:main
+          git log -1 --oneline
