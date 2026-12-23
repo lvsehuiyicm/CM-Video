@@ -115,17 +115,6 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="${deepLinkScheme}" />
             </intent-filter>
-            <!-- Production OAuth uses this verified HTTPS link. The matching
-                 assetlinks.json lives at the domain root, outside /Koreplay-site/. -->
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:scheme="https"
-                    android:host="ingriddaleusag-dotcom.github.io"
-                    android:path="/Koreplay-site/trakt/callback/" />
-            </intent-filter>
         </activity>
 
         <activity

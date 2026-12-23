@@ -51,7 +51,7 @@ object PipController {
         val sourceView: () -> View? = { null },
     )
 
-    private const val ACTION_CONTROL = "com.koreplay.mobile.pip.CONTROL"
+    private const val ACTION_CONTROL = "com.cmvideo.app.pip.CONTROL"
     private const val EXTRA_COMMAND = "command"
     private const val CMD_PREV = 1
     private const val CMD_TOGGLE = 2

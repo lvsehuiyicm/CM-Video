@@ -37,23 +37,23 @@ def productPackageVersionCode = { String productVersion ->
     }
     code.intValue()
 }
-def debugPackageVersionCode = providers.gradleProperty('mobileVersionCode').map { it.toInteger() }.orElse(19)
+def debugPackageVersionCode = providers.gradleProperty('mobileVersionCode').map { it.toInteger() }.orElse(1)
 
 android {
     compileSdk 37
     namespace 'com.github.tvbox.osc.mobile'
     defaultConfig {
         missingDimensionStrategy 'playbackEngine', 'media3'
-        applicationId 'com.koreplay.mobile'
+        applicationId 'com.cmvideo.app'
         targetSdk 28
-        versionName '1.6.0'
+        versionName '0.0.1'
         versionCode productPackageVersionCode(versionName)
         buildConfigField 'String', 'HOST_COMPONENT_VERSION', '"' + hostComponentVersion + '"'
         buildConfigField 'int', 'HOST_COMPONENT_VERSION_CODE', hostComponentVersionCode.toString()
         multiDexEnabled true
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         // 外部回调链接 koreplay://（OAuthCallbackActivity）；debug 包用 koreplay-debug，和正式包同时安装不冲突
-        manifestPlaceholders = [deepLinkScheme: 'koreplay']
+        manifestPlaceholders = [deepLinkScheme: 'cmvideo']
     }
 
     packaging {
@@ -81,6 +81,18 @@ android {
                 v1SigningEnabled true
                 v2SigningEnabled true
             }
+        }
+    }
+
+    signingConfigs {
+        cmvideo {
+            storeFile file('cmvideo.p12')
+            storePassword 'cmvideo'
+            keyAlias 'cmvideo'
+            keyPassword 'cmvideo'
+            storeType 'PKCS12'
+            v1SigningEnabled true
+            v2SigningEnabled true
         }
     }
 
@@ -211,13 +223,12 @@ android {
             externalNativeBuild.cmake.arguments "-DNODE_RUNNER_STAGE=${layout.buildDirectory.get().asFile.absolutePath.replace('\\', '/')}/generated/node-runner/debug"
             // debug 包没有插件拆分：源码里 ext/<id> 目录下的扩展全部加载
             def extensionRoot = file('src/main/java/com/github/tvbox/osc/mobile/ext')
-            def debugExtensions = (extensionRoot.listFiles()?.findAll { it.isDirectory() && new File(it, 'PluginEntry.kt').isFile() }*.name ?: []).sort().join(',')
+            def debugExtensions = (extensionRoot.listFiles()?.findAll { it.isDirectory() && it.name != 'demo' && new File(it, 'PluginEntry.kt').isFile() }*.name ?: []).sort().join(',')
             buildConfigField 'String', 'DEBUG_EXTENSIONS', '"' + debugExtensions + '"'
             minifyEnabled false
-            // debug 独立包名，和正式包共存，上机验证不用卸载正式版
-            applicationIdSuffix '.debug'
-            versionNameSuffix '.debug'
-            manifestPlaceholders.deepLinkScheme = 'koreplay-debug'
+            // CM Video 全内置版：界面/播放器/运行环境/扩展全部打进一个包，不装插件
+            signingConfig signingConfigs.cmvideo
+            manifestPlaceholders.deepLinkScheme = 'cmvideo'
         }
         release {
             externalNativeBuild.cmake.arguments "-DNODE_RUNNER_STAGE=${layout.buildDirectory.get().asFile.absolutePath.replace('\\', '/')}/generated/node-runner/release"
@@ -265,7 +276,7 @@ androidComponents {
         tasks.matching { it.name == "merge${taskSuffix}JniLibFolders" }.configureEach {
             dependsOn "externalNativeBuild${taskSuffix}"
         }
-        def fileName = "Koreplay_Mobile_${variant.buildType}-${variant.flavorName}.apk"
+        def fileName = "cm-video-0.0.1-${variant.flavorName}.apk"
         variant.outputs.forEach { output ->
             if (variant.buildType == 'debug') {
                 output.versionCode.set(debugPackageVersionCode)

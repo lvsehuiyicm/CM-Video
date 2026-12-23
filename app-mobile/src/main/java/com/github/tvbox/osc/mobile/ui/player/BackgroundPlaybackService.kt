@@ -359,11 +359,11 @@ internal class BackgroundPlaybackService : Service() {
         private const val TAG = "BackgroundPlaybackSvc"
         private const val CHANNEL_ID = "background_playback"
         private const val NOTIFICATION_ID = 2101
-        private const val ACTION_START = "com.koreplay.mobile.playback.START"
-        private const val ACTION_TOGGLE = "com.koreplay.mobile.playback.TOGGLE"
-        private const val ACTION_NEXT = "com.koreplay.mobile.playback.NEXT"
-        private const val ACTION_PREVIOUS = "com.koreplay.mobile.playback.PREVIOUS"
-        private const val ACTION_STOP = "com.koreplay.mobile.playback.STOP"
+        private const val ACTION_START = "com.cmvideo.app.playback.START"
+        private const val ACTION_TOGGLE = "com.cmvideo.app.playback.TOGGLE"
+        private const val ACTION_NEXT = "com.cmvideo.app.playback.NEXT"
+        private const val ACTION_PREVIOUS = "com.cmvideo.app.playback.PREVIOUS"
+        private const val ACTION_STOP = "com.cmvideo.app.playback.STOP"
 
         private val stateLock = Any()
         private val lifecycle = BackgroundServiceStateMachine()

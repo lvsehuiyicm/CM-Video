@@ -157,7 +157,7 @@ fun interface PlaybackListener {
 class PlaySourcePreference(val sourceKey: String, val sourceName: String)
 
 /**
- * 外部回调链接：`koreplay://<host>/...`（debug 包为 `koreplay-debug://`）。
+ * 外部回调链接：`cmvideo://<host>/...`（debug 包为 `cmvideo://`）。
  * 外部浏览器授权、网页唤起 App 等场景用；本体收到后按 [host] 分给登记它的扩展。
  * [handle] 在主线程调用，返回 true 表示已处理；耗时工作自己切线程。
  */
@@ -166,9 +166,9 @@ class DeepLinkHandler(
     val handle: (android.net.Uri) -> Boolean,
 )
 
-/** 本体接收回调链接用的 scheme：正式包 koreplay，debug 包 koreplay-debug（两者可同时安装） */
+/** 本体接收回调链接用的 scheme：正式包 koreplay，debug 包 cmvideo（两者可同时安装） */
 fun deepLinkScheme(context: android.content.Context): String =
-    if (context.packageName.endsWith(".debug")) "koreplay-debug" else "koreplay"
+    if (context.packageName.endsWith(".debug")) "cmvideo" else "cmvideo"
 
 /** 扩展登记的全部内容；界面插件按需读取 */
 class ExtensionRegistry {

@@ -162,7 +162,7 @@ internal fun traktCallbackAllowed(raw: String): Boolean {
             val expected = java.net.URI(TraktConfig.REDIRECT_URI)
             uri.host.equals(expected.host, true) && uri.port in listOf(-1, 443) && uri.rawPath == expected.rawPath
         }
-        uri.scheme.equals("koreplay", true) || uri.scheme.equals("koreplay-debug", true) ->
+        uri.scheme.equals("cmvideo", true) || uri.scheme.equals("cmvideo", true) ->
             uri.host.equals("trakt", true) && uri.port == -1 && uri.rawPath == "/callback"
         else -> false
     }

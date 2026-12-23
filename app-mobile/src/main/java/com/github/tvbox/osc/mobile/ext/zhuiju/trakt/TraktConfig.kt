@@ -17,17 +17,17 @@ import com.orhanobut.hawk.Hawk
 object TraktConfig {
 
     /** 已获批的 Production 应用；不要替换成 Development 应用的 Client ID。 */
-    const val DEFAULT_CLIENT_ID = "3OWylGMIcUjtlc-Ho8m1T4wUH3ySLcgPT3aLHsIkXn0"
+    const val DEFAULT_CLIENT_ID = ""
 
     /** 正式版通过已验证的 HTTPS App Link 接收；静态回调页为旧版和开发版提供返回入口。 */
-    const val REDIRECT_URI = "https://ingriddaleusag-dotcom.github.io/Koreplay-site/trakt/callback/"
+    const val REDIRECT_URI = "cmvideo://trakt/callback"
 
     /** 浏览器授权页所在的域名 */
     const val AUTH_BASE = "https://auth.trakt.tv"
 
     const val API_BASE = "https://api.trakt.tv"
 
-    const val USER_AGENT = "Koreplay/1.0 (Android)"
+    const val USER_AGENT = "CM Video/0.0.1 (Android)"
 
     private const val KEY_CLIENT_ID = "trakt_client_id"
     private const val KEY_API_PROXY = "trakt_api_proxy"

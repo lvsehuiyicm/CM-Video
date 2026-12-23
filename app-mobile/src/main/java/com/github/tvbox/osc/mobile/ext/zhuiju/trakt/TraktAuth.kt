@@ -59,7 +59,7 @@ sealed interface TraktAuthState {
  *
  * 主流程：外部浏览器 + 授权码 + PKCE（S256），不用 Client Secret。
  *   App 打开 auth.trakt.tv/oauth/authorize → 用户登录、允许 → Trakt 跳到网站回调页 →
- *   回调页跳 koreplay://trakt/callback?code&state → 本体 OAuthCallbackActivity → MainActivity →
+ *   回调页跳 cmvideo://trakt/callback?code&state → 本体 OAuthCallbackActivity → MainActivity →
  *   [handleCallback] 校验 state，用 code + code_verifier 换令牌。
  * 备选：设备码（电视盒子、浏览器跳不回来时）。
  *
@@ -127,7 +127,7 @@ object TraktAuth {
         newAttempt()
         val verifier = randomToken(64)
         val challenge = base64Url(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)))
-        // 回调页按前缀决定跳 koreplay-debug:// 还是 koreplay://
+        // 回调页按前缀决定跳 cmvideo:// 还是 cmvideo://
         val prefix = if (context.packageName.endsWith(".debug")) "kd." else "kr."
         val state = prefix + randomToken(18)
         savePending(verifier, state)
@@ -147,7 +147,7 @@ object TraktAuth {
         }
     }
 
-    /** 本体分发的 koreplay://trakt/... 回调 */
+    /** 本体分发的 cmvideo://trakt/... 回调 */
     fun handleCallback(uri: Uri): Boolean {
         if (!traktCallbackAllowed(uri.toString())) return false
         complete(uri.getQueryParameter("code"), uri.getQueryParameter("state"), uri.getQueryParameter("error"), uri.getQueryParameter("error_description"))
