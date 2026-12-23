@@ -1,0 +1,56 @@
+name: Apply staged tarball
+on:
+  workflow_dispatch:
+    inputs:
+      tarball_url:
+        description: Staged tarball URL
+        required: true
+        type: string
+      sha256:
+        description: Expected SHA256
+        required: true
+        type: string
+      commit_message:
+        description: Commit message
+        required: true
+        type: string
+permissions:
+  contents: write
+  actions: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download, verify and apply staged tarball
+        env:
+          TARBALL_URL: ${{ inputs.tarball_url }}
+          EXPECTED_SHA256: ${{ inputs.sha256 }}
+          COMMIT_MESSAGE: ${{ inputs.commit_message }}
+        run: |
+          set -euo pipefail
+          curl -fsSL "$TARBALL_URL" -o /tmp/staged.tar.gz
+          echo "$EXPECTED_SHA256  /tmp/staged.tar.gz" | sha256sum -c -
+          mkdir -p /tmp/staged
+          tar -xzf /tmp/staged.tar.gz -C /tmp/staged
+          SRC=/tmp/staged
+          if [ -d /tmp/staged/run4 ]; then SRC=/tmp/staged/run4; fi
+          if [ -d /tmp/staged/run3 ]; then SRC=/tmp/staged/run3; fi
+          if [ -d /tmp/staged/run2 ]; then SRC=/tmp/staged/run2; fi
+          echo "Applying from $SRC"
+          ls -la "$SRC"
+          rsync -a --delete --exclude '.git/' --exclude '.github/workflows/' "$SRC"/ ./
+          rm -rf run2 run3 run4
+          rm -f .github/workflows/apply-staged.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "$COMMIT_MESSAGE"
+          git push origin HEAD:main
+      - name: Trigger Build APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build.yml --ref main
