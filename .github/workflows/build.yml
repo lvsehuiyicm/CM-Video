@@ -55,13 +55,13 @@ jobs:
           ./gradlew :app-mobile:tasks --stacktrace
       - name: Compile guard with OLLVM
         env:
-          KOREPLAY_ROOT: ${{ github.workspace }}
+          KOREPLAY_REPO_ROOT: ${{ github.workspace }}
         run: |
           bash tools/ci/build-guard-ollvm.sh "arm64-v8a,armeabi-v7a"
           echo "KOREPLAY_OLLVM_ABIS=arm64-v8a,armeabi-v7a" >> "$GITHUB_ENV"
       - name: Build universal debug APK
         env:
-          KOREPLAY_ROOT: ${{ github.workspace }}
+          KOREPLAY_REPO_ROOT: ${{ github.workspace }}
         run: |
           ./gradlew :app-mobile:assembleUniversalDebug --stacktrace
       - name: Collect APKs
