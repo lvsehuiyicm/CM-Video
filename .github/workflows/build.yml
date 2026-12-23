@@ -1,0 +1,55 @@
+name: Build APKs
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install SDK packages
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+      - name: Build phone and TV debug APKs
+        run: |
+          chmod +x gradlew
+          ./gradlew :app-mobile:assembleDebug :app-tv:assembleDebug --stacktrace
+      - name: Collect APKs
+        run: |
+          mkdir -p dist
+          cp app-mobile/build/outputs/apk/debug/*.apk dist/CM-Video-phone-0.0.1-debug.apk
+          cp app-tv/build/outputs/apk/debug/*.apk dist/CM-Video-tv-0.0.1-debug.apk
+          ls -lh dist
+          sha256sum dist/*.apk | tee dist/SHA256SUMS.txt
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cm-video-apks
+          path: dist/*
+          if-no-files-found: error
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: video-0.0.1
+          name: CM Video 0.0.1
+          body: |
+            CM Video 0.0.1 全内置最小可用版（debug 签名）。
+            手机版与电视版共用同一套视频源与播放内核，零配置开箱即用。
+          files: |
+            dist/*.apk
+            dist/SHA256SUMS.txt
