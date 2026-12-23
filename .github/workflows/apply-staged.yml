@@ -61,6 +61,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git status --short | head -n 200
+          git status --short > /tmp/status.txt; head -n 200 /tmp/status.txt
           git commit -m "$COMMIT_MESSAGE"
           git push origin HEAD:main
