@@ -30,6 +30,12 @@ jobs:
       - name: Install SDK packages
         run: |
           sdkmanager --sdk_root="$ANDROID_SDK_ROOT" "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.2.13676358" "ndk;29.0.14206865" "cmake;3.22.1"
+      - name: Build local Python wheels
+        run: |
+          mkdir -p build/pywheels
+          python -m pip install --upgrade pip wheel setuptools
+          python -m pip wheel --no-deps -w build/pywheels "jsonpath==0.82.2"
+          ls -lh build/pywheels
       - name: Build universal debug APK
         run: |
           chmod +x gradlew
