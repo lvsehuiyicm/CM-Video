@@ -53,7 +53,7 @@ fun ApiEditDialog(
     }
 
     fun submit() {
-        nameError = if (name.isBlank()) "给这条线路起个名字，方便在列表里认出来" else null
+        nameError = null // 名字不写自动补全（文件名/域名）
         urlError = if (url.isBlank()) "填写接口链接，或者选择一个本地配置文件" else null
         if (nameError == null && urlError == null) {
             onConfirm(name.trim(), url.trim())
@@ -83,9 +83,8 @@ fun ApiEditDialog(
             label = "线路名称",
             value = name,
             onValueChange = { name = it; nameError = null },
-            placeholder = "例如：家里用的",
+            placeholder = "不写自动补全",
             error = nameError,
-            required = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
         )
         androidx.compose.foundation.layout.Column {

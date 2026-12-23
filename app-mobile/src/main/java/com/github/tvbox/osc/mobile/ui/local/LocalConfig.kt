@@ -2,6 +2,7 @@ package com.github.tvbox.osc.mobile.ui.local
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -58,6 +59,40 @@ object LocalConfig {
     fun display(api: String): String =
         if (isLocal(api)) "本地 · " + Uri.decode(api.removePrefix("clan://localhost/").removePrefix("file://")) else api
 
+    /**
+     * 选文件/选文件夹的系统选择器（照 Pro 的做法）：定位到内部存储根、
+     * 露出「内部存储」入口；选文件不带 CATEGORY_OPENABLE（部分 vivo 系统带了选不了）。
+     */
+    fun documentIntent(): Intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+        type = "*/*"
+        putExtra("android.provider.extra.SHOW_ADVANCED", true)
+        putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri())
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+    }
+
+    fun treeIntent(): Intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+        putExtra("android.provider.extra.SHOW_ADVANCED", true)
+        putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri())
+        addFlags(
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+        )
+    }
+
+    private fun initialUri(): Uri = DocumentsContract.buildDocumentUri(
+        "com.android.externalstorage.documents", "primary:",
+    )
+
+    /** 把选择器给的授权持久化，重启后还能认这个路径。 */
+    fun takePersistable(context: Context, uri: Uri) {
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        }
+    }
+
     /** content:// → 真实路径，解析失败返回 null */
     fun fromContentUri(context: Context, uri: Uri): String? = runCatching {
         when {
@@ -94,11 +129,36 @@ object LocalConfig {
                 }
                 "$volume/${parts[1]}"
             }
-            "com.android.providers.downloads.documents" ->
-                if (docId.startsWith("raw:")) docId.removePrefix("raw:") else dataColumn(context, uri)
+            "com.android.providers.downloads.documents" -> when {
+                docId.startsWith("raw:") -> docId.removePrefix("raw:")
+                docId.startsWith("msf:") -> dataColumn(context, uri)
+                else -> dataColumn(context, uri) ?: downloadsPath(context, docId)
+            }
+            "com.android.providers.media.documents" -> mediaPath(context, docId) ?: dataColumn(context, uri)
             else -> dataColumn(context, uri)
         }
     }
+
+    private fun downloadsPath(context: Context, docId: String): String? = runCatching {
+        val id = docId.toLongOrNull() ?: return null
+        val uri = android.content.ContentUris.withAppendedId(
+            Uri.parse("content://downloads/public_downloads"), id,
+        )
+        dataColumn(context, uri)
+    }.getOrNull()
+
+    private fun mediaPath(context: Context, docId: String): String? = runCatching {
+        val parts = docId.split(":", limit = 2)
+        if (parts.size != 2) return null
+        val collection = when (parts[0]) {
+            "image" -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            "video" -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            "audio" -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+            else -> return null
+        }
+        val id = parts[1].toLongOrNull() ?: return null
+        dataColumn(context, android.content.ContentUris.withAppendedId(collection, id))
+    }.getOrNull()
 
     private fun dataColumn(context: Context, uri: Uri): String? = runCatching {
         context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)?.use { c ->

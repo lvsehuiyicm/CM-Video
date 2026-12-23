@@ -24,6 +24,7 @@ import java.security.MessageDigest
 object LocalScriptSourceStore {
     private const val STORAGE_KEY = "koreplay_local_script_sources"
     private const val FOLDER_KEY = "cmvideo_imported_source_folders"
+    private const val FOLDER_ALIAS_KEY = "cmvideo_folder_aliases"
     private const val CUSTOM_CONFIG_NAME = "自定义站源"
     private val gson = Gson()
 
@@ -38,6 +39,9 @@ object LocalScriptSourceStore {
         val ext: String? = null,
         val header: String? = null,
         val sourceId: String? = null,
+        /** 来源：folder 文件夹 / single 单源 / managed 托管目录 / http 自定义站源 */
+        val origin: String? = null,
+        val folderPath: String? = null,
     )
 
     data class SyncResult(
@@ -67,16 +71,104 @@ object LocalScriptSourceStore {
         return folders.filter { folder ->
             val root = canonicalPathOf(folder).trimEnd(File.separatorChar)
             paths.any { it.startsWith(root + File.separatorChar) }
-        }.map { it.name.ifBlank { it.absolutePath } }
+        }.map { folderDisplayName(it) }
     }
 
     fun managedDirectory(): File = File(Environment.getExternalStorageDirectory(), LocalConfigSources.SCRIPT_DIRECTORY)
 
     fun records(): List<Record> {
         val raw = Hawk.get(STORAGE_KEY, "[]") ?: "[]"
-        return runCatching {
+        val list = runCatching {
             gson.fromJson(raw, Array<Record>::class.java)?.toList().orEmpty()
         }.getOrDefault(emptyList())
+        // 老记录没有 origin，按路径推断来源，文件夹/单源才能分开显示
+        val folders = importedFolders().map { canonicalPathOf(it).trimEnd(File.separatorChar) }
+        val managedRoot = canonicalPathOf(managedDirectory()).trimEnd(File.separatorChar)
+        return list.map { record ->
+            if (record.origin != null) record else {
+                val path = record.path.takeIf { it.isNotBlank() }?.let { canonicalPathOf(File(it)) }
+                when {
+                    path == null -> record.copy(origin = "http")
+                    folders.any { path.startsWith(it + File.separatorChar) } -> record.copy(
+                        origin = "folder",
+                        folderPath = importedFolders().firstOrNull {
+                            path.startsWith(canonicalPathOf(it).trimEnd(File.separatorChar) + File.separatorChar)
+                        }?.absolutePath,
+                    )
+                    path.startsWith(managedRoot + File.separatorChar) -> record.copy(origin = "managed")
+                    else -> record.copy(origin = "single")
+                }
+            }
+        }
+    }
+
+    fun folderDisplayName(folder: File): String =
+        folderAliases()[folder.absolutePath]?.takeIf { it.isNotBlank() }
+            ?: folder.name.ifBlank { folder.absolutePath }
+
+    private fun folderAliases(): Map<String, String> =
+        (Hawk.get(FOLDER_ALIAS_KEY, "") ?: "").split('\n').mapNotNull { line ->
+            val parts = line.split('\t', limit = 2)
+            if (parts.size == 2 && parts[0].isNotBlank()) parts[0] to parts[1] else null
+        }.toMap()
+
+    /** 文件夹改名只改显示名，不动磁盘文件夹。名字为空恢复文件夹原名。 */
+    @Synchronized
+    fun renameFolder(folder: File, name: String) {
+        val aliases = folderAliases().toMutableMap()
+        if (name.isBlank()) aliases.remove(folder.absolutePath) else aliases[folder.absolutePath] = name.trim()
+        Hawk.put(FOLDER_ALIAS_KEY, aliases.entries.joinToString("\n") { it.key + "\t" + it.value })
+    }
+
+    fun folderRecords(folder: File): List<Record> {
+        val root = canonicalPathOf(folder).trimEnd(File.separatorChar)
+        return records().filter {
+            it.origin == "folder" && (it.folderPath == folder.absolutePath ||
+                (it.path.isNotBlank() && canonicalPathOf(File(it.path)).startsWith(root + File.separatorChar)))
+        }
+    }
+
+    /** 单源类：单选 py/js + 托管目录脚本 + HTTP 自定义站源 */
+    fun singleRecords(): List<Record> = records().filter { it.origin != "folder" }
+
+    /**
+     * 删除一个文件夹接口：只删登记和它扫出的源记录，原文件夹和原文件不动。
+     * 返回剩余源总数。
+     */
+    @Synchronized
+    fun removeFolder(folder: File): Int {
+        val root = canonicalPathOf(folder).trimEnd(File.separatorChar)
+        val remainingFolders = importedFolders().filter { it.absolutePath != folder.absolutePath }
+        Hawk.put(FOLDER_KEY, remainingFolders.joinToString("\n") { it.absolutePath })
+        renameFolder(folder, "")
+        val kept = records().filterNot {
+            it.origin == "folder" && (it.folderPath == folder.absolutePath ||
+                (it.path.isNotBlank() && canonicalPathOf(File(it.path)).startsWith(root + File.separatorChar)))
+        }
+        if (kept.isEmpty()) {
+            Hawk.put(STORAGE_KEY, "[]")
+            File(managedDirectory(), LocalConfigSources.SCRIPT_CATALOG_NAME).delete()
+        } else {
+            saveRecords(kept)
+            rebuildAggregate(kept)
+        }
+        return kept.size
+    }
+
+    /** 删除一条源记录，只删记录，永不删原文件。返回剩余源总数，-1=没找到。 */
+    @Synchronized
+    fun deleteRecordOnly(id: String): Int {
+        val current = records()
+        if (current.none { it.id == id }) return -1
+        val kept = current.filterNot { it.id == id }
+        if (kept.isEmpty()) {
+            Hawk.put(STORAGE_KEY, "[]")
+            File(managedDirectory(), LocalConfigSources.SCRIPT_CATALOG_NAME).delete()
+        } else {
+            saveRecords(kept)
+            rebuildAggregate(kept)
+        }
+        return kept.size
     }
 
     /**
@@ -127,7 +219,7 @@ object LocalScriptSourceStore {
         for ((canonical, file) in byCanonical) {
             if (canonical in matched) continue
             val ext = extension(file.name) ?: continue
-            kept += newRecord(file, ext, digest(canonical), kept)
+            kept += newRecord(file, ext, digest(canonical), kept, origin = "managed")
             added++
         }
 
@@ -154,8 +246,8 @@ object LocalScriptSourceStore {
     @Synchronized
     fun importFolder(directory: File): Int {
         if (!directory.isDirectory) return 0
-        val folders = (Hawk.get(FOLDER_KEY, "") ?: "").split('\n').filter { it.isNotBlank() }.toMutableSet()
-        folders += directory.absolutePath
+        val folders = importedFolders().map { it.absolutePath }.toMutableList()
+        if (directory.absolutePath !in folders) folders += directory.absolutePath
         Hawk.put(FOLDER_KEY, folders.joinToString("\n"))
         return syncFolder(directory).added
     }
@@ -170,8 +262,16 @@ object LocalScriptSourceStore {
         if (!file.isFile) return -1
         val current = records().toMutableList()
         val canonical = canonicalPathOf(file)
-        if (current.any { it.path.isNotBlank() && canonicalPathOf(File(it.path)) == canonical }) return 0
-        current += newRecord(file, ext, digest(canonical), current)
+        val existing = current.indexOfFirst { it.path.isNotBlank() && canonicalPathOf(File(it.path)) == canonical }
+        if (existing >= 0) {
+            if (current[existing].origin != "single") {
+                current[existing] = current[existing].copy(origin = "single", folderPath = null)
+                saveRecords(current)
+                rebuildAggregate(current)
+            }
+            return 0
+        }
+        current += newRecord(file, ext, digest(canonical), current, origin = "single")
         saveRecords(current)
         rebuildAggregate(current)
         return 1
@@ -202,7 +302,7 @@ object LocalScriptSourceStore {
         for (file in files) {
             if (canonicalPathOf(file) in known) continue
             val ext = extension(file.name) ?: continue
-            current += newRecord(file, ext, digest(canonicalPathOf(file)), current)
+            current += newRecord(file, ext, digest(canonicalPathOf(file)), current, origin = "folder", folderPath = directory.absolutePath)
             added++
         }
         if (added > 0) {
@@ -248,7 +348,7 @@ object LocalScriptSourceStore {
                     }
                     val target = File(directory, old?.let { File(it.path).name } ?: uniqueFileName(directory, input.name))
                     Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-                    old?.copy(sourceId = sourceId) ?: newRecord(target, ext, sourceId, merged)
+                    old?.copy(sourceId = sourceId) ?: newRecord(target, ext, sourceId, merged, origin = "managed")
                 } finally { temp.delete() }
             }.getOrNull() ?: continue
             val index = merged.indexOfFirst { it.id == record.id }
@@ -284,6 +384,7 @@ object LocalScriptSourceStore {
             siteType = siteType,
             ext = ext?.trim()?.takeIf { it.isNotBlank() },
             header = header?.trim()?.takeIf { it.isNotBlank() },
+            origin = "http",
         )
         val index = merged.indexOfFirst { it.id == record.id || it.key == record.key || it.apiUrl == cleanUrl }
         if (index >= 0) merged[index] = record else merged += record
@@ -409,13 +510,21 @@ object LocalScriptSourceStore {
         Hawk.put(STORAGE_KEY, "[]")
         // 文件夹登记一并清掉，否则下次同步又把已清除的文件夹源加回来
         Hawk.put(FOLDER_KEY, "")
+        Hawk.put(FOLDER_ALIAS_KEY, "")
         managedDirectory().deleteRecursively()
         return changed
     }
 
     fun isAggregate(url: String): Boolean = url.trim() == aggregateApi()
 
-    private fun newRecord(file: File, extension: String, sourceId: String, existing: List<Record>): Record {
+    private fun newRecord(
+        file: File,
+        extension: String,
+        sourceId: String,
+        existing: List<Record>,
+        origin: String? = null,
+        folderPath: String? = null,
+    ): Record {
         val path = file.absolutePath
         val baseId = digest(path).take(16)
         val type = extension.lowercase()
@@ -442,6 +551,8 @@ object LocalScriptSourceStore {
             path = path,
             type = type,
             sourceId = sourceId,
+            origin = origin,
+            folderPath = folderPath,
         )
     }
 

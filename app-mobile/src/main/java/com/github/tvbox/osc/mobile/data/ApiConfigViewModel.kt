@@ -32,7 +32,7 @@ sealed interface ApiStatus {
 }
 
 /** 一条已保存的接口，存储格式同 core：名字 + 制表符 + 地址 */
-data class ApiLine(val name: String, val url: String, val raw: String) {
+data class ApiLine(val name: String, val url: String, val raw: String, val kind: String = "online") {
     val isNode: Boolean get() = NodeJsApiStore.isNodeUrl(url)
 }
 
@@ -58,8 +58,38 @@ class ApiConfigViewModel : ViewModel() {
     fun refresh() {
         _activeUrl.value = Hawk.get(HawkConfig.API_URL, "")
         _lines.value = readLines().map {
-            ApiLine(HistoryHelper.getApiLineName(it), HistoryHelper.getApiLineUrl(it), it)
+            val url = HistoryHelper.getApiLineUrl(it)
+            ApiLine(HistoryHelper.getApiLineName(it), url, it, kindOf(url))
         }
+    }
+
+    /** 接口分类：online 在线 / local 本地包 / single 单源。旁路存，不改 core 的名字+地址格式。 */
+    fun kindOf(url: String): String {
+        kindTags()[url]?.let { return it }
+        return if (url.startsWith("clan://") || url.startsWith("file://")) "local" else "online"
+    }
+
+    private fun kindTags(): Map<String, String> =
+        (Hawk.get("cmvideo_api_kinds", "") ?: "").split('\n').mapNotNull { line ->
+            val parts = line.split('\t', limit = 2)
+            if (parts.size == 2 && parts[0].isNotBlank()) parts[0] to parts[1] else null
+        }.toMap()
+
+    private fun setKindTag(url: String, kind: String?) {
+        val tags = kindTags().toMutableMap()
+        if (kind == null) tags.remove(url) else tags[url] = kind
+        Hawk.put("cmvideo_api_kinds", tags.entries.joinToString("\n") { it.key + "\t" + it.value })
+    }
+
+    /** 名字没写自动补：本地文件用文件名，在线用域名。 */
+    fun autoName(name: String, url: String): String {
+        if (name.isNotBlank()) return name.trim()
+        val clean = url.trim()
+        val local = com.github.tvbox.osc.mobile.ui.local.LocalConfig.fromApi(clean)
+        if (local != null) return local.nameWithoutExtension.ifBlank { "本地接口" }
+        val host = runCatching { java.net.URI(clean).host }.getOrNull()
+        if (!host.isNullOrBlank()) return host
+        return clean.substringAfterLast('/').substringBefore('?').ifBlank { "接口" }
     }
 
     /** 批量导入本地 py/js，并生成聚合的“自定义站源”接口。 */
@@ -150,6 +180,66 @@ class ApiConfigViewModel : ViewModel() {
             } else {
                 onDone()
             }
+        }
+    }
+
+    /** 切到聚合接口（文件夹/单源行点一下用）。 */
+    fun activateAggregate(activity: Activity, onDone: () -> Unit = {}) {
+        ensureCustomSourceLine(preservePosition = true)
+        activate(activity, LocalScriptSourceStore.aggregateApi(), onDone)
+    }
+
+    /** 删除一个文件夹接口，只删登记和源记录，不动原文件夹。 */
+    fun removeFolderInterface(activity: Activity, folder: java.io.File, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            val remaining = withContext(Dispatchers.IO) { LocalScriptSourceStore.removeFolder(folder) }
+            afterAggregateShrink(activity, remaining, onDone)
+        }
+    }
+
+    /** 删除一条单源，只删记录，不动原文件。 */
+    fun deleteSingleRecord(activity: Activity, id: String, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val remaining = withContext(Dispatchers.IO) { LocalScriptSourceStore.deleteRecordOnly(id) }
+            if (remaining < 0) {
+                onDone(false)
+                return@launch
+            }
+            afterAggregateShrink(activity, remaining) { onDone(true) }
+        }
+    }
+
+    fun renameFolderInterface(folder: java.io.File, name: String) {
+        LocalScriptSourceStore.renameFolder(folder, name)
+        if (LocalScriptSourceStore.records().isNotEmpty()) ensureCustomSourceLine(preservePosition = true)
+        refresh()
+    }
+
+    /** 聚合源变少后：还有源就刷新聚合线，没源了移除聚合线并切到下一条。 */
+    private fun afterAggregateShrink(activity: Activity, remaining: Int, onDone: () -> Unit) {
+        val aggregateUrl = LocalScriptSourceStore.aggregateApi()
+        if (remaining > 0) {
+            ensureCustomSourceLine(preservePosition = true)
+            if (_activeUrl.value == aggregateUrl) activate(activity, aggregateUrl, onDone) else {
+                refresh(); onDone()
+            }
+            return
+        }
+        val wasActive = _activeUrl.value == aggregateUrl
+        val linesLeft = readLines().filter { HistoryHelper.getApiLineUrl(it) != aggregateUrl }
+        Hawk.put(HawkConfig.API_LINE_LIST, ArrayList(linesLeft))
+        refresh()
+        if (!wasActive) {
+            onDone(); return
+        }
+        val next = linesLeft.firstOrNull()?.let { HistoryHelper.getApiLineUrl(it) }
+        if (next.isNullOrBlank()) {
+            Hawk.put(HawkConfig.API_URL, "")
+            ApiConfig.get().clearNodeSites()
+            refresh()
+            onDone()
+        } else {
+            activate(activity, next, onDone)
         }
     }
 
@@ -301,14 +391,16 @@ class ApiConfigViewModel : ViewModel() {
         name: String,
         url: String,
         activity: Activity,
+        kind: String? = null,
         onDone: () -> Unit,
     ) {
+        val finalName = autoName(name, url)
         val wasActive = original != null && original.url == _activeUrl.value
         if (original != null && original.url != url && original.isNode && NodeJsApiStore.isNodeUrl(url)) {
             NodeJsApiStore.setCacheDurationMinutes(url, NodeJsApiStore.cacheDurationMinutes(original.url))
         }
         writeLines { list ->
-            val line = HistoryHelper.buildApiLine(name, url)
+            val line = HistoryHelper.buildApiLine(finalName, url)
             if (original == null) {
                 list.removeAll { HistoryHelper.getApiLineUrl(it) == url }
                 list.add(0, line)
@@ -317,6 +409,10 @@ class ApiConfigViewModel : ViewModel() {
                 if (index >= 0) list[index] = line else list.add(0, line)
             }
         }
+        if (kind != null) setKindTag(url, kind)
+        else if (original != null && original.url != url) setKindTag(url, kindOf(original.url))
+        if (original != null && original.url != url) setKindTag(original.url, null)
+        refresh()
         if (original == null || wasActive) activate(activity, url, onDone) else onDone()
     }
 
@@ -363,6 +459,7 @@ class ApiConfigViewModel : ViewModel() {
     }
 
     fun remove(line: ApiLine, activity: Activity, onDone: () -> Unit) {
+        setKindTag(line.url, null)
         val remaining = mutableListOf<String>()
         writeLines { list ->
             list.remove(line.raw)
@@ -392,6 +489,8 @@ class ApiConfigViewModel : ViewModel() {
                 runCatching { NodeJsSpiderService.clearCache(activity, line.url) }
             }
         }
+        refresh()
+        onDone()
     }
 
     /** 拖拽排序，结果立即落盘 */

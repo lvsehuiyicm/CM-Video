@@ -74,9 +74,6 @@ internal fun rememberLegacyLocalConfigPicker(
         error = null
         scope.launch {
             try {
-                if (!LocalConfig.hasStoragePermission(context)) {
-                    throw IOException("存储权限已关闭，请重新授权后选择原文件。")
-                }
                 action()
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -88,18 +85,25 @@ internal fun rememberLegacyLocalConfigPicker(
         }
     }
 
-    val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) read(LocalConfigTarget.FILE) {
+    val documents = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = result.data?.data
+        if (uri != null) {
+            LocalConfig.takePersistable(context, uri)
+            read(LocalConfigTarget.FILE) {
             val config = withContext(Dispatchers.IO) {
                 val path = LocalConfig.fromContentUri(context, uri)
                     ?: throw IOException("读不到这个文件的真实路径，请从手机存储里选择原文件。")
                 linkedLocalConfig(File(path))
             }
             accept(config)
+            }
         }
     }
-    val folders = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) read(LocalConfigTarget.FOLDER) {
+    val folders = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = result.data?.data
+        if (uri != null) {
+            LocalConfig.takePersistable(context, uri)
+            read(LocalConfigTarget.FOLDER) {
             val found = withContext(Dispatchers.IO) {
                 val directory = LocalConfig.fromTreeUri(context, uri)
                     ?: throw IOException("读不到这个文件夹的真实路径，请从手机存储里选择原目录。")
@@ -110,13 +114,15 @@ internal fun rememberLegacyLocalConfigPicker(
                 val selected = withContext(Dispatchers.IO) { linkedLocalConfig(config.file, config.relativePath) }
                 accept(selected)
             } else candidates = found
+            }
         }
     }
 
     fun launchPicker(target: LocalConfigTarget) {
         error = null
         try {
-            if (target == LocalConfigTarget.FOLDER) folders.launch(null) else documents.launch(arrayOf("*/*"))
+            if (target == LocalConfigTarget.FOLDER) folders.launch(LocalConfig.treeIntent())
+            else documents.launch(LocalConfig.documentIntent())
         } catch (failure: ActivityNotFoundException) {
             error = LocalConfigLinkError(target, if (target == LocalConfigTarget.FOLDER) "未找到系统文件夹选择器。" else "未找到系统文件选择器。")
         } catch (failure: Exception) {
@@ -233,7 +239,8 @@ internal fun rememberLegacyLocalConfigPicker(
             if (!busy) {
                 error = null
                 permissionError = null
-                if (LocalConfig.hasStoragePermission(context)) launchPicker(target) else permissionTarget = target
+                // 先打开选择器选路径，读不到再引导授权，不在选之前拦人
+                launchPicker(target)
             }
         },
         busy = busy,
@@ -249,7 +256,7 @@ internal fun linkedLocalConfig(file: File, relativePath: String = file.name): Li
 
 /** Listing a folder must not reject unrelated entries because one Node package is incomplete. */
 private fun linkedLocalConfigCandidate(file: File, relativePath: String = file.name): LinkedLocalConfig {
-    if (!file.isFile || !file.canRead()) throw IOException("原文件不存在或无法读取，请重新选择。")
+    if (!file.isFile || !file.canRead()) throw IOException("原文件读不到，请开启文件访问权限后重新选择。")
     // The interface dispatcher uses the checksum entry; index.js is its implementation.
     val entry = if (file.name.equals("index.js", ignoreCase = true)) File(file.parentFile, "index.js.md5") else file
     val api = LocalConfig.toApi(entry)

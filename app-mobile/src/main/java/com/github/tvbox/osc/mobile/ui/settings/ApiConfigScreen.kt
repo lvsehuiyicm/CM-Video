@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Tune
@@ -131,6 +132,13 @@ fun ApiConfigScreen(
     var showEdit by remember { mutableStateOf(false) }
     var editKind by remember { mutableStateOf<ApiEditKind?>(null) }
     var pendingPermissionAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var selectedKind by remember { mutableStateOf(ApiKindTab.ONLINE) }
+    var localRevision by remember { mutableIntStateOf(0) }
+    var renamingFolder by remember { mutableStateOf<java.io.File?>(null) }
+    var renamingRecord by remember { mutableStateOf<LocalScriptSourceStore.Record?>(null) }
+    var deletingFolder by remember { mutableStateOf<java.io.File?>(null) }
+    var deletingRecord by remember { mutableStateOf<LocalScriptSourceStore.Record?>(null) }
+    var renameText by remember { mutableStateOf("") }
 
     fun openAdd(kind: ApiEditKind) {
         editing = null
@@ -175,6 +183,7 @@ fun ApiConfigScreen(
             if (switchedOrReloaded) {
                 onApplied()
             }
+            localRevision++
             if (showFeedback) {
                 Toast.makeText(context, formatScriptSyncMessage(result), Toast.LENGTH_SHORT).show()
             }
@@ -199,22 +208,24 @@ fun ApiConfigScreen(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { afterStoragePermission() }
 
-    /** 文件夹/单源都直接读原文件，先要文件访问权限，授权后接着打开选择器。 */
+    /** 先打开选择器选真实路径（照 Pro），选完读不到再引导开文件访问权限。 */
     fun requireStorage(action: () -> Unit) {
-        if (LocalConfig.hasStoragePermission(context)) {
-            action()
-        } else {
-            pendingPermissionAction = action
-            showScriptStoragePermission = true
-        }
+        action()
+    }
+
+    fun guideStoragePermission(retry: () -> Unit) {
+        pendingPermissionAction = retry
+        showScriptStoragePermission = true
     }
 
     // 单源接口：选单个 py/js/json 文件，直接读原文件不复制。
     // py/js 登记进自定义站源聚合；json 是单个配置文件，登记成一条本地接口线。
     val pickSingleSource = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val uri = result.data?.data
         if (uri != null) {
+            LocalConfig.takePersistable(context, uri)
             val file = LocalConfig.fromContentUri(context, uri)?.let { java.io.File(it) }
             when {
                 file == null -> Toast.makeText(
@@ -222,7 +233,10 @@ fun ApiConfigScreen(
                 ).show()
                 file.extension.lowercase() in setOf("py", "js") ->
                     vm.importSingleScriptFile(activity, file) { result ->
-                        if (result >= 0) onApplied()
+                        if (result >= 0) {
+                            localRevision++
+                            onApplied()
+                        }
                         Toast.makeText(
                             context,
                             when (result) {
@@ -238,7 +252,8 @@ fun ApiConfigScreen(
                     if (api == null) {
                         Toast.makeText(context, "这个文件不在手机存储目录中，请从手机存储里选择", Toast.LENGTH_SHORT).show()
                     } else {
-                        vm.save(null, file.nameWithoutExtension, api, activity) {
+                        vm.save(null, "", api, activity, kind = "single") {
+                            localRevision++
                             onApplied()
                             Toast.makeText(context, "已添加单源「${file.nameWithoutExtension}」，直接读原文件", Toast.LENGTH_SHORT).show()
                         }
@@ -259,12 +274,17 @@ fun ApiConfigScreen(
         Toast.makeText(context, if (url in incognitoApis) "已闭眼：这个接口不记播放历史" else "已睁眼：这个接口记播放历史", Toast.LENGTH_SHORT).show()
     }
     val pickSourceFolder = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocumentTree(),
-    ) { uri ->
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val uri = result.data?.data
         if (uri != null) {
+            LocalConfig.takePersistable(context, uri)
             val folder = LocalConfig.fromTreeUri(context, uri)
-            if (folder != null) {
+            if (folder != null && folder.listFiles() == null && !LocalConfig.hasStoragePermission(context)) {
+                guideStoragePermission { pickSourceFolder.launch(LocalConfig.treeIntent()) }
+            } else if (folder != null) {
                 vm.importFolderInterface(activity, folder) { added, total ->
+                    localRevision++
                     if (total > 0) onApplied()
                     Toast.makeText(
                         context,
@@ -304,28 +324,79 @@ fun ApiConfigScreen(
             SettingsTopIcon(Icons.Rounded.Refresh, "刷新本地 py/js 站源") { syncLocalScripts() }
         }
 
-        // 上面四个图标，和 Pro 版一样：在线接口/本地包接口/文件夹接口/单源接口，点哪个加哪个
+        // 上面四个图标一个颜色，点哪个哪个变色，下边只显示那个类的全部接口
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
-            ApiAddKindRow(
-                onOnline = { openAdd(ApiEditKind.ONLINE) },
-                onLocalPackage = { openAdd(ApiEditKind.LOCAL_PACKAGE) },
-                onFolder = { requireStorage { pickSourceFolder.launch(null) } },
-                onSingle = { requireStorage { pickSingleSource.launch(arrayOf("*/*")) } },
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { showCustomSourceDialog = true }) {
-                    Text("添加自定义站源（HTTP 单站）", fontSize = 13.sp)
+            ApiKindRow(selected = selectedKind, onSelect = { selectedKind = it })
+            Row(
+                Modifier.fillMaxWidth().padding(top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    selectedKind.label,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                if (selectedKind == ApiKindTab.ONLINE) {
+                    TextButton(onClick = { showCustomSourceDialog = true }) {
+                        Text("HTTP 单站", fontSize = 13.sp)
+                    }
+                }
+                Button(onClick = {
+                    when (selectedKind) {
+                        ApiKindTab.ONLINE -> openAdd(ApiEditKind.ONLINE)
+                        ApiKindTab.LOCAL -> openAdd(ApiEditKind.LOCAL_PACKAGE)
+                        ApiKindTab.FOLDER -> pickSourceFolder.launch(LocalConfig.treeIntent())
+                        ApiKindTab.SINGLE -> pickSingleSource.launch(LocalConfig.documentIntent())
+                    }
+                }) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("添加")
                 }
             }
         }
 
-        if (lines.isEmpty()) {
+        val aggregateUrl = LocalScriptSourceStore.aggregateApi()
+        val aggregateActive = activeUrl == aggregateUrl
+        val folders = remember(localRevision, lines) { LocalScriptSourceStore.importedFolders() }
+        val folderCounts = remember(localRevision, lines) {
+            folders.associate { it.absolutePath to LocalScriptSourceStore.folderRecords(it).size }
+        }
+        val singleRecords = remember(localRevision, lines) { LocalScriptSourceStore.singleRecords() }
+        val visibleLines = lines.filter { line ->
+            !LocalScriptSourceStore.isAggregate(line.url) && when (selectedKind) {
+                ApiKindTab.ONLINE -> line.kind == "online"
+                ApiKindTab.LOCAL -> line.kind == "local"
+                ApiKindTab.SINGLE -> line.kind == "single"
+                ApiKindTab.FOLDER -> false
+            }
+        }
+        val isEmpty = when (selectedKind) {
+            ApiKindTab.FOLDER -> folders.isEmpty()
+            ApiKindTab.SINGLE -> singleRecords.isEmpty() && visibleLines.isEmpty()
+            else -> visibleLines.isEmpty()
+        }
+        if (isEmpty) {
             SettingsEmpty(
                 icon = Icons.Outlined.Api,
-                title = "暂无接口配置",
-                detail = "点上面图标添加：在线接口、本地包接口、文件夹接口或单源接口",
-                action = "添加在线接口",
-                onAction = { openAdd(ApiEditKind.ONLINE) },
+                title = "暂无${selectedKind.label}",
+                detail = when (selectedKind) {
+                    ApiKindTab.ONLINE -> "点添加，填接口链接"
+                    ApiKindTab.LOCAL -> "点添加，选本地配置文件，直接读原文件"
+                    ApiKindTab.FOLDER -> "点添加，选文件夹，里边的 py/js 源直接读原文件夹"
+                    ApiKindTab.SINGLE -> "点添加，选单个 py/js/json 文件，直接读原文件"
+                },
+                action = "添加${selectedKind.label}",
+                onAction = {
+                    when (selectedKind) {
+                        ApiKindTab.ONLINE -> openAdd(ApiEditKind.ONLINE)
+                        ApiKindTab.LOCAL -> openAdd(ApiEditKind.LOCAL_PACKAGE)
+                        ApiKindTab.FOLDER -> pickSourceFolder.launch(LocalConfig.treeIntent())
+                        ApiKindTab.SINGLE -> pickSingleSource.launch(LocalConfig.documentIntent())
+                    }
+                },
                 modifier = Modifier.padding(top = 24.dp),
             )
         } else {
@@ -336,9 +407,59 @@ fun ApiConfigScreen(
                     .navigationBarsPadding()
                     .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
             ) {
-                SettingsIntro("点一下切换接口，眼睛闭上不记历史，按住手柄排序，更多操作在 ⋮ 菜单里。")
+                SettingsIntro("点一下切换接口，眼睛闭上不记历史，改名字、刷新、删除在 ⋮ 菜单里，删除只删接口不删原文件。")
                 Spacer(Modifier.height(12.dp))
-                lines.forEachIndexed { index, line ->
+                if (selectedKind == ApiKindTab.FOLDER) {
+                    folders.forEach { folder ->
+                        val count = folderCounts[folder.absolutePath] ?: 0
+                        LocalInterfaceCard(
+                            name = LocalScriptSourceStore.folderDisplayName(folder),
+                            subtitle = "$count 个源 · ${folder.absolutePath}",
+                            current = aggregateActive,
+                            folderIcon = true,
+                            onSelect = {
+                                vm.activateAggregate(activity) {
+                                    onApplied()
+                                    Toast.makeText(context, "已切换到文件夹接口", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onRename = {
+                                renameText = LocalScriptSourceStore.folderDisplayName(folder)
+                                renamingFolder = folder
+                            },
+                            onRefresh = { syncLocalScripts() },
+                            onDelete = { deletingFolder = folder },
+                            incognito = aggregateUrl in incognitoApis,
+                            onToggleIncognito = { toggleIncognito(aggregateUrl) },
+                        )
+                    }
+                }
+                if (selectedKind == ApiKindTab.SINGLE) {
+                    singleRecords.forEach { record ->
+                        LocalInterfaceCard(
+                            name = record.name,
+                            subtitle = record.path.ifBlank { record.apiUrl.orEmpty() },
+                            current = aggregateActive,
+                            folderIcon = false,
+                            onSelect = {
+                                vm.activateAggregate(activity) {
+                                    onApplied()
+                                    Toast.makeText(context, "已切换到单源接口", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onRename = {
+                                renameText = record.name
+                                renamingRecord = record
+                            },
+                            onRefresh = { syncLocalScripts() },
+                            onDelete = { deletingRecord = record },
+                            incognito = aggregateUrl in incognitoApis,
+                            onToggleIncognito = { toggleIncognito(aggregateUrl) },
+                        )
+                    }
+                }
+                visibleLines.forEachIndexed { visibleIndex, line ->
+                    val index = lines.indexOf(line)
                     val current = line.url == activeUrl
                     ApiConfigCard(
                         line = line,
@@ -347,38 +468,26 @@ fun ApiConfigScreen(
                             failedUrl = line.url
                             vm.apply(line, activity) {
                                 onApplied()
-                                val msg = if (LocalScriptSourceStore.isAggregate(line.url) && LocalScriptSourceStore.records().isEmpty()) {
-                                    "本地脚本目录已清空，已移除自定义站源"
-                                } else {
-                                    "已切换到\"${line.name}\""
-                                }
-                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "已切换到\"${line.name}\"", Toast.LENGTH_SHORT).show()
                             }
                         },
                         onEdit = {
-                            if (LocalScriptSourceStore.isAggregate(line.url)) {
-                                showCustomSourcesDialog = true
-                            } else {
-                                editing = line
-                                editKind = null
-                                showEdit = true
+                            editing = line
+                            editKind = null
+                            showEdit = true
+                        },
+                        onRefreshScripts = {
+                            failedUrl = line.url
+                            vm.apply(line, activity, force = true) {
+                                onApplied()
+                                Toast.makeText(context, "已刷新\"${line.name}\"", Toast.LENGTH_SHORT).show()
                             }
                         },
-                        onRefreshScripts = { syncLocalScripts() },
                         onCopy = {
                             clipboard.setText(AnnotatedString(line.url))
                             Toast.makeText(context, "已复制到剪贴板", Toast.LENGTH_SHORT).show()
                         },
-                        onDelete = {
-                            if (LocalScriptSourceStore.isAggregate(line.url)) {
-                                vm.removeCustomSources(activity) {
-                                    onApplied()
-                                    Toast.makeText(context, "已清除自定义站源", Toast.LENGTH_SHORT).show()
-                                }
-                            } else {
-                                deleting = line
-                            }
-                        },
+                        onDelete = { deleting = line },
                         onNodeCacheSettings = { cacheSettings = line },
                         incognito = line.url in incognitoApis,
                         onToggleIncognito = { toggleIncognito(line.url) },
@@ -387,7 +496,7 @@ fun ApiConfigScreen(
                             .graphicsLayer {
                                 if (index == draggingIndex) translationY = dragDelta
                             }
-                            .onSizeChanged { if (index == 0) cardHeight = it.height },
+                            .onSizeChanged { if (visibleIndex == 0) cardHeight = it.height },
                         dragHandle = {
                             Icon(
                                 Icons.Rounded.DragIndicator,
@@ -411,10 +520,12 @@ fun ApiConfigScreen(
                                                 } else {
                                                     0
                                                 }
-                                                val target = (index + steps).coerceIn(0, lines.lastIndex)
+                                                val targetVisible = (visibleIndex + steps)
+                                                    .coerceIn(0, visibleLines.lastIndex)
+                                                val target = lines.indexOf(visibleLines[targetVisible])
                                                 draggingIndex = -1
                                                 dragDelta = 0f
-                                                vm.move(index, target)
+                                                if (target >= 0) vm.move(index, target)
                                             },
                                             onDragCancel = {
                                                 draggingIndex = -1
@@ -439,7 +550,15 @@ fun ApiConfigScreen(
                 val target = editing
                 showEdit = false
                 failedUrl = url
-                vm.save(target, name, url, activity) {
+                vm.save(
+                    target, name, url, activity,
+                    kind = when {
+                        target != null -> null
+                        editKind == ApiEditKind.LOCAL_PACKAGE -> "local"
+                        editKind == ApiEditKind.ONLINE -> "online"
+                        else -> null
+                    },
+                ) {
                     onApplied()
                     Toast.makeText(
                         context,
@@ -560,7 +679,7 @@ fun ApiConfigScreen(
             onDismissRequest = { deleting = null },
             containerColor = scheme.surface,
             title = { Text("删除接口", color = scheme.onSurface) },
-            text = { Text("确定要删除接口\"${line.name}\"吗？", color = scheme.onSurfaceVariant) },
+            text = { Text("确定要删除接口\"${line.name}\"吗？只删接口记录，不删原文件。", color = scheme.onSurfaceVariant) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -578,6 +697,148 @@ fun ApiConfigScreen(
                 TextButton(onClick = { deleting = null }) { Text("取消") }
             },
         )
+        }
+    }
+
+    renamingFolder?.let { folder ->
+        BaseThemeOverlay {
+            val dialogScheme = MaterialTheme.colorScheme
+            AlertDialog(
+                onDismissRequest = { renamingFolder = null },
+                containerColor = dialogScheme.surface,
+                title = { Text("改名字", color = dialogScheme.onSurface) },
+                text = {
+                    Column {
+                        OutlinedTextField(
+                            value = renameText,
+                            onValueChange = { renameText = it },
+                            label = { Text("接口名字") },
+                            placeholder = { Text("不写用文件夹名") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(folder.absolutePath, fontSize = 12.sp, color = dialogScheme.onSurfaceVariant)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        vm.renameFolderInterface(folder, renameText)
+                        renamingFolder = null
+                        localRevision++
+                        Toast.makeText(context, "已改名字", Toast.LENGTH_SHORT).show()
+                    }) { Text("保存") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { renamingFolder = null }) { Text("取消") }
+                },
+            )
+        }
+    }
+
+    renamingRecord?.let { record ->
+        BaseThemeOverlay {
+            val dialogScheme = MaterialTheme.colorScheme
+            AlertDialog(
+                onDismissRequest = { renamingRecord = null },
+                containerColor = dialogScheme.surface,
+                title = { Text("改名字", color = dialogScheme.onSurface) },
+                text = {
+                    Column {
+                        OutlinedTextField(
+                            value = renameText,
+                            onValueChange = { renameText = it },
+                            label = { Text("接口名字") },
+                            placeholder = { Text("不写用文件名") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(record.path, fontSize = 12.sp, color = dialogScheme.onSurfaceVariant)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val fallback = java.io.File(record.path).nameWithoutExtension.ifBlank { record.name }
+                        vm.updateCustomSource(
+                            activity,
+                            record.copy(name = renameText.trim().ifBlank { fallback }),
+                        ) { ok ->
+                            if (ok) {
+                                localRevision++
+                                onApplied()
+                            }
+                            Toast.makeText(context, if (ok) "已改名字" else "改名字失败", Toast.LENGTH_SHORT).show()
+                        }
+                        renamingRecord = null
+                    }) { Text("保存") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { renamingRecord = null }) { Text("取消") }
+                },
+            )
+        }
+    }
+
+    deletingFolder?.let { folder ->
+        BaseThemeOverlay {
+            val dialogScheme = MaterialTheme.colorScheme
+            AlertDialog(
+                onDismissRequest = { deletingFolder = null },
+                containerColor = dialogScheme.surface,
+                title = { Text("删除文件夹接口", color = dialogScheme.onSurface) },
+                text = {
+                    Text(
+                        "确定要删除文件夹接口\"${LocalScriptSourceStore.folderDisplayName(folder)}\"吗？只删接口记录，原文件夹和原文件不动。",
+                        color = dialogScheme.onSurfaceVariant,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        deletingFolder = null
+                        vm.removeFolderInterface(activity, folder) {
+                            localRevision++
+                            onApplied()
+                            Toast.makeText(context, "已删除接口，原文件还在", Toast.LENGTH_SHORT).show()
+                        }
+                    }) { Text("删除", color = dialogScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { deletingFolder = null }) { Text("取消") }
+                },
+            )
+        }
+    }
+
+    deletingRecord?.let { record ->
+        BaseThemeOverlay {
+            val dialogScheme = MaterialTheme.colorScheme
+            AlertDialog(
+                onDismissRequest = { deletingRecord = null },
+                containerColor = dialogScheme.surface,
+                title = { Text("删除单源接口", color = dialogScheme.onSurface) },
+                text = {
+                    Text(
+                        "确定要删除单源\"${record.name}\"吗？只删接口记录，原文件不动。",
+                        color = dialogScheme.onSurfaceVariant,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        deletingRecord = null
+                        vm.deleteSingleRecord(activity, record.id) { ok ->
+                            if (ok) {
+                                localRevision++
+                                onApplied()
+                            }
+                            Toast.makeText(context, if (ok) "已删除接口，原文件还在" else "删除失败", Toast.LENGTH_SHORT).show()
+                        }
+                    }) { Text("删除", color = dialogScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { deletingRecord = null }) { Text("取消") }
+                },
+            )
         }
     }
 
@@ -748,35 +1009,35 @@ fun ApiConfigScreen(
     }
 }
 
+/** 四个接口类：在线 / 本地包 / 文件夹 / 单源 */
+enum class ApiKindTab(val key: String, val label: String) {
+    ONLINE("online", "在线接口"),
+    LOCAL("local", "本地包接口"),
+    FOLDER("folder", "文件夹接口"),
+    SINGLE("single", "单源接口"),
+}
+
 /**
- * 接口配置页上面四个添加入口（和 Pro 版源管理页一样）：圆形彩色图标 + 文字，
- * 在线接口填链接、本地包接口选配置文件、文件夹接口选文件夹、单源接口选单个 py/js/json。
+ * 上面四个图标一个颜色，点哪个哪个变色（青底白图），下边只显示那个类的全部接口。
+ * 本地包是收纳盒样子：白盖 + 白盒身 + 中间小把手。
  */
 @Composable
-private fun ApiAddKindRow(
-    onOnline: () -> Unit,
-    onLocalPackage: () -> Unit,
-    onFolder: () -> Unit,
-    onSingle: () -> Unit,
-) {
+private fun ApiKindRow(selected: ApiKindTab, onSelect: (ApiKindTab) -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val kinds = listOf(
-        ApiAddKind(Icons.Rounded.Link, "在线接口", SettingsTint.Blue, onOnline),
-        ApiAddKind(Icons.Rounded.Dns, "本地包接口", SettingsTint.Teal, onLocalPackage),
-        ApiAddKind(Icons.Rounded.FolderOpen, "文件夹接口", SettingsTint.Amber, onFolder),
-        ApiAddKind(Icons.Rounded.Description, "单源接口", SettingsTint.Purple, onSingle),
-    )
     SettingsSurface {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            kinds.forEach { kind ->
+            ApiKindTab.values().forEach { kind ->
+                val isSelected = kind == selected
+                val circleColor = if (isSelected) SettingsTint.Teal else scheme.surfaceVariant
+                val glyphColor = if (isSelected) Color.White else scheme.onSurfaceVariant
                 Column(
                     Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(14.dp))
-                        .clickable(onClick = kind.onClick)
+                        .clickable { onSelect(kind) }
                         .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -784,25 +1045,168 @@ private fun ApiAddKindRow(
                         Modifier
                             .size(52.dp)
                             .clip(CircleShape)
-                            .background(kind.color),
+                            .background(circleColor),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(kind.icon, contentDescription = kind.label, tint = Color.White, modifier = Modifier.size(26.dp))
+                        if (kind == ApiKindTab.LOCAL) {
+                            StorageBoxIcon(glyphColor = glyphColor, holeColor = circleColor)
+                        } else {
+                            Icon(
+                                when (kind) {
+                                    ApiKindTab.ONLINE -> Icons.Rounded.Link
+                                    ApiKindTab.FOLDER -> Icons.Rounded.FolderOpen
+                                    else -> Icons.Rounded.Description
+                                },
+                                contentDescription = kind.label,
+                                tint = glyphColor,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text(kind.label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = scheme.onSurface, maxLines = 1)
+                    Text(
+                        kind.label,
+                        fontSize = 13.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isSelected) SettingsTint.Teal else scheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
                 }
             }
         }
     }
 }
 
-private data class ApiAddKind(
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
-    val label: String,
-    val color: Color,
-    val onClick: () -> Unit,
-)
+/** 收纳盒图标：盖子 + 盒身 + 中间小把手 */
+@Composable
+private fun StorageBoxIcon(glyphColor: Color, holeColor: Color) {
+    Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                Modifier
+                    .width(28.dp)
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(glyphColor),
+            )
+            Spacer(Modifier.height(2.dp))
+            Box(
+                Modifier
+                    .width(24.dp)
+                    .height(16.dp)
+                    .clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp))
+                    .background(glyphColor),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier
+                        .width(9.dp)
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(holeColor),
+                )
+            }
+        }
+    }
+}
+
+/** 文件夹 / 单源行：改名字、刷新、删除（只删记录）都在 ⋮ 菜单里 */
+@Composable
+private fun LocalInterfaceCard(
+    name: String,
+    subtitle: String,
+    current: Boolean,
+    folderIcon: Boolean,
+    onSelect: () -> Unit,
+    onRename: () -> Unit,
+    onRefresh: () -> Unit,
+    onDelete: () -> Unit,
+    incognito: Boolean,
+    onToggleIncognito: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    var menu by remember { mutableStateOf(false) }
+    SettingsSurface(
+        selected = current,
+        onClick = onSelect,
+        modifier = Modifier.padding(bottom = 10.dp),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SettingsIconTile(
+                icon = if (folderIcon) Icons.Rounded.FolderOpen else Icons.Rounded.Description,
+                color = SettingsTint.Teal,
+                size = 38.dp,
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = name,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (current) {
+                        Spacer(Modifier.width(8.dp))
+                        SettingsBadge("当前使用")
+                    }
+                }
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = subtitle,
+                    fontSize = 12.sp,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.MiddleEllipsis,
+                )
+            }
+            IconButton(onClick = onToggleIncognito) {
+                Icon(
+                    if (incognito) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                    contentDescription = if (incognito) "无痕已开，点一下记历史" else "点一下无痕，不记历史",
+                    tint = if (incognito) scheme.primary else scheme.onSurfaceVariant,
+                )
+            }
+            Box {
+                IconButton(onClick = { menu = true }) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = "更多操作", tint = scheme.onSurfaceVariant)
+                }
+                BaseThemeOverlay {
+                    val menuScheme = MaterialTheme.colorScheme
+                    DropdownMenu(
+                        expanded = menu,
+                        onDismissRequest = { menu = false },
+                        containerColor = menuScheme.surfaceContainerHigh,
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("改名字", color = menuScheme.onSurface) },
+                            leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, tint = menuScheme.onSurfaceVariant) },
+                            onClick = { menu = false; onRename() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("刷新", color = menuScheme.onSurface) },
+                            leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null, tint = menuScheme.onSurfaceVariant) },
+                            onClick = { menu = false; onRefresh() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("删除", color = menuScheme.error) },
+                            leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null, tint = menuScheme.error) },
+                            onClick = { menu = false; onDelete() },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun ApiConfigCard(
@@ -843,12 +1247,7 @@ private fun ApiConfigCard(
                     line.isNode -> Icons.Rounded.Hub
                     else -> Icons.Rounded.Link
                 },
-                color = when {
-                    aggregate && folderNames.isNotEmpty() -> SettingsTint.Amber
-                    aggregate -> SettingsTint.Purple
-                    line.isNode -> SettingsTint.Green
-                    else -> SettingsTint.Blue
-                },
+                color = if (line.kind == "online") SettingsTint.Blue else SettingsTint.Teal,
                 size = 38.dp,
             )
             Spacer(Modifier.width(12.dp))
@@ -906,13 +1305,13 @@ private fun ApiConfigCard(
                             leadingIcon = { Icon(Icons.Rounded.Cached, null, tint = scheme.onSurfaceVariant) },
                             onClick = { menu = false; onNodeCacheSettings() },
                         )
-                        if (aggregate) DropdownMenuItem(
-                            text = { Text("刷新本地脚本", color = scheme.onSurface) },
+                        DropdownMenuItem(
+                            text = { Text("刷新", color = scheme.onSurface) },
                             leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null, tint = scheme.onSurfaceVariant) },
                             onClick = { menu = false; onRefreshScripts() },
                         )
                         DropdownMenuItem(
-                            text = { Text("编辑", color = scheme.onSurface) },
+                            text = { Text("改名字", color = scheme.onSurface) },
                             leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, tint = scheme.onSurfaceVariant) },
                             onClick = { menu = false; onEdit() },
                         )
