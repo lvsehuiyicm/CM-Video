@@ -8,7 +8,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Set up JDK 21
@@ -36,6 +36,10 @@ jobs:
           python -m pip install --upgrade pip wheel setuptools
           python -m pip wheel --no-deps -w build/pywheels "jsonpath==0.82.2"
           ls -lh build/pywheels
+      - name: Compile guard with OLLVM
+        run: |
+          bash tools/ci/build-guard-ollvm.sh "arm64-v8a,armeabi-v7a"
+          echo "KOREPLAY_OLLVM_ABIS=arm64-v8a,armeabi-v7a" >> "$GITHUB_ENV"
       - name: Build universal debug APK
         run: |
           chmod +x gradlew
