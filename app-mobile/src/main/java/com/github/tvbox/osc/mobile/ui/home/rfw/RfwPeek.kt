@@ -611,7 +611,7 @@ internal fun PeekCarousel(e: RfwElement, modifier: Modifier) {
     }
 
     val density = LocalDensity.current
-    androidx.compose.foundation.layout.BoxWithConstraints(viewportModifier, propagateMinConstraints = true) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier, propagateMinConstraints = true) {
         val w = constraints.maxWidth.takeIf { it != INF } ?: 0
         val h = constraints.maxHeight.takeIf { it != INF } ?: 0
         val wDp = with(density) { w.toDp() }

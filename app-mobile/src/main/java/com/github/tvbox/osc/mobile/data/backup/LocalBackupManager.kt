@@ -534,7 +534,6 @@ internal class BackupStore(
             }, { name -> app.getSharedPreferences(name, Context.MODE_PRIVATE) }, app.filesDir,
                 File(Environment.getExternalStorageDirectory(), LocalConfigSources.SCRIPT_DIRECTORY), {
                     Hawk.init(app).build()
-                    com.github.tvbox.osc.mobile.extension.purgeLegacyExtensionPreferences()
                 },
                 localConfigsDir = app.getExternalFilesDir(null)?.let { File(it, LOCAL_CONFIG_GROUP) },
                 snapshotLinkedPackages = { target -> runBlocking { LocalConfigImporter(app).snapshotLinkedPackages(target) } })

@@ -55,6 +55,9 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.launch
 
+/** 首页是否可见（MobileRoot 提供，主题动画/返回键据此启停） */
+val LocalRfwHomeVisible = androidx.compose.runtime.compositionLocalOf { true }
+
 /** 主题能触发的动作，宿主实现（与 PeekCustomHomeHost 的回调一一对应） */
 data class RfwHomeCallbacks(
     val onOpenApi: () -> Unit = {},

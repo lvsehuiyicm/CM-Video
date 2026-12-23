@@ -40,6 +40,7 @@ class DetailViewModel : ViewModel() {
     private var quickJob: Job? = null
     private var playJob: Job? = null
     private var linkedDetailJob: Job? = null
+    private val linkedDetailCache = mutableMapOf<String, DetailInfo>()
     private var detailRequestId = 0
     private var playRequestId = 0
     private var resolvingTarget: Triple<String, String, String>? = null

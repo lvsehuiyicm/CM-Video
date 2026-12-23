@@ -90,7 +90,7 @@ class ApiConfigViewModel : ViewModel() {
     fun importFolderInterface(
         activity: Activity,
         folder: java.io.File,
-        onDone: (added: Int, total: Int) -> Unit = {},
+        onDone: (added: Int, total: Int) -> Unit = { _, _ -> },
     ) {
         viewModelScope.launch {
             val (added, total) = withContext(Dispatchers.IO) {
