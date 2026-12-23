@@ -36,6 +36,19 @@ jobs:
           python -m pip install --upgrade pip wheel setuptools
           python -m pip wheel --no-deps -w build/pywheels "jsonpath==0.82.2"
           ls -lh build/pywheels
+      - name: Restore obfuscating toolchain
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          toolchain_dir="$RUNNER_TEMP/ollvm"
+          mkdir -p "$toolchain_dir"
+          name="$(gh release view toolchain-llvm14-pluto --repo ingriddaleusag-dotcom/Koreplay --json assets --jq '.assets[] | select(.name | startswith("koreplay-ollvm-")) | .name' | head -n 1)"
+          echo "Toolchain asset: $name"
+          test -n "$name"
+          gh release download toolchain-llvm14-pluto --repo ingriddaleusag-dotcom/Koreplay --pattern "$name" --dir "$RUNNER_TEMP"
+          tar -xzf "$RUNNER_TEMP/$name" -C "$toolchain_dir"
+          echo "KOREPLAY_OLLVM_DIR=$toolchain_dir" >> "$GITHUB_ENV"
+          ls -la "$toolchain_dir"
       - name: Compile guard with OLLVM
         run: |
           bash tools/ci/build-guard-ollvm.sh "arm64-v8a,armeabi-v7a"
