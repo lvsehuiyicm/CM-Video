@@ -71,7 +71,7 @@ jobs:
         env:
           KOREPLAY_REPO_ROOT: ${{ github.workspace }}
         run: |
-          ./gradlew :app-mobile:assembleUniversalDebug --stacktrace
+          ./gradlew :app-mobile:assembleUniversalDebug -PmobileOllvmPrebuilt=1 -PmobileOllvmAbis=arm64-v8a,armeabi-v7a --stacktrace
       - name: Collect APKs
         run: |
           mkdir -p dist
