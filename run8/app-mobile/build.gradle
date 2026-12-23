@@ -1,0 +1,369 @@
+apply plugin: 'com.android.application'
+// AGP 9 内置 Kotlin 支持，不再需要 org.jetbrains.kotlin.android
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+
+// keystore.properties 不入库；受保护的 release 必须使用正式发行签名。
+def keystorePropsFile = rootProject.file('keystore.properties')
+def keystoreProps = new Properties()
+def hasReleaseSigning = keystorePropsFile.exists()
+if (hasReleaseSigning) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+
+// Match the sealing task's input exactly. Product versionName and the APK's legacy debug
+// versionCode are separate from the independently released host component identity.
+def hostComponentVersionsFile = rootProject.file(providers.gradleProperty('mobileReleaseVersionFile').getOrElse('tools/plugin-api/versions.json'))
+if (!hostComponentVersionsFile.isFile()) throw new GradleException('找不到本体组件版本文件：' + hostComponentVersionsFile)
+def hostComponentVersion = new groovy.json.JsonSlurper().parse(hostComponentVersionsFile).hostVersion
+if (!(hostComponentVersion instanceof String) || !(hostComponentVersion ==~ /(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)/)) {
+    throw new GradleException('hostVersion 必须是 major.minor.patch 格式的本体组件版本')
+}
+def hostComponentParts = hostComponentVersion.tokenize('.').collect { it.toBigInteger() }
+def hostComponentCodeValue = hostComponentParts[0] * 10000 + hostComponentParts[1] * 100 + hostComponentParts[2]
+if (hostComponentParts[1] > 99 || hostComponentParts[2] > 99 || hostComponentCodeValue <= 0 || hostComponentCodeValue > Integer.MAX_VALUE) {
+    throw new GradleException('hostVersion 无法转换为有效组件版本码（minor/patch 必须小于 100）')
+}
+def hostComponentVersionCode = hostComponentCodeValue.intValue()
+// Official APKs within a product version share an Android versionCode. The market and
+// plugin compatibility still use the separately released host component version.
+def productPackageVersionCode = { String productVersion ->
+    if (!(productVersion ==~ /(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)/)) {
+        throw new GradleException('versionName 必须是 major.minor.patch 格式')
+    }
+    def parts = productVersion.tokenize('.').collect { it.toBigInteger() }
+    def code = parts[0] * 1000000 + parts[1] * 1000 + parts[2]
+    if (parts[1] > 999 || parts[2] > 999 || code <= 0 || code > 2100000000) {
+        throw new GradleException('versionName 无法转换为有效的 Android versionCode')
+    }
+    code.intValue()
+}
+def debugPackageVersionCode = providers.gradleProperty('mobileVersionCode').map { it.toInteger() }.orElse(1)
+
+android {
+    compileSdk 37
+    namespace 'com.github.tvbox.osc.mobile'
+    defaultConfig {
+        missingDimensionStrategy 'playbackEngine', 'media3'
+        applicationId 'com.cmvideo.app'
+        targetSdk 28
+        versionName '0.0.6'
+        versionCode productPackageVersionCode(versionName)
+        buildConfigField 'String', 'HOST_COMPONENT_VERSION', '"' + hostComponentVersion + '"'
+        buildConfigField 'int', 'HOST_COMPONENT_VERSION_CODE', hostComponentVersionCode.toString()
+        multiDexEnabled true
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+        // 外部回调链接 koreplay://（OAuthCallbackActivity）；debug 包用 koreplay-debug，和正式包同时安装不冲突
+        manifestPlaceholders = [deepLinkScheme: 'cmvideo']
+    }
+
+    packaging {
+        exclude 'META-INF/DEPENDENCIES'
+        exclude 'META-INF/beans.xml'
+        exclude 'META-INF/*.kotlin_module'
+        exclude 'META-INF/**/DebugProbesKt.bin'
+        exclude 'kotlin/**'
+        exclude 'org/intellij/**'
+        exclude 'org/jetbrains/**'
+    }
+
+    dependenciesInfo {
+        includeInApk false
+        includeInBundle false
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                storeFile rootProject.file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+                v1SigningEnabled true
+                v2SigningEnabled true
+            }
+        }
+    }
+
+    signingConfigs {
+        cmvideo {
+            storeFile file('cmvideo.p12')
+            storePassword 'cmvideo'
+            keyAlias 'cmvideo'
+            keyPassword 'cmvideo'
+            storeType 'PKCS12'
+            v1SigningEnabled true
+            v2SigningEnabled true
+        }
+    }
+
+    flavorDimensions "mode"
+    productFlavors {
+        universal {
+            dimension "mode"
+            minSdk 26
+            ndk {
+                // The host APK and its runtime plugins cover both supported ARM ABIs.
+                abiFilters 'armeabi-v7a', 'arm64-v8a'
+            }
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), rootProject.file('app-mobile/proguard-rules.pro'), rootProject.file('core/proguard-python.pro')
+        }
+    }
+
+    buildFeatures {
+        compose true
+        buildConfig true
+    }
+
+    // 嵌入式 Node 运行时桥（libnode.so 以预编译 jniLibs 形式进包，见 src/main/jniLibs）
+    externalNativeBuild {
+        cmake {
+            path file('src/main/cpp/CMakeLists.txt')
+            version '3.22.1'
+        }
+    }
+    defaultConfig {
+        externalNativeBuild {
+            cmake {
+                cppFlags '-std=c++17'
+                arguments '-DANDROID_STL=c++_shared'
+            }
+        }
+    }
+
+    // 普通构建时清掉脚本留下的预编译 guard，避免和 CMake 产物撞成重复文件
+    def ollvmPrebuiltRequested = (findProperty('mobileOllvmPrebuilt') ?: '0') == '1'
+    if (!ollvmPrebuiltRequested) {
+        ['arm64-v8a', 'armeabi-v7a'].each { abiName ->
+            new File(projectDir, "src/main/jniLibs/${abiName}/libmobile_guard.so").delete()
+        }
+    }
+
+    // 混淆工具链（可选）：设置 -PmobileOllvmDir 后，mobile_guard 由带混淆 pass 的 clang 单独编译，
+    // CMake 不再构建它；工具链缺失或不可用直接失败，避免静默退回未混淆版本。
+    def ollvmDir = (findProperty('mobileOllvmDir') ?: System.getenv('KOREPLAY_OLLVM_DIR') ?: '').trim()
+    if (ollvmDir) {
+        def compiler = ['clang++', 'clang++.exe'].collect { new File(ollvmDir, "bin/${it}") }.find { it.isFile() }
+        if (compiler == null) throw new GradleException("mobileOllvmDir 下找不到 bin/clang++：" + ollvmDir)
+        // 预编译的 guard 直接放在 src/main/jniLibs/<abi>/ 下（脚本产物），
+        // 普通构建时会在下面清掉，避免和 CMake 产物撞成重复文件
+        def ollvmJniLibs = new File(projectDir, 'src/main/jniLibs')
+        // 只有 jniLibs 里放了预编译 guard 的 ABI 才跳过 CMake 编译
+        def ollvmAbis = (findProperty('mobileOllvmAbis') ?: 'arm64-v8a').toString()
+        android.defaultConfig.externalNativeBuild.cmake.arguments +=
+                ['-DKOREPLAY_OLLVM_ABIS=' + ollvmAbis, '-DKOREPLAY_OLLVM_DIR=' + ollvmDir.replace('\\', '/')]
+
+        def guardFlags = ['-mllvm', '-passes=mba,bcf,sub']
+        def prebuilt = (findProperty('mobileOllvmPrebuilt') ?: '0') == '1'
+        def hostTag = System.getProperty('os.name').toLowerCase().contains('windows') ? 'windows-x86_64' :
+            (System.getProperty('os.name').toLowerCase().contains('mac') ? 'darwin-x86_64' : 'linux-x86_64')
+        def guardJobs = [['arm64-v8a', 'aarch64-linux-android26'],
+                         ['armeabi-v7a', 'armv7a-linux-androideabi26']].collectEntries { abi, triple ->
+            def target = new File(ollvmJniLibs, "${abi}/libmobile_guard.so")
+            [(abi): tasks.register("obfuscateGuard_${abi.replace('-', '_')}", Exec) {
+                description = "使用混淆工具链编译 libmobile_guard.so (${abi})"
+                doFirst {
+                    def ndk = android.ndkDirectory
+                    if (ndk == null) throw new GradleException('定位不到 NDK，无法使用混淆工具链')
+                    def sysroot = new File(ndk, "toolchains/llvm/prebuilt/${hostTag}/sysroot")
+                    def include = new File(projectDir, 'build/generated/mobileguard').absolutePath
+                    def cpp = new File(projectDir, 'src/main/cpp')
+                    target.parentFile.mkdirs()
+                    def obfuscated = new File(target.parentFile, "guard_core_${abi}.o")
+                    def cipher = new File(target.parentFile, "guard_cipher_${abi}.o")
+                    def common = ["--target=${triple}", '-fPIC', '-O2', '-fvisibility=hidden',
+                                  '-std=c++17', '-fno-exceptions', '-fno-rtti',
+                                  "--sysroot=${sysroot}", '-I', include]
+                    exec { commandLine([compiler.absolutePath] + common + guardFlags +
+                            ['-c', new File(cpp, 'mobile_guard.cpp').absolutePath, '-o', obfuscated.absolutePath]) }
+                    exec { commandLine([compiler.absolutePath] + common +
+                            ['-c', new File(cpp, 'guard_cipher.cpp').absolutePath, '-o', cipher.absolutePath]) }
+                    commandLine compiler.absolutePath, "--target=${triple}", "--sysroot=${sysroot}",
+                        '-shared', '-Wl,-soname,libmobile_guard.so',
+                        '-o', target.absolutePath, obfuscated.absolutePath, cipher.absolutePath
+                }
+            }]
+        }
+        if (prebuilt) {
+            logger.lifecycle('mobile_guard 使用预先编好的混淆版本（跳过本地编译）')
+            // 合并任务要每次都跑，否则切换模式后仍会用上次的产物
+            tasks.matching { it.name.startsWith('merge') && it.name.endsWith('NativeLibs') }.configureEach {
+                outputs.upToDateWhen { false }
+            }
+            // 换模式时 build/intermediates 里可能留着上次 CMake 编的 guard，合并时会撞成重复文件
+            tasks.configureEach { task ->
+                if (task.name == 'preBuild') {
+                    task.doFirst {
+                        ollvmAbis.split(',').each { String abiName ->
+                            fileTree(new File(projectDir, 'build/intermediates')).matching {
+                                include "**/obj/${abiName.trim()}/libmobile_guard.so"
+                            }.files.each { it.delete() }
+                        }
+                    }
+                }
+            }
+        } else {
+            tasks.configureEach { task ->
+                if (task.name == 'preBuild') task.dependsOn guardJobs.values()
+            }
+        }
+        logger.lifecycle('mobile_guard 将使用混淆工具链编译：' + ollvmDir)
+    }
+
+    // 原生库打进入包时压缩：libnode.so 90MB 不压缩就是 90MB 下载量
+    // 移动端不使用 P2P/迅雷点播，剔除对应 so 减小体积
+    packaging {
+        jniLibs {
+            useLegacyPackaging true
+            excludes += ['lib/*/libp2p.so', 'lib/*/libxl_thunder_sdk.so', 'lib/*/libxl_stat.so']
+        }
+    }
+
+    buildTypes {
+        debug {
+            externalNativeBuild.cmake.arguments "-DNODE_RUNNER_STAGE=${layout.buildDirectory.get().asFile.absolutePath.replace('\\', '/')}/generated/node-runner/debug"
+            // debug 包没有插件拆分：源码里 ext/<id> 目录下的扩展全部加载
+            def extensionRoot = file('src/main/java/com/github/tvbox/osc/mobile/ext')
+            def debugExtensions = (extensionRoot.listFiles()?.findAll { it.isDirectory() && new File(it, 'PluginEntry.kt').isFile() }*.name ?: []).sort().join(',')
+            buildConfigField 'String', 'DEBUG_EXTENSIONS', '"' + debugExtensions + '"'
+            minifyEnabled false
+            // CM Video 全内置版：界面/播放器/运行环境/扩展全部打进一个包，不装插件
+            signingConfig signingConfigs.cmvideo
+            manifestPlaceholders.deepLinkScheme = 'cmvideo'
+        }
+        release {
+            externalNativeBuild.cmake.arguments "-DNODE_RUNNER_STAGE=${layout.buildDirectory.get().asFile.absolutePath.replace('\\', '/')}/generated/node-runner/release"
+            // 正式包只加载已安装的扩展插件，本体里不留任何扩展名字
+            buildConfigField 'String', 'DEBUG_EXTENSIONS', '""'
+            minifyEnabled true
+            // The commit hash in META-INF would make every release look like a host change.
+            vcsInfo.include = false
+            // Previously installed UI plugins may still use these resources.
+            shrinkResources false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), rootProject.file('app-mobile/proguard-rules.pro')
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    sourceSets {
+        debug.jniLibs.srcDir layout.buildDirectory.dir('generated/node-runner/debug').get().asFile
+        release.jniLibs.srcDir layout.buildDirectory.dir('generated/node-runner/release').get().asFile
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
+
+apply from: rootProject.file('tools/mobile-protection.gradle')
+
+android.androidResources.additionalParameters += [
+    '--stable-ids', rootProject.file('tools/plugin-api/resource-ids.txt').absolutePath
+]
+
+// AGP 9 的 Variant API：设置 APK 输出文件名
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        def taskSuffix = variant.name.capitalize()
+        tasks.matching { it.name == "merge${taskSuffix}JniLibFolders" }.configureEach {
+            dependsOn "externalNativeBuild${taskSuffix}"
+        }
+        def fileName = "cm-video-0.0.2-${variant.flavorName}.apk"
+        variant.outputs.forEach { output ->
+            if (variant.buildType == 'debug') {
+                output.versionCode.set(debugPackageVersionCode)
+            }
+            output.outputFileName.set(fileName)
+        }
+    }
+}
+
+dependencies {
+    testImplementation 'org.json:json:20160810'
+    implementation project(":core")
+
+    implementation platform('androidx.compose:compose-bom:2026.09.00')
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.ui:ui-graphics'
+    implementation 'androidx.compose.ui:ui-tooling-preview'
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.material:material-icons-extended'
+    implementation 'androidx.activity:activity-compose:1.13.0'
+    implementation 'androidx.navigation:navigation-compose:2.10.2'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.11.0'
+
+    implementation 'dev.chrisbanes.haze:haze:2.0.1'
+    implementation 'dev.chrisbanes.haze:haze-blur:2.0.1'
+    implementation 'dev.chrisbanes.haze:haze-blur-materials:2.0.1'
+    implementation 'dev.chrisbanes.haze:haze-glass:2.0.1'
+
+    implementation 'io.coil-kt.coil3:coil-compose:3.6.3'
+    // 自定义首页主题的沉浸取色（与 PeekPro 的 palette_generator 同源算法）
+    implementation 'androidx.palette:palette-ktx:1.0.0'
+    implementation 'io.coil-kt.coil3:coil-network-ktor3:3.6.3'
+    implementation 'io.coil-kt.coil3:coil-svg:3.6.3'
+    implementation 'io.coil-kt.coil3:coil-gif:3.6.3'
+    implementation 'io.ktor:ktor-client-android:3.1.0'
+    implementation 'com.google.zxing:core:3.3.0'
+
+    debugImplementation 'androidx.compose.ui:ui-tooling'
+    debugImplementation 'androidx.compose.ui:ui-test-manifest'
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation platform('androidx.compose:compose-bom:2026.09.00')
+    androidTestImplementation 'androidx.compose.ui:ui-test-junit4'
+    androidTestImplementation 'androidx.test:runner:1.7.0'
+}
+
+// 更新日志跟着 git log 走：本地和远端打包都自动带上最新提交；以 chore: 开头的提交不进更新日志
+def changelogFile = file('src/main/java/com/github/tvbox/osc/mobile/ui/settings/ChangelogData.kt')
+def syncChangelog = tasks.register('syncChangelog') {
+    def out = changelogFile
+    def repo = rootProject.projectDir
+    outputs.upToDateWhen { false }
+    doLast {
+        def process = new ProcessBuilder('git', 'log', '--date=format:%Y-%m-%d', '--pretty=format:%h|%ad|%s')
+            .directory(repo).redirectErrorStream(true).start()
+        def text = process.inputStream.getText('UTF-8')
+        process.waitFor()
+        def sb = new StringBuilder()
+        sb << 'package com.github.tvbox.osc.mobile.ui.settings\n\n'
+        sb << '// git 提交记录，由 syncChangelog 任务生成，作为更新日志数据\n'
+        sb << 'object ChangelogData {\n'
+        sb << '    data class Entry(val hash: String, val date: String, val message: String)\n\n'
+        sb << '    val entries: List<Entry> = listOf(\n'
+        def count = 0
+        text.readLines().findAll { it.trim() }.findAll { !it.split('\\|', 3)[2].startsWith('chore:') }.each { line ->
+            def parts = line.split('\\|', 3)
+            if (parts.length == 3) {
+                def message = parts[2].replace('\\', '\\\\').replace('"', '\\"')
+                sb << '        Entry("' << parts[0] << '", "' << parts[1] << '", "' << message << '"),\n'
+                count++
+            }
+        }
+        sb << '    )\n}\n'
+        out.withWriter('UTF-8') { it.write(sb.toString()) }
+        logger.lifecycle("更新日志：同步 $count 条提交")
+    }
+}
+def verifyArm64Node = tasks.register('verifyArm64Node') {
+    def reference = file('prebuilt/libnode/arm64-v8a/libnode.so')
+    def packaged = file('src/main/jniLibs/arm64-v8a/libnode.so')
+    inputs.files(reference, packaged)
+    doLast {
+        if (java.nio.file.Files.mismatch(reference.toPath(), packaged.toPath()) != -1L) {
+            throw new GradleException('ARM64 Node 运行库与完整 ICU 版本不一致，请按 prebuilt/libnode/README.md 恢复。')
+        }
+    }
+}
+tasks.matching { it.name in ['preBuild', 'preUniversalDebugBuild', 'preUniversalReleaseBuild'] }.configureEach {
+    dependsOn syncChangelog, verifyArm64Node
+}
