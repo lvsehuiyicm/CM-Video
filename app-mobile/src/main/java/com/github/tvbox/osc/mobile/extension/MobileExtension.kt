@@ -129,7 +129,7 @@ class DeepLinkHandler(
     val handle: (android.net.Uri) -> Boolean,
 )
 
-/** 本体接收回调链接用的 scheme：正式包 koreplay，debug 包 cmvideo（两者可同时安装） */
+/** 本体接收回调链接用的 scheme：cmvideo */
 fun deepLinkScheme(context: android.content.Context): String =
     if (context.packageName.endsWith(".debug")) "cmvideo" else "cmvideo"
 

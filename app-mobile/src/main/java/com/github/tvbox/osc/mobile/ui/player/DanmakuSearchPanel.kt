@@ -127,14 +127,14 @@ internal data class DanmakuSearchEpisode(
     val number: String,
 )
 
-/** 壳子弹幕搜索条目 */
+/** CM Video 弹幕搜索条目 */
 internal data class ShellDanmakuItem(
     val vodId: String,
     val name: String,
     val pic: String,
     val remarks: String,
 ) {
-    /** 复用自定义 API 的详情布局：映射成 DanmakuSearchItem，接口名显示「壳子源」 */
+    /** 复用自定义 API 的详情布局：映射成 DanmakuSearchItem，接口名显示「CM Video 源」 */
     fun toSearchItem(source: String, episodeCount: Int) = DanmakuSearchItem(
         animeId = "shell_$vodId",
         source = source,
@@ -142,16 +142,16 @@ internal data class ShellDanmakuItem(
         pic = pic,
         typeDescription = "",
         episodeCount = episodeCount,
-        apiName = "壳子源",
+        apiName = "CM Video 源",
         apiUrl = com.github.tvbox.osc.mobile.ui.settings.DanmakuServiceConfig.danmakuShellBase,
     )
 }
 
-/** 壳子弹幕集数（vod_play 的 "1$URL#2$URL"） */
+/** CM Video 弹幕集数（vod_play 的 "1$URL#2$URL"） */
 internal data class ShellDanmakuEpisode(val name: String, val url: String)
 
 /**
- * 壳子弹幕服务客户端：
+ * CM Video 弹幕服务客户端：
  * /search?source=爱&key=… → /detail?source=…&id=… → /dm?url=…&format=xml
  */
 internal object ShellDanmakuApi {
@@ -340,7 +340,7 @@ internal object DanmakuSearchMemory {
     var selectedEpisodeKey: String? = null
     var useSimpleTitle: Boolean = false
 
-    // 壳子源分支：tab 和单字源跨剧保留，清空结果时保留 selectedTab/selectedSource，
+    // CM Video 源分支：tab 和单字源跨剧保留，清空结果时保留 selectedTab/selectedSource，
     // 搜索结果和选中详情同剧保留、换剧清空
     var apiTab: Boolean = true
     var shellTab: Boolean = true
@@ -378,7 +378,7 @@ private fun locateEpisodePage(key: String?, episodes: List<DanmakuSearchEpisode>
     return if (index >= 0) index / DANMAKU_EPISODES_PER_PAGE else 0
 }
 
-/** 壳子源恢复定位：episodeId 就是列表下标 */
+/** CM Video 源恢复定位：episodeId 就是列表下标 */
 private fun locateShellEpisodePage(key: String?, episodes: List<ShellDanmakuEpisode>?): Int {
     if (key == null || episodes.isNullOrEmpty()) return 0
     val index = key.substringAfterLast('#').toIntOrNull() ?: return 0
@@ -430,7 +430,7 @@ internal fun DanmakuSearchSheet(
         }
     }
 
-    // 壳子源：服务地址配了才有这个 tab，tab/单字源/结果走记忆态
+    // CM Video 源：服务地址配了才有这个 tab，tab/单字源/结果走记忆态
     val shellAvailable = com.github.tvbox.osc.mobile.ui.settings.DanmakuServiceConfig.danmakuShellAvailable
     var apiTab by remember { mutableStateOf(apiAvailable && DanmakuSearchMemory.apiTab) }
     var shellTab by remember {
@@ -582,7 +582,7 @@ internal fun DanmakuSearchSheet(
         }
     }
 
-    /** 壳子源：点结果取集数 */
+    /** CM Video 源：点结果取集数 */
     fun openShellDetail(item: ShellDanmakuItem) {
         shellSelected = item
         shellEpisodes = null
@@ -604,7 +604,7 @@ internal fun DanmakuSearchSheet(
         }
     }
 
-    /** 壳子源：点集数拉 /dm XML 并装载 */
+    /** CM Video 源：点集数拉 /dm XML 并装载 */
     fun loadShellEpisode(item: ShellDanmakuItem, episode: ShellDanmakuEpisode) {
         val index = shellEpisodes?.indexOfFirst { it.url == episode.url } ?: -1
         shellEpisodeKey = "${item.toSearchItem(shellSource, shellEpisodes?.size ?: 0).listKey}#$index"
@@ -717,7 +717,7 @@ internal fun DanmakuSearchSheet(
             }
         }
 
-        // Tab 切换：接口源 / 壳子源 / 自定义；可用 tab 多于一个才出现
+        // Tab 切换：接口源 / CM Video 源 / 自定义；可用 tab 多于一个才出现
         if (apiAvailable || shellAvailable) {
             Row(
                 Modifier
@@ -732,7 +732,7 @@ internal fun DanmakuSearchSheet(
                     }
                 }
                 if (shellAvailable) {
-                    ShellTabChip("壳子源", !apiTab && shellTab) {
+                    ShellTabChip("CM Video 源", !apiTab && shellTab) {
                         apiTab = false
                         shellTab = true
                     }
@@ -744,7 +744,7 @@ internal fun DanmakuSearchSheet(
             }
         }
 
-        // 壳子源：单字源选择条
+        // CM Video 源：单字源选择条
         if (shellAvailable && !apiTab && shellTab) {
             Row(
                 Modifier
@@ -1186,8 +1186,8 @@ private fun InterfaceSourceWebView(url: String, keyword: String) {
 
 private const val DANMAKU_FOCUS_FIX_JS = """
 (function () {
-  if (window.__koreplayDanmakuFocusFix) return;
-  window.__koreplayDanmakuFocusFix = true;
+  if (window.__cmvideoDanmakuFocusFix) return;
+  window.__cmvideoDanmakuFocusFix = true;
   function editable(target) {
     if (!target || !target.closest) return null;
     return target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]');
@@ -1231,10 +1231,10 @@ private fun danmakuPrefillScript(keyword: String): String {
     var fields = document.querySelectorAll(selector);
     for (var i = 0; i < fields.length; i++) {
       var field = fields[i];
-      if (!visible(field) || field.dataset.koreplayFilled === '1') continue;
+      if (!visible(field) || field.dataset.cmvideoFilled === '1') continue;
       if ((field.value || '').trim()) continue;
       setValue(field, keyword);
-      field.dataset.koreplayFilled = '1';
+      field.dataset.cmvideoFilled = '1';
       field.dispatchEvent(new Event('input', { bubbles: true }));
       field.dispatchEvent(new Event('change', { bubbles: true }));
       return true;
@@ -1251,7 +1251,7 @@ private fun danmakuPrefillScript(keyword: String): String {
 """
 }
 
-/** 壳子源/自定义 tab 按钮：16 圆角 chip，选中 primary */
+/** CM Video 源/自定义 tab 按钮：16 圆角 chip，选中 primary */
 @Composable
 private fun ShellTabChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
@@ -1272,7 +1272,7 @@ private fun ShellTabChip(label: String, selected: Boolean, onClick: () -> Unit) 
     }
 }
 
-/** 壳子源搜索结果行：58dp 海报 + 标题 + 备注 */
+/** CM Video 源搜索结果行：58dp 海报 + 标题 + 备注 */
 @Composable
 private fun ShellResultRow(item: ShellDanmakuItem, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme

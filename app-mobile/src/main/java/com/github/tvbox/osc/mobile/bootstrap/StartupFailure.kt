@@ -28,7 +28,7 @@ internal class StartupFailure(val stage: String, val message: String, val error:
         appendLine("失败阶段 $stage")
         appendLine("$message\n$reason")
         appendLine("\n已安装的插件文件")
-        val files = File(context.noBackupFilesDir, "plugins").listFiles { f -> f.isFile && f.name.endsWith(".koreplugin") }
+        val files = File(context.noBackupFilesDir, "plugins").listFiles { f -> f.isFile && (f.name.endsWith(".cmplugin") || f.name.endsWith(".koreplugin")) }
         if (files.isNullOrEmpty()) appendLine("未发现插件文件")
         files.orEmpty().sortedBy { it.name }.forEach { f ->
             // Do not invoke the plugin verifier or load any native code on the recovery screen.

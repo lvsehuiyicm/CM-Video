@@ -21,7 +21,8 @@ import java.io.IOException;
  */
 public class AppDataManager {
     private static final int DB_FILE_VERSION = 3;
-    private static final String DB_NAME = "koreplay";
+    private static final String DB_NAME = "cmvideo";
+    private static final String LEGACY_DB_NAME = "koreplay";
     private static AppDataManager manager;
     private static AppDataBase dbInstance;
 
@@ -50,10 +51,31 @@ public class AppDataManager {
         return DB_NAME + ".v" + DB_FILE_VERSION + ".db";
     }
 
+    /** 旧库文件改名迁移：新库不存在时把 koreplay.v3.db（含 wal/shm/journal）搬过来，历史收藏不丢。 */
+    private static void migrateLegacyDbFile() {
+        try {
+            File current = App.getInstance().getDatabasePath(dbPath());
+            if (current.exists()) return;
+            File legacy = App.getInstance().getDatabasePath(LEGACY_DB_NAME + ".v" + DB_FILE_VERSION + ".db");
+            if (!legacy.exists()) return;
+            if (current.getParentFile() != null) current.getParentFile().mkdirs();
+            for (String suffix : new String[]{"", "-wal", "-shm", "-journal"}) {
+                File from = new File(legacy.getPath() + suffix);
+                File to = new File(current.getPath() + suffix);
+                if (from.exists() && !to.exists() && !from.renameTo(to)) {
+                    FileUtils.copyFile(from, to);
+                    from.delete();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     public static AppDataBase get() {
         if (manager == null) {
             throw new RuntimeException("AppDataManager is no init");
         }
+        migrateLegacyDbFile();
         if (dbInstance == null)
             dbInstance = Room.databaseBuilder(App.getInstance(), AppDataBase.class, dbPath())
                     .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
@@ -76,6 +98,7 @@ public class AppDataManager {
     }
 
     public static boolean backup(File path) throws IOException {
+        migrateLegacyDbFile();
         if (dbInstance != null && dbInstance.isOpen()) {
             dbInstance.close();
         }

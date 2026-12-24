@@ -83,7 +83,7 @@ object LiveRepository {
         )
     }
 
-    /** 直播请求头：LIVE_WEB_HEADER + 频道头 + TVBox-Format；配置项 UA 兜底 */
+    /** 直播请求头：LIVE_WEB_HEADER + 频道头 + X-CMVideo-Format；配置项 UA 兜底 */
     fun playHeaders(channel: LiveChannel, fallbackUa: String): Map<String, String> {
         val header = LinkedHashMap<String, String>()
         if (fallbackUa.isNotBlank()) header["User-Agent"] = fallbackUa

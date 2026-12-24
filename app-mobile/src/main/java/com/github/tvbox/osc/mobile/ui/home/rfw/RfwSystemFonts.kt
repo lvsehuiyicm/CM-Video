@@ -18,8 +18,8 @@ import kotlin.math.abs
  * 一条 <font weight=…> 和它的 <axis tag="wght" stylevalue=…/>。
  *
  * 系统自己的 Typeface 在厂商 ROM 上常常另有一套字重映射（例如澎湃 OS 的 MiSans 可变字重），
- * 同样写 w900，Compose 会比 PeekPro 粗一大截。这里按 fonts.xml 原样复刻 Skia 的选择，
- * 主题文字的粗细才和 PeekPro 一致。API 29 以下没有 CustomFallbackBuilder，退回系统默认。
+ * 同样写 w900，Compose 会比 原主题引擎 粗一大截。这里按 fonts.xml 原样复刻 Skia 的选择，
+ * 主题文字的粗细才和 原主题引擎 一致。API 29 以下没有 CustomFallbackBuilder，退回系统默认。
  */
 internal object RfwSystemFonts {
 
@@ -30,7 +30,7 @@ internal object RfwSystemFonts {
     private val families: Families? by lazy { runCatching { parse() }.getOrNull() }
     private val cache = ConcurrentHashMap<Int, FontFamily>()
 
-    /** weight 100..900、是否斜体 → 对应 PeekPro 的字体；不可用时返回 null 用系统默认 */
+    /** weight 100..900、是否斜体 → 对应 原主题引擎 的字体；不可用时返回 null 用系统默认 */
     fun family(weight: Int, italic: Boolean): FontFamily? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
         val f = families ?: return null

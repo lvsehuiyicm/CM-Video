@@ -40,7 +40,13 @@ import okhttp3.OkHttpClient;
 import xyz.doikki.videoplayer.player.PlaybackEventLog;
 
 public final class ExoMediaSourceHelper {
-    public static final String HEADER_FORMAT = "TVBox-Format";
+    public static final String HEADER_FORMAT = "X-CMVideo-Format";
+    /** 旧内部格式头，源返回时仍认，永不发给服务器。 */
+    public static final String LEGACY_HEADER_FORMAT = "TVBox-Format";
+
+    public static boolean isFormatHeader(String key) {
+        return HEADER_FORMAT.equalsIgnoreCase(key) || LEGACY_HEADER_FORMAT.equalsIgnoreCase(key);
+    }
     private static final int TYPE_UNKNOWN = -1;
     static final int TYPE_ISO = 100;
     private static final long ISO_DESCRIPTOR_OFFSET = 16L * 2048L;
@@ -259,7 +265,7 @@ public final class ExoMediaSourceHelper {
             }
             return isIsoVolumeDescriptor(descriptors, total);
         } catch (IOException error) {
-            android.util.Log.i("Tvbox-runtime", "echo-exo ISO signature probe failed: " + error.getClass().getSimpleName());
+            android.util.Log.i("CMVideo-runtime", "echo-exo ISO signature probe failed: " + error.getClass().getSimpleName());
             return false;
         } finally {
             try {
@@ -333,7 +339,7 @@ public final class ExoMediaSourceHelper {
 
     private static String formatHint(Map<String, String> headers) {
         if (headers != null) for (Map.Entry<String, String> entry : headers.entrySet()) {
-            if (HEADER_FORMAT.equalsIgnoreCase(entry.getKey())) return entry.getValue();
+            if (isFormatHeader(entry.getKey())) return entry.getValue();
         }
         return null;
     }
@@ -434,7 +440,7 @@ public final class ExoMediaSourceHelper {
                 if (TextUtils.isEmpty(key) || TextUtils.isEmpty(value)) {
                     continue;
                 }
-                if (HEADER_FORMAT.equalsIgnoreCase(key)
+                if (isFormatHeader(key)
                         || NextEpisodeMediaCache.HEADER_CACHE_KEY.equalsIgnoreCase(key)) {
                     continue;
                 }

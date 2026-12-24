@@ -35,7 +35,7 @@ import okhttp3.HttpUrl;
 
 /** Playback-through MP4 cache shared by all IMDb previews and VOD sessions in this process. */
 public final class ImdbTrailerMediaCache {
-    public static final String DIRECTORY = "kp_cache/imdb_trailer_media";
+    public static final String DIRECTORY = "cmvideo_cache/imdb_trailer_media";
     public static final String OFFLINE_MP4_FORMAT = "video/mp4; imdb-cache-only";
     private static final String OFFLINE_FRAGMENT = "imdb-trailer-cache";
     private static ImdbTrailerMediaCache shared;

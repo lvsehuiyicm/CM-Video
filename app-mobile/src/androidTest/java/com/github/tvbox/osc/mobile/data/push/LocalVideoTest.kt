@@ -167,6 +167,6 @@ class LocalVideoTest {
     }
 
     private companion object {
-        const val AUTHORITY = "com.koreplay.mobile.local-video-test"
+        const val AUTHORITY = "com.cmvideo.app.local-video-test"
     }
 }

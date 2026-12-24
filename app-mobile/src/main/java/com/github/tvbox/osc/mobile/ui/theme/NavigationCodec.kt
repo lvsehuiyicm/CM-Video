@@ -7,7 +7,8 @@ import com.google.gson.JsonParser
 
 /** Navigation-only shares do not contain or replace the rest of the user's theme. */
 object NavigationCodec {
-    private const val FORMAT = "koreplay.navigation"
+    private const val FORMAT = "cmvideo.navigation"
+    private const val LEGACY_FORMAT = "koreplay.navigation"
     private const val VERSION = 1
     private const val MAX_CODE_LENGTH = 131_072
 
@@ -20,7 +21,7 @@ object NavigationCodec {
     fun decode(code: String): NavigationConfig? = runCatching {
         if (code.length > MAX_CODE_LENGTH) return null
         val root = JsonParser.parseString(code.trim()).takeIf { it.isJsonObject }?.asJsonObject ?: return null
-        if (root.text("format") != FORMAT || root.text("version")?.toIntOrNull() != VERSION) return null
+        if ((root.text("format") != FORMAT && root.text("format") != LEGACY_FORMAT) || root.text("version")?.toIntOrNull() != VERSION) return null
         decodeObject(root.obj("navigation") ?: return null)
     }.getOrNull()
 

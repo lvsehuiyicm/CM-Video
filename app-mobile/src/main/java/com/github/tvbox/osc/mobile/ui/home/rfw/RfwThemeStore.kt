@@ -53,7 +53,7 @@ data class RfwTheme(
 
 /**
  * 主题仓库与启用规则。
- *  - 内置：assets/home_themes，只读（内容与 PeekPro 1.6.3 逐字一致）
+ *  - 内置：assets/home_themes，只读（内容与 原主题引擎 1.6.3 逐字一致）
  *  - 我的：应用私有目录 files/home_themes，可编辑；导入、新建、复制都存在这里
  *  - 外部：/sdcard/CMVideo/home_themes（旧 Koreplay 目录兼容扫描），只读扫描，方便电脑上改完直接丢进去
  * 规则列表按顺序比较，第一条命中的主题生效；总开关关掉时一律用壳子自带首页。
@@ -71,7 +71,7 @@ object RfwThemeStore {
     /** 调试包专用：adb 写这个文件即可切主题，方便逐套截图比对 */
     private const val DEBUG_OVERRIDE = "rfw_theme_override.txt"
 
-    /** 资源文件名（不含扩展名）→ 显示名，按 PeekPro 内置顺序 */
+    /** 资源文件名（不含扩展名）→ 显示名，按 原主题引擎 内置顺序 */
     private val BUILTIN_ORDER = listOf(
         "霓虹夜航" to "霓虹夜航",
         "雪境玻璃" to "雪境玻璃",

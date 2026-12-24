@@ -95,7 +95,7 @@ class MainActivity : ComponentActivity(), MediaInfoProvider, me.jessyan.autosize
             android.app.AlertDialog.Builder(this).setMessage("将清除所有已安装的插件，建议先保存诊断报告。")
                 .setNegativeButton("取消", null).setPositiveButton("清除并重启") { _, _ ->
                     File(noBackupFilesDir, "capabilities/plugin-v2").listFiles()?.forEach { it.deleteRecursively() }
-                    File(noBackupFilesDir, "plugins").listFiles()?.filter { it.name.endsWith(".koreplugin") || it.name.endsWith(".token") }?.forEach { it.delete() }
+                    File(noBackupFilesDir, "plugins").listFiles()?.filter { it.name.endsWith(".cmplugin") || it.name.endsWith(".koreplugin") || it.name.endsWith(".token") }?.forEach { it.delete() }
                     android.os.Process.killProcess(android.os.Process.myPid())
                 }.show()
         }
@@ -141,7 +141,7 @@ class MainActivity : ComponentActivity(), MediaInfoProvider, me.jessyan.autosize
      * 密度：core 带进来的 AutoSize（TV 端屏幕适配用）会把「当前屏宽」硬换算成 360dp，横屏启动或
      * 转屏后回到前台时整屏只剩 360dp 宽、控件放大好几倍。移动端实现
      * [me.jessyan.autosize.internal.CancelAdapt] 退出 AutoSize，密度改由 Compose 根节点按短边计算
-     * （见 KoreplayTheme 的 adaptiveDensity），转屏、折叠屏展开都实时跟随。
+     * （见 CmVideoTheme 的 adaptiveDensity），转屏、折叠屏展开都实时跟随。
      */
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase)

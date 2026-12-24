@@ -54,7 +54,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.github.tvbox.osc.mobile.ui.navigation.NavIconHistory
 import com.github.tvbox.osc.mobile.ui.navigation.NavigationIconImages
 import com.github.tvbox.osc.mobile.ui.settings.NavigationSettingScreen
-import com.github.tvbox.osc.mobile.ui.theme.KoreplayTheme
+import com.github.tvbox.osc.mobile.ui.theme.CmVideoTheme
 import com.github.tvbox.osc.mobile.ui.theme.MotionSpeed
 import com.github.tvbox.osc.mobile.ui.theme.NavGlass
 import com.github.tvbox.osc.mobile.ui.theme.NavColorMode
@@ -457,7 +457,7 @@ class NavigationAppearanceTest {
     private fun showBar(items: List<NavigationItem>, widthDp: Int = 340, fontScale: Float = 1f) {
         barWidthDp = widthDp
         compose.setContent {
-            if (contentVisible) KoreplayTheme(ThemeState.config.value) {
+            if (contentVisible) CmVideoTheme(ThemeState.config.value) {
                 val base = LocalDensity.current
                 CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
                     renderDensity = LocalDensity.current.density
@@ -476,7 +476,7 @@ class NavigationAppearanceTest {
         compose.setContent {
             if (contentVisible) {
                 val theme by ThemeState.config.collectAsState()
-                KoreplayTheme(theme) { NavigationSettingScreen(basicItems(), onBack = {}) }
+                CmVideoTheme(theme) { NavigationSettingScreen(basicItems(), onBack = {}) }
             }
         }
     }

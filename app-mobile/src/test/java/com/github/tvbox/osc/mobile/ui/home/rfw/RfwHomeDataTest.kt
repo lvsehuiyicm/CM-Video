@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** data.home 契约：类型和取值必须与 PeekPro `_buildHomeData` 一致 */
+/** data.home 契约：类型和取值必须与 原主题引擎 `_buildHomeData` 一致 */
 class RfwHomeDataTest {
 
     @Suppress("UNCHECKED_CAST")
@@ -13,7 +13,7 @@ class RfwHomeDataTest {
         RfwFixtures.data(RfwFixtures.state(showFilters = showFilters, listPhase = phase), width)["home"] as Map<String, Any?>
 
     @Test
-    fun breakpointsAndRatiosMatchPeekPro() {
+    fun breakpointsAndRatiosMatchThemeEngine() {
         val phone = home(400.0)
         assertEquals(3L, phone["gridColumns"])
         assertEquals(2L, phone["largeGridColumns"])

@@ -29,7 +29,7 @@ import com.github.tvbox.osc.mobile.data.PlayRequest
 import com.github.tvbox.osc.mobile.data.PlaySource
 import com.github.tvbox.osc.mobile.ui.detail.DetailScreen
 import com.github.tvbox.osc.mobile.ui.theme.AccentPresets
-import com.github.tvbox.osc.mobile.ui.theme.KoreplayTheme
+import com.github.tvbox.osc.mobile.ui.theme.CmVideoTheme
 import com.github.tvbox.osc.mobile.ui.theme.ThemeConfig
 import com.github.tvbox.osc.mobile.ui.theme.accentTones
 import com.github.tvbox.osc.util.HawkConfig
@@ -112,7 +112,7 @@ class FullscreenOverlayTest {
             compose.runOnUiThread {
                 PlaybackPrefs.controlStyle = style
                 activity.setContent {
-                    KoreplayTheme(ThemeConfig(accent = seed.intValue)) {
+                    CmVideoTheme(ThemeConfig(accent = seed.intValue)) {
                         DetailScreen(state, "overlay-test", onBack = {}, onRetry = {}, onSelectSource = {},
                             onSelectEpisode = {}, onPlay = {}, onToggleReversed = {}, onToggleEpisodeLayout = {},
                             onToggleSummary = {}, onLoadRecommend = {}, onQuickSearch = {}, onOpenItem = {})

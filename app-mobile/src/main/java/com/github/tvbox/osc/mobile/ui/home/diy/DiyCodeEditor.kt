@@ -44,7 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** 编辑器配色：浅色/深色各一套，与 PeekPro 编辑器同色系 */
+/** 编辑器配色：浅色/深色各一套，与 原主题引擎 编辑器同色系 */
 data class CodePalette(
     val background: Color,
     val gutter: Color,

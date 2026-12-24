@@ -413,7 +413,7 @@ function shutdown(signal) {
 }
 // Worker shutdown has no OS signals. Let stop() flush the source database
 // before the worker exits; the manager owns the bounded termination fallback.
-globalThis.__koreplayShutdown = shutdown;
+globalThis.__cmvideoShutdown = shutdown;
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('uncaughtException', (error) => {

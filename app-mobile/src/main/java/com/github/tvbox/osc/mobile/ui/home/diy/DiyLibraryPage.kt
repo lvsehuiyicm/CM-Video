@@ -266,7 +266,7 @@ fun DiyLibraryPage(
                 }
                 item(span = { GridItemSpan(maxLineSpan) }, key = "foot") {
                     Text(
-                        "主题是单个 .rfwtxt 文本文件，与 PeekPro 通用。长按卡片可快速启用或停用；也可以把文件放进 CMVideo/home_themes 后点右上角“重新扫描”。",
+                        "主题是单个 .rfwtxt 文本文件。长按卡片可快速启用或停用；也可以把文件放进 CMVideo/home_themes 后点右上角“重新扫描”。",
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -384,7 +384,7 @@ private fun HeroCard(
                 )
             }
             Text(
-                if (live) activeTheme!!.name else "壳子默认首页",
+                if (live) activeTheme!!.name else "CM Video 默认首页",
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold,
                 color = scheme.onSurface,

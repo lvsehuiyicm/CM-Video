@@ -27,7 +27,7 @@ object ReleaseIntegrity {
     fun initialize(application: Context): Boolean {
         context = application.applicationContext
         return try {
-            if (!BuildConfig.DEBUG) {
+            if (!BuildConfig.BUILTIN_MODE) {
                 require(context.packageName == BuildConfig.APPLICATION_ID) { "应用身份不匹配" }
                 require(context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) { "发行包状态不匹配" }
                 require(NativeIdentity.verify(context)) { "发行签名校验失败" }
@@ -59,17 +59,17 @@ object ReleaseIntegrity {
             }
             true
         } catch (error: Exception) {
-            recordFailure("校验本体完整性", "软件完整性校验失败，请安装官方原版。", error)
+            recordFailure("校验本体完整性", "软件完整性校验失败，请安装 CM Video 原版。", error)
             false
         } catch (error: LinkageError) {
-            recordFailure("加载本体原生组件", "软件组件无法加载，请重新安装适合此设备的官方版本。", error)
+            recordFailure("加载本体原生组件", "软件组件无法加载，请重新安装适合此设备的 CM Video 版本。", error)
             false
         }
     }
 
     @JvmStatic
     fun requireCapability(capability: String) {
-        if (BuildConfig.DEBUG) return
+        if (BuildConfig.BUILTIN_MODE) return
         check(failure == null) { failure ?: "发行身份无效" }
         check(NativeIdentity.verify(context)) { "发行签名校验失败" }
         require(com.github.tvbox.osc.mobile.bootstrap.CapabilityBootstrap.hasCapability(capability)) {
@@ -106,11 +106,11 @@ object ReleaseIntegrity {
 
     fun uiEntry(): String {
         requireCapability("ui")
-        return if (BuildConfig.DEBUG) "com.github.tvbox.osc.mobile.plugins.BuiltinMobileUiPlugin"
+        return if (BuildConfig.BUILTIN_MODE) "com.github.tvbox.osc.mobile.plugins.BuiltinMobileUiPlugin"
         else NativeIdentity.uiEntry(context) ?: manifest!!.getString("uiEntry")
     }
 
-    fun releaseVersion(): String = if (BuildConfig.DEBUG) BuildConfig.VERSION_NAME
+    fun releaseVersion(): String = if (BuildConfig.BUILTIN_MODE) BuildConfig.VERSION_NAME
         else manifest?.optString("releaseVersion")?.takeIf { it.isNotBlank() } ?: "unknown"
 
     fun rejectUi(error: Throwable) = recordFailure("加载界面插件", "界面组件加载失败", error)
@@ -133,6 +133,6 @@ object ReleaseIntegrity {
     internal fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
     private fun isSignature(path: String) = path == "META-INF/MANIFEST.MF" ||
         (path.startsWith("META-INF/") && Regex(".*\\.(SF|RSA|DSA|EC)", RegexOption.IGNORE_CASE).matches(path))
-    private const val MANIFEST = "assets/koreplay/protection.json"
-    private const val SIGNATURE = "assets/koreplay/protection.sig"
+    private const val MANIFEST = "assets/cmvideo/protection.json"
+    private const val SIGNATURE = "assets/cmvideo/protection.sig"
 }

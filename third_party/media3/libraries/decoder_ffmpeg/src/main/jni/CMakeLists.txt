@@ -121,4 +121,4 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
 endif()
 
 
-add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../../../../../libdovi" koreDovi)
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../../../../../libdovi" cmDovi)

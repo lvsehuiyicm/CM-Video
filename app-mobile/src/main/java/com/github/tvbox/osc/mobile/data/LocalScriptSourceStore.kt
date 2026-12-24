@@ -22,7 +22,8 @@ import java.security.MessageDigest
 
 /** 自定义站源的本地脚本聚合存储。 */
 object LocalScriptSourceStore {
-    private const val STORAGE_KEY = "koreplay_local_script_sources"
+    private const val STORAGE_KEY = "cmvideo_local_script_sources"
+    private const val LEGACY_STORAGE_KEY = "koreplay_local_script_sources"
     private const val FOLDER_KEY = "cmvideo_imported_source_folders"
     private const val FOLDER_ALIAS_KEY = "cmvideo_folder_aliases"
     private const val CUSTOM_CONFIG_NAME = "自定义站源"
@@ -77,7 +78,16 @@ object LocalScriptSourceStore {
     fun managedDirectory(): File = File(Environment.getExternalStorageDirectory(), LocalConfigSources.SCRIPT_DIRECTORY)
 
     fun records(): List<Record> {
-        val raw = Hawk.get(STORAGE_KEY, "[]") ?: "[]"
+        var raw = Hawk.get(STORAGE_KEY, "[]") ?: "[]"
+        if (raw.isBlank() || raw.trim() == "[]") {
+            val legacy = Hawk.get(LEGACY_STORAGE_KEY, "") ?: ""
+            if (legacy.isNotBlank() && legacy.trim() != "[]") {
+                raw = legacy.replace("/CMVideo/peekpro_sources/", "/CMVideo/cmvideo_sources/")
+                    .replace("/Koreplay/peekpro_sources/", "/CMVideo/cmvideo_sources/")
+                Hawk.put(STORAGE_KEY, raw)
+            }
+        }
+        if (Hawk.contains(LEGACY_STORAGE_KEY)) Hawk.delete(LEGACY_STORAGE_KEY)
         val list = runCatching {
             gson.fromJson(raw, Array<Record>::class.java)?.toList().orEmpty()
         }.getOrDefault(emptyList())
@@ -146,7 +156,7 @@ object LocalScriptSourceStore {
                 (it.path.isNotBlank() && canonicalPathOf(File(it.path)).startsWith(root + File.separatorChar)))
         }
         if (kept.isEmpty()) {
-            Hawk.put(STORAGE_KEY, "[]")
+            Hawk.put(STORAGE_KEY, "[]"); Hawk.delete(LEGACY_STORAGE_KEY)
             File(managedDirectory(), LocalConfigSources.SCRIPT_CATALOG_NAME).delete()
         } else {
             saveRecords(kept)
@@ -162,7 +172,7 @@ object LocalScriptSourceStore {
         if (current.none { it.id == id }) return -1
         val kept = current.filterNot { it.id == id }
         if (kept.isEmpty()) {
-            Hawk.put(STORAGE_KEY, "[]")
+            Hawk.put(STORAGE_KEY, "[]"); Hawk.delete(LEGACY_STORAGE_KEY)
             File(managedDirectory(), LocalConfigSources.SCRIPT_CATALOG_NAME).delete()
         } else {
             saveRecords(kept)
@@ -172,7 +182,7 @@ object LocalScriptSourceStore {
     }
 
     /**
-     * 扫描 /storage/emulated/0/CMVideo/peekpro_sources/ 目录，双向同步本地 .py/.js 文件：
+     * 扫描 /storage/emulated/0/CMVideo/cmvideo_sources/ 目录，双向同步本地 .py/.js 文件：
      * - 目录里新增的 .py/.js 自动登记进自定义站源并重建 sources.json；
      * - 目录里已删除的 .py/.js 自动从记录和 sources.json 中移除；
      * - HTTP/T4 自定义站源和现有脚本的自定义名称/ext/header 原样保留；
@@ -228,7 +238,7 @@ object LocalScriptSourceStore {
         if (needRebuild) {
             val persisted = runCatching {
                 if (kept.isEmpty()) {
-                    Hawk.put(STORAGE_KEY, "[]")
+                    Hawk.put(STORAGE_KEY, "[]"); Hawk.delete(LEGACY_STORAGE_KEY)
                     catalog.delete()
                 } else {
                     rebuildAggregate(kept, directory)
@@ -423,7 +433,7 @@ object LocalScriptSourceStore {
         val merged = current.filterNot { it.id == id }
         deleteManagedScriptFile(target, merged, directory)
         if (merged.isEmpty()) {
-            Hawk.put(STORAGE_KEY, "[]")
+            Hawk.put(STORAGE_KEY, "[]"); Hawk.delete(LEGACY_STORAGE_KEY)
             File(directory, LocalConfigSources.SCRIPT_CATALOG_NAME).delete()
         } else {
             saveRecords(merged)
@@ -507,7 +517,7 @@ object LocalScriptSourceStore {
     @Synchronized
     fun deleteAll(): Boolean {
         val changed = records().isNotEmpty() || managedDirectory().exists()
-        Hawk.put(STORAGE_KEY, "[]")
+        Hawk.put(STORAGE_KEY, "[]"); Hawk.delete(LEGACY_STORAGE_KEY)
         // 文件夹登记一并清掉，否则下次同步又把已清除的文件夹源加回来
         Hawk.put(FOLDER_KEY, "")
         Hawk.put(FOLDER_ALIAS_KEY, "")
@@ -515,7 +525,8 @@ object LocalScriptSourceStore {
         return changed
     }
 
-    fun isAggregate(url: String): Boolean = url.trim() == aggregateApi()
+    fun isAggregate(url: String): Boolean =
+        url.trim() == aggregateApi() || url.trim() == LocalConfigSources.LEGACY_SCRIPT_CATALOG_URL
 
     private fun newRecord(
         file: File,
@@ -628,6 +639,7 @@ object LocalScriptSourceStore {
 
     private fun saveRecords(items: List<Record>) {
         Hawk.put(STORAGE_KEY, gson.toJson(items))
+        Hawk.delete(LEGACY_STORAGE_KEY)
     }
 
     private fun extension(name: String): String? = when {

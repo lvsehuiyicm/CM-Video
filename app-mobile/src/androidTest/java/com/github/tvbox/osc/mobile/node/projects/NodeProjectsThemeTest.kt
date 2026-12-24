@@ -24,7 +24,7 @@ import com.github.tvbox.osc.mobile.ext.nodeprojects.ui.TerminalForeground
 import com.github.tvbox.osc.mobile.extension.ExtensionPage
 import com.github.tvbox.osc.mobile.ui.ExtensionPageHost
 import com.github.tvbox.osc.mobile.ui.theme.DarkStyle
-import com.github.tvbox.osc.mobile.ui.theme.KoreplayTheme
+import com.github.tvbox.osc.mobile.ui.theme.CmVideoTheme
 import com.github.tvbox.osc.mobile.ui.theme.ThemeConfig
 import com.github.tvbox.osc.mobile.ui.theme.ThemeMode
 import com.github.tvbox.osc.mobile.ui.wallpaper.WallpaperStore
@@ -48,7 +48,7 @@ class NodeProjectsThemeTest {
         try {
             compose.runOnUiThread { WallpaperStore.setEnabled(false) }
             compose.setContent {
-                KoreplayTheme(theme.value) {
+                CmVideoTheme(theme.value) {
                     onBackground = MaterialTheme.colorScheme.onBackground
                     CompositionLocalProvider(LocalContentColor provides Color.Black) { ExtensionPageHost(page) {} }
                 }

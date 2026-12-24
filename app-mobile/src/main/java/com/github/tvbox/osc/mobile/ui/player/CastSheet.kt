@@ -44,7 +44,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * 投屏面板：视频信息卡 + 设备列表（DLNA 自动发现 + 局域网 Koreplay 推送）+ 搜索中/未发现态。
+ * 投屏面板：视频信息卡 + 设备列表（DLNA 自动发现 + 局域网 CM Video 推送）+ 搜索中/未发现态。
  * 设备一栏点一下即投，正在投屏的设备置顶并给出断开。
  */
 @Composable
@@ -173,7 +173,7 @@ internal fun CastSheetContent(
                 Column(Modifier.weight(1f)) {
                     Text("正在投屏到 ${device.name}", fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        text = if (device.type == CastDevice.TYPE_TVBOX) "CM Video" else "DLNA",
+                        text = if (device.type == CastDevice.TYPE_CMVIDEO) "CM Video" else "DLNA",
                         fontSize = 11.sp,
                         color = scheme.onSurfaceVariant,
                     )
@@ -220,7 +220,7 @@ internal fun CastSheetContent(
                 Column(Modifier.weight(1f)) {
                     Text(device.name, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        text = if (device.type == CastDevice.TYPE_TVBOX) "CM Video · 点击投屏" else "DLNA · 点击投屏",
+                        text = if (device.type == CastDevice.TYPE_CMVIDEO) "CM Video · 点击投屏" else "DLNA · 点击投屏",
                         fontSize = 11.sp,
                         color = scheme.onSurfaceVariant,
                     )

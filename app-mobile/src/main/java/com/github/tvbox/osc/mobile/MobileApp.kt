@@ -19,6 +19,7 @@ import com.github.tvbox.osc.mobile.security.ReleaseIntegrity
 import com.github.tvbox.osc.security.ExecutionGuard
 import com.github.tvbox.osc.server.ControlManager
 import com.github.tvbox.osc.util.HawkConfig
+import com.github.tvbox.osc.util.LocalConfigSources
 import com.orhanobut.hawk.Hawk
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.android.Android
@@ -85,7 +86,10 @@ class MobileApp : App() {
                 // 目录沿用 Coil 默认的 coil3_disk_cache，旧图不丢；上限由「存储与缓存」页设置（默认 512MB，重启生效）。
                 // MobileApp 属于本体，不能引用界面插件里的 CachePrefs，按同一个键名读。
                 .diskCache {
-                    val mb = runCatching { Hawk.get("kp_cache_image_mb", 512) }.getOrNull() ?: 512
+                    val mb = runCatching {
+                        if (Hawk.contains("cmvideo_cache_image_mb")) Hawk.get("cmvideo_cache_image_mb", 512)
+                        else Hawk.get("kp_cache_image_mb", 512)
+                    }.getOrNull() ?: 512
                     coil3.disk.DiskCache.Builder()
                         .directory(java.io.File(context.cacheDir, "coil3_disk_cache").absolutePath.toPath())
                         .maxSizeBytes(mb.coerceIn(64, 4096) * 1024L * 1024L)
@@ -111,6 +115,8 @@ class MobileApp : App() {
     }
 
     override fun onPreferencesReady() {
+        // 0.0.10 身份改名：旧存储键/旧托管目录/旧聚合地址搬到 CM Video 名下
+        runCatching { LocalConfigSources.migrateLegacyIdentity() }
         // 点播/直播默认 SurfaceView 渲染，可在「设置 → 播放设置」改成 TextureView
         if (!Hawk.contains(HawkConfig.PLAY_RENDER)) Hawk.put(HawkConfig.PLAY_RENDER, 1)
         // Overlap Node preparation with the rest of Application initialization.

@@ -29,7 +29,7 @@ import com.github.tvbox.osc.mobile.ui.detail.DetailScreen
 import com.github.tvbox.osc.mobile.ui.live.LiveActions
 import com.github.tvbox.osc.mobile.ui.live.LivePlayer
 import com.github.tvbox.osc.mobile.ui.live.LivePlayerView
-import com.github.tvbox.osc.mobile.ui.theme.KoreplayTheme
+import com.github.tvbox.osc.mobile.ui.theme.CmVideoTheme
 import com.orhanobut.hawk.Hawk
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -75,7 +75,7 @@ class PlayerBrightnessTest {
                 Hawk.put("mobile_gesture_level", true)
                 Hawk.put("mobile_auto_fullscreen", false)
                 window.attributes = window.attributes.apply { screenBrightness = BRIGHTNESS_OVERRIDE_NONE }
-                activity.setContent { KoreplayTheme {
+                activity.setContent { CmVideoTheme {
                     if (playing.value) DetailScreen(state, "brightness", onBack = { playing.value = false }, onRetry = {},
                         onSelectSource = {}, onSelectEpisode = {}, onPlay = {}, onToggleReversed = {}, onToggleEpisodeLayout = {},
                         onToggleSummary = {}, onLoadRecommend = {}, onQuickSearch = {}, onOpenItem = {}) else Text("首页")
@@ -113,7 +113,7 @@ class PlayerBrightnessTest {
             compose.runOnUiThread {
                 window.attributes = window.attributes.apply { screenBrightness = original }
                 player = LivePlayer(activity)
-                activity.setContent { KoreplayTheme {
+                activity.setContent { CmVideoTheme {
                     if (playing.value) {
                         BackHandler { playing.value = false }
                         LivePlayerView(player, LiveUiState(), fullscreen = true, pip = false, actions = actions,

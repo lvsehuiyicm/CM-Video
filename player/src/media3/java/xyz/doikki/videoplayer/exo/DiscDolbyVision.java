@@ -46,7 +46,7 @@ final class DiscDolbyVision implements Profile7Policy {
                 }
             }
             if (profile8) {
-                System.loadLibrary("koreDovi");
+                System.loadLibrary("cmDovi");
                 return Mode.PROFILE_81;
             }
         } catch (MediaCodecUtil.DecoderQueryException | LinkageError | RuntimeException error) {

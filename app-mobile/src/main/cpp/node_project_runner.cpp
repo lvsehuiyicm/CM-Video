@@ -29,7 +29,7 @@ static void stopGroup(int) {
 }
 
 static int runNode(int argc, char **argv) {
-    const char *path = getenv("KOREPLAY_NODE_LIBRARY");
+    const char *path = getenv("CMVIDEO_NODE_LIBRARY");
     void *library = dlopen(path && *path ? path : "libnode.so", RTLD_NOW | RTLD_GLOBAL);
     if (!library) {
         fprintf(stderr, "Node.js 运行库加载失败: %s\n", dlerror());
@@ -45,11 +45,11 @@ static int runNode(int argc, char **argv) {
 
 int main(int argc, char **argv) {
     // npm's own child Node invocations stay in the original task's group.
-    const char *inherited = getenv("KOREPLAY_PROJECT_GROUP");
+    const char *inherited = getenv("CMVIDEO_PROJECT_GROUP");
     if (inherited && atoi(inherited) == getpgrp()) return runNode(argc, argv);
 
     const pid_t owner = getppid();
-    const char *expectedOwner = getenv("KOREPLAY_OWNER_PID");
+    const char *expectedOwner = getenv("CMVIDEO_OWNER_PID");
     if (expectedOwner && atoi(expectedOwner) != owner) {
         fprintf(stderr, "项目任务宿主已退出，取消启动。\n");
         return 137;
@@ -65,7 +65,7 @@ int main(int argc, char **argv) {
     if (prctl(PR_SET_PDEATHSIG, SIGUSR2) != 0 || getppid() != owner) ownerDied(SIGUSR2);
     char group[32];
     snprintf(group, sizeof(group), "%d", getpid());
-    setenv("KOREPLAY_PROJECT_GROUP", group, 1);
+    setenv("CMVIDEO_PROJECT_GROUP", group, 1);
 
     int gate[2];
     if (pipe2(gate, O_CLOEXEC) < 0) {
@@ -87,9 +87,9 @@ int main(int argc, char **argv) {
         char ready;
         if (read(gate[0], &ready, 1) != 1) _exit(126);
         close(gate[0]);
-        const char *shell = getenv("KOREPLAY_RUN_SHELL");
+        const char *shell = getenv("CMVIDEO_RUN_SHELL");
         if (shell && strcmp(shell, "1") == 0) {
-            unsetenv("KOREPLAY_RUN_SHELL");
+            unsetenv("CMVIDEO_RUN_SHELL");
             argv[0] = const_cast<char *>("/system/bin/sh");
             execv(argv[0], argv);
             fprintf(stderr, "Android shell 无法执行: %s\n", strerror(errno));
@@ -98,7 +98,7 @@ int main(int argc, char **argv) {
         return runNode(argc, argv);
     }
     close(gate[0]);
-    const char *control = getenv("KOREPLAY_TASK_CONTROL");
+    const char *control = getenv("CMVIDEO_TASK_CONTROL");
     if (control && *control) {
         int fd = open(control, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
         if (fd >= 0) {

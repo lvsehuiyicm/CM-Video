@@ -70,7 +70,7 @@ exports.create = function create({ directory, ttlMs, fingerprint, requestHttp, r
       res.end(body);
     });
     // The worker's port detector must not mistake this private cache for the API.
-    server.__koreplayAuxiliary = true;
+    server.__cmvideoAuxiliary = true;
     server.once('error', () => { active = false; resolve(); });
     server.listen(0, '127.0.0.1', () => { port = server.address().port; server.unref(); resolve(); });
   }) : Promise.resolve();

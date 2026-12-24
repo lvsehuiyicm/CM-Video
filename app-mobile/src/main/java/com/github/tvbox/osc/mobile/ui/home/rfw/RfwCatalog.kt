@@ -1,7 +1,7 @@
 package com.github.tvbox.osc.mobile.ui.home.rfw
 
 /**
- * 宿主提供的组件名清单。core 是 RFW 自带的通用组件，peek 是 PeekPro 给首页主题开放的壳子组件。
+ * 宿主提供的组件名清单。core 是 RFW 自带的通用组件，peek 是 原主题引擎 给首页主题开放的壳子组件。
  * 求值器靠它区分「宿主组件」和「主题内定义的组件」。
  */
 object RfwCatalog {

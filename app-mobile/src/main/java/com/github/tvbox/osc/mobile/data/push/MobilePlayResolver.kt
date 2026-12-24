@@ -126,7 +126,8 @@ object MobilePlayResolver {
             resolveParser(parser, input, playbackHeaders, sourceKey, effectiveFlag,
                 response.optString("click").ifBlank { parser.click }, timeoutMs, configuration, backend, allowInteractiveChallenge).copy(switchable = userJxList)
         }
-        val format = mergeHeaders(resultHeaders(response), headers).filterKeys { it.equals("TVBox-Format", true) }
+        val format = mergeHeaders(resultHeaders(response), headers).filterKeys { isFormatHeader(it) }
+            .mapKeys { "X-CMVideo-Format" }
         return resolved.copy(headers = mergeHeaders(format, resolved.headers))
     }
 
@@ -269,10 +270,14 @@ object MobilePlayResolver {
         } else Result(url, headers, true)
     }
 
+    private fun isFormatHeader(name: String): Boolean =
+        name.equals("X-CMVideo-Format", true) || name.equals("TVBox-Format", true)
+
     /** Internal media format metadata is not a replacement for configured HTTP headers. */
     private fun headersOrFallback(preferred: Map<String, String>, fallback: Map<String, String>): Map<String, String> {
-        val httpHeaders = preferred.filterKeys { !it.equals("TVBox-Format", true) }
-        val format = mergeHeaders(fallback, preferred).filterKeys { it.equals("TVBox-Format", true) }
+        val httpHeaders = preferred.filterKeys { !isFormatHeader(it) }
+        val format = mergeHeaders(fallback, preferred).filterKeys { isFormatHeader(it) }
+            .mapKeys { "X-CMVideo-Format" }
         return mergeHeaders(httpHeaders.ifEmpty { fallback }, format)
     }
 
@@ -291,7 +296,7 @@ object MobilePlayResolver {
                 key.equals("cookie", true) -> put("Cookie", response.optString(key))
             }
         }
-        put("TVBox-Format", response.optString("format"))
+        put("X-CMVideo-Format", response.optString("format"))
         return headers
     }
 
@@ -341,7 +346,7 @@ object MobilePlayResolver {
         override suspend fun json(url: String, headers: Map<String, String>): JSONObject {
             val request = Request.Builder().url(url)
             MobileWebSniffRules.safeHeaders(headers).forEach { (name, value) ->
-                if (!name.equals("TVBox-Format", true)) request.header(name, value)
+                if (!isFormatHeader(name)) request.header(name, value)
             }
             val response = (OkGoHelper.getDefaultClient() ?: fallbackClient).newCall(request.build()).awaitTextResponse()
             if (!response.isSuccessful) throw IOException("解析器请求失败：HTTP ${response.code}")

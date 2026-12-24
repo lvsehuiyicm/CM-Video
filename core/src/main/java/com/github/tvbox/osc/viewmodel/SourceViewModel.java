@@ -22,7 +22,7 @@ import com.github.tvbox.osc.bean.Movie;
 import com.github.tvbox.osc.bean.MovieSort;
 import com.github.tvbox.osc.bean.SourceBean;
 import com.github.tvbox.osc.event.RefreshEvent;
-import com.github.tvbox.osc.player.thirdparty.RemoteTVBox;
+import com.github.tvbox.osc.player.thirdparty.RemoteCmVideo;
 import com.github.tvbox.osc.util.DefaultConfig;
 import com.github.tvbox.osc.util.FileUtils;
 import com.github.tvbox.osc.util.HawkConfig;
@@ -503,7 +503,7 @@ public class SourceViewModel extends ViewModel {
                     if (extend != null && !extend.isEmpty()) {
                         params.put("extend",extend);
                     }
-                    RemoteTVBox.post(sourceBean.getApi(), params, new okhttp3.Callback() {
+                    RemoteCmVideo.post(sourceBean.getApi(), params, new okhttp3.Callback() {
                         @Override
                         public void onFailure(@NonNull Call call, IOException e) {
                             postSortResult(sourceKey, null);

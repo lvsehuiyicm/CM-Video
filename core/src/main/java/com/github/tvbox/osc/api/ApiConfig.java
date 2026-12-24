@@ -218,6 +218,7 @@ public class ApiConfig {
         }
         // The script catalog is regenerated at the same URL whenever custom sources change.
         final boolean allowCachedConfig = !LocalConfigSources.SCRIPT_CATALOG_URL.equals(apiUrl)
+                && !LocalConfigSources.LEGACY_SCRIPT_CATALOG_URL.equals(apiUrl)
                 && !LocalConfigSources.isManaged(App.getInstance(), apiUrl);
         File cache = new File(App.getInstance().getFilesDir().getAbsolutePath() + "/" + MD5.encode(apiUrl));
         if (useCache && allowCachedConfig && cache.exists()) {

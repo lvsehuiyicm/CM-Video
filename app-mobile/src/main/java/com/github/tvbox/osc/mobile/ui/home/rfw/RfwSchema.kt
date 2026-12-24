@@ -115,7 +115,7 @@ object RfwSchema {
         ).keys
     }
 
-    /** 小数参数里放整数时 PeekPro 会忽略：这些尺寸值写错是最常见的“我改了没反应” */
+    /** 小数参数里放整数时 原主题引擎 会忽略：这些尺寸值写错是最常见的“我改了没反应” */
     fun expectsDouble(widget: String, arg: String): Boolean = WIDGETS[widget]?.get(arg) == "D"
 
     fun expectsInt(widget: String, arg: String): Boolean = WIDGETS[widget]?.get(arg).let { it == "I" || it == "C" }

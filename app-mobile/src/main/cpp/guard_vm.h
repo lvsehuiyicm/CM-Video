@@ -1,5 +1,5 @@
-#ifndef KOREPLAY_GUARD_VM_H
-#define KOREPLAY_GUARD_VM_H
+#ifndef CMVIDEO_GUARD_VM_H
+#define CMVIDEO_GUARD_VM_H
 
 #include <string.h>
 

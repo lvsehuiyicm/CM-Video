@@ -7,7 +7,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 // 层级：Hero 24 / 弹窗标题 20 / 列表项 16 / 片名 14 / 区块标题 13 / 元信息 11
-val KoreplayTypography = Typography(
+val CmVideoTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Bold,

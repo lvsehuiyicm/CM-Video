@@ -179,7 +179,7 @@ object NextEpisodePreloadPolicy {
         if (lower.startsWith("rtmp://") || lower.startsWith("rtsp://")) return false
         val path = lower.substringBefore('?').substringBefore('#')
         if (path.endsWith(".iso")) return false
-        val format = headers.entries.firstOrNull { it.key.equals("TVBox-Format", true) }?.value
+        val format = headers.entries.firstOrNull { it.key.equals("X-CMVideo-Format", true) || it.key.equals("TVBox-Format", true) }?.value
             ?.trim()?.lowercase(Locale.ROOT).orEmpty()
         if (format == "iso" || format == "video/iso") return false
         return true
@@ -203,7 +203,7 @@ object NextEpisodePreloadPolicy {
         }
         val path = lower.substringBefore('?').substringBefore('#')
         if (path.endsWith(".iso")) return false
-        val format = headers.entries.firstOrNull { it.key.equals("TVBox-Format", true) }?.value
+        val format = headers.entries.firstOrNull { it.key.equals("X-CMVideo-Format", true) || it.key.equals("TVBox-Format", true) }?.value
             ?.trim()?.lowercase(Locale.ROOT).orEmpty()
         if (format == "iso" || format == "video/iso") return false
         return true
@@ -215,7 +215,7 @@ object NextEpisodePreloadPolicy {
      * - Progressive 流（MP4 / MKV 等）按稳定业务 Key 存储，签名刷新后旧前缀分片仍可复用。
      */
     fun isAdaptiveStream(url: String, headers: Map<String, String>): Boolean {
-        val format = headers.entries.firstOrNull { it.key.equals("TVBox-Format", true) }?.value
+        val format = headers.entries.firstOrNull { it.key.equals("X-CMVideo-Format", true) || it.key.equals("TVBox-Format", true) }?.value
             ?.trim()?.lowercase(Locale.ROOT).orEmpty()
         if (format == "hls" || format.contains("mpegurl") || format.contains("m3u8") ||
             format == "dash" || format == "mpd" || format.contains("dash+xml")

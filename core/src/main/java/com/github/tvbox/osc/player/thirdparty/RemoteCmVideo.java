@@ -22,7 +22,7 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
 
-public class RemoteTVBox {
+public class RemoteCmVideo {
 
     public static boolean run(Activity activity, String url, String title, String subtitle, HashMap<String, String> headers) {
         String actionUrl = getAvalibleActionUrl();
@@ -119,7 +119,9 @@ public class RemoteTVBox {
     }
 
     public static String getAvalible() {
-        return Hawk.get(HawkConfig.REMOTE_TVBOX, null);
+        String host = Hawk.get(HawkConfig.REMOTE_CMVIDEO, null);
+        if (host == null) host = Hawk.get("remote_tvbox_host", null);
+        return host;
     }
 
     public static String getAvalibleActionUrl() {
@@ -130,7 +132,8 @@ public class RemoteTVBox {
     }
 
     public static void setAvalible(String viewHost) {
-        Hawk.put(HawkConfig.REMOTE_TVBOX, viewHost);
+        Hawk.put(HawkConfig.REMOTE_CMVIDEO, viewHost);
+        Hawk.delete("remote_tvbox_host");
     }
 
     public static void post(String url, Map<String, String> params, okhttp3.Callback callback) {

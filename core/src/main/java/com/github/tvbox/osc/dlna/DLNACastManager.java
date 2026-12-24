@@ -80,7 +80,7 @@ public class DLNACastManager extends DefaultRegistryListener implements ServiceC
             if (multicastLock != null && multicastLock.isHeld()) return;
             WifiManager wifiManager = (WifiManager) context.getSystemService(Context.WIFI_SERVICE);
             if (wifiManager == null) return;
-            multicastLock = wifiManager.createMulticastLock("koreplay_dlna_cast");
+            multicastLock = wifiManager.createMulticastLock("cmvideo_dlna_cast");
             multicastLock.setReferenceCounted(false);
             multicastLock.acquire();
         } catch (Exception ignored) {

@@ -2,7 +2,7 @@ package com.github.tvbox.osc.mobile.plugins
 
 import androidx.activity.compose.setContent
 import com.github.tvbox.osc.mobile.MainActivity
-import com.github.tvbox.osc.mobile.ui.KoreplayApp
+import com.github.tvbox.osc.mobile.ui.CmVideoApp
 import com.github.tvbox.osc.mobile.ui.player.PipController
 import com.github.tvbox.osc.mobile.ui.theme.ThemeState
 
@@ -19,7 +19,7 @@ class BuiltinMobileUiPlugin : MobileUiPlugin {
                 )
             }
         }
-        activity.setContent { KoreplayApp(onDecline = { activity.finishFromUserBack() }) }
+        activity.setContent { CmVideoApp(onDecline = { activity.finishFromUserBack() }) }
     }
 
     override fun onUserLeave(activity: MainActivity) = PipController.onUserLeaveHint(activity)

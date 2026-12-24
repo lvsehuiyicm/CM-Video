@@ -5,7 +5,7 @@ import android.text.TextUtils;
 import org.fourthline.cling.model.meta.RemoteDevice;
 
 public class CastDevice {
-    public static final int TYPE_TVBOX = 1;
+    public static final int TYPE_CMVIDEO = 1;
     public static final int TYPE_DLNA = 2;
 
     private final int type;
@@ -13,7 +13,7 @@ public class CastDevice {
     private final String name;
 
     public static CastDevice tvbox(String host) {
-        return new CastDevice(TYPE_TVBOX, host, "CM Video " + host);
+        return new CastDevice(TYPE_CMVIDEO, host, "CM Video " + host);
     }
 
     public static CastDevice dlna(RemoteDevice device) {

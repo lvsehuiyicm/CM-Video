@@ -370,7 +370,7 @@ fun DiyEditorPage(themeId: String, initialLine: Int, onBack: () -> Unit, onSaved
                 )
                 if (r != null) IssueList(r.issues) { jump(it.line, it.column) }
                 Text(
-                    "检查项：语法解析、组件名、参数名与类型（小数参数写整数会被 PeekPro 忽略）、事件名、data.home 字段、7 种显示样式 × 有无轮播 × 筛选展开 × 横竖屏的实际求值。",
+                    "检查项：语法解析、组件名、参数名与类型（小数参数写整数会被 CM Video 忽略）、事件名、data.home 字段、7 种显示样式 × 有无轮播 × 筛选展开 × 横竖屏的实际求值。",
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -435,7 +435,7 @@ fun DiyEditorPage(themeId: String, initialLine: Int, onBack: () -> Unit, onSaved
     askBroken?.let { action ->
         DiyConfirmDialog(
             title = "源码有语法错误",
-            text = "保存后这套主题无法渲染，启用它的地方会回落到壳子默认首页。仍要保存吗？",
+            text = "保存后这套主题无法渲染，启用它的地方会回落到CM Video 默认首页。仍要保存吗？",
             confirm = "仍要保存",
             onDismiss = { askBroken = null },
             onConfirm = { askBroken = null; action() },

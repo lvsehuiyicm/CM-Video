@@ -320,7 +320,7 @@ fun MobileRoot() {
         runCatching { com.github.tvbox.osc.mobile.extension.MobileExtensions.registry.runAppStart(context) }
     }
 
-    // 其它应用通过“打开方式”把 .py/.js 交给 Koreplay 时，直接进入
+    // 其它应用通过“打开方式”把 .py/.js 交给 CM Video 时，直接进入
     // 自定义站源聚合导入流程，不要求用户先手动打开接口配置页。
     LaunchedEffect(activity) {
         val host = activity ?: return@LaunchedEffect

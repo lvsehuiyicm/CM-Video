@@ -534,8 +534,8 @@ class NodeIntegrationTest {
             android.util.Log.i("NodeIntegrationTest", "$name rendered " + js("JSON.stringify({title:document.title,textLength:document.body.innerText.length,controls:document.body.querySelectorAll('button,input,select,textarea,[role=button]').length})"))
             assertEquals("true", js("!document.body.innerText.includes('Internal Server Error')"))
             if (name == "two") {
-                request("/website/api/credential/quark/cookie", """{"value":"koreplay-persistence-test"}""", "PUT")
-                assertTrue(request("/website/api/db/json").contains("koreplay-persistence-test"))
+                request("/website/api/credential/quark/cookie", """{"value":"cmvideo-persistence-test"}""", "PUT")
+                assertTrue(request("/website/api/db/json").contains("cmvideo-persistence-test"))
             }
         }
         val running = io { NodeServiceManager.listServices().filter { it.status == "running" } }
@@ -549,8 +549,8 @@ class NodeIntegrationTest {
         android.util.Log.i("NodeIntegrationTest", "real bundles two resident switches ${switchMs}ms")
         assertTrue("Live real bundles must be reused", switchMs < 1000)
         for (service in running) assertEquals(service.startedAt, io { NodeServiceManager.serviceStatus(service.id) }!!.startedAt)
-        assertTrue(request("/website/api/db/json").contains("koreplay-persistence-test"))
+        assertTrue(request("/website/api/db/json").contains("cmvideo-persistence-test"))
         io { NodeJsSpiderService.restart(context) }
-        assertTrue(request("/website/api/db/json").contains("koreplay-persistence-test"))
+        assertTrue(request("/website/api/db/json").contains("cmvideo-persistence-test"))
     }
 }

@@ -1,5 +1,5 @@
-#ifndef KOREPLAY_GUARD_AES_H
-#define KOREPLAY_GUARD_AES_H
+#ifndef CMVIDEO_GUARD_AES_H
+#define CMVIDEO_GUARD_AES_H
 
 #include <string.h>
 
@@ -67,8 +67,8 @@ inline int expandKey(const unsigned char *key, int keyLength, unsigned char *rou
 
 // The ARMv8 AESE/AESMC sequence needs InvMixColumns-transformed round keys; until that is
 // implemented and verified against the table cipher, the hardware path stays off.
-#if defined(__aarch64__) && defined(__ARM_FEATURE_CRYPTO) && defined(KOREPLAY_AES_HW_EXPERIMENTAL)
-#define KOREPLAY_AES_HW 1
+#if defined(__aarch64__) && defined(__ARM_FEATURE_CRYPTO) && defined(CMVIDEO_AES_HW_EXPERIMENTAL)
+#define CMVIDEO_AES_HW 1
 #include <arm_neon.h>
 
 // AESE = AddRoundKey + SubBytes + ShiftRows, AESMC = MixColumns. ~1 GB/s instead of table lookups.
@@ -220,7 +220,7 @@ inline bool decryptGcm(const unsigned char *key, int keyLength, const unsigned c
     if ((keyLength != 16 && keyLength != 32) || ivLength != 12 || length > (256u << 20)) return false;
     unsigned char roundKeys[240];
     int rounds = expandKey(key, keyLength, roundKeys);
-#if !defined(KOREPLAY_AES_HW)
+#if !defined(CMVIDEO_AES_HW)
     auto *tables = new unsigned int[1024];
     buildTables(tables);
 #endif
@@ -228,7 +228,7 @@ inline bool decryptGcm(const unsigned char *key, int keyLength, const unsigned c
     unsigned char h[16];
     unsigned char zero[16];
     memset(zero, 0, sizeof(zero));
-#if defined(KOREPLAY_AES_HW)
+#if defined(CMVIDEO_AES_HW)
     encryptBlockHw(roundKeys, rounds, zero, h);
 #else
     encryptBlock(tables, roundKeys, rounds, zero, h);
@@ -256,7 +256,7 @@ inline bool decryptGcm(const unsigned char *key, int keyLength, const unsigned c
                 if (counter[13] == 0) counter[12] = (unsigned char) (counter[12] + 1);
             }
         }
-#if defined(KOREPLAY_AES_HW)
+#if defined(CMVIDEO_AES_HW)
         encryptBlockHw(roundKeys, rounds, counter, stream);
 #else
         encryptBlock(tables, roundKeys, rounds, counter, stream);
@@ -281,7 +281,7 @@ inline bool decryptGcm(const unsigned char *key, int keyLength, const unsigned c
     for (int i = 0; i < 16; ++i) tag[i] ^= lengths[i];
     ghashMultiplyTable(tag, table);
     unsigned char mask[16];
-#if defined(KOREPLAY_AES_HW)
+#if defined(CMVIDEO_AES_HW)
     encryptBlockHw(roundKeys, rounds, j0, mask);
 #else
     encryptBlock(tables, roundKeys, rounds, j0, mask);
@@ -299,7 +299,7 @@ inline bool decryptGcm(const unsigned char *key, int keyLength, const unsigned c
     memset(roundKeys, 0, sizeof(roundKeys));
     memset(h, 0, sizeof(h));
     delete[] table;
-#if !defined(KOREPLAY_AES_HW)
+#if !defined(CMVIDEO_AES_HW)
     delete[] tables;
 #endif
     (void) difference;

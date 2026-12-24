@@ -328,7 +328,7 @@ public class RemoteServer extends NanoHTTPD {
                         File file = new File(root + "/" + path + "/" + name);
                         if (!file.exists()) {
                             file.mkdirs();
-                            File flag = new File(root + "/" + path + "/" + name + "/.koreplay_folder");
+                            File flag = new File(root + "/" + path + "/" + name + "/.cmvideo_folder");
                             if (!flag.exists())
                                 flag.createNewFile();
                         }
@@ -608,7 +608,7 @@ public class RemoteServer extends NanoHTTPD {
         JsonArray result = new JsonArray();
         for (File f : list) {
             if (f.getName().startsWith(".")) {
-                if (f.getName().equals(".koreplay_folder")) {
+                if (f.getName().equals(".cmvideo_folder") || f.getName().equals(".koreplay_folder")) {
                     info.addProperty("del", 1);
                 }
                 continue;
@@ -641,7 +641,7 @@ public class RemoteServer extends NanoHTTPD {
                 File dir = new File(filePath);
                 if (!dir.exists())
                     dir.mkdirs();
-                File flag = new File(dir + "/.koreplay_folder");
+                File flag = new File(dir + "/.cmvideo_folder");
                 if (!flag.exists())
                     flag.createNewFile();
             }

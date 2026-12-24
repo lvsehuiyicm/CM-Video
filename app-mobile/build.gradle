@@ -46,13 +46,13 @@ android {
         missingDimensionStrategy 'playbackEngine', 'media3'
         applicationId 'com.cmvideo.app'
         targetSdk 28
-        versionName '0.0.8'
+        versionName '0.0.10'
         versionCode productPackageVersionCode(versionName)
         buildConfigField 'String', 'HOST_COMPONENT_VERSION', '"' + hostComponentVersion + '"'
         buildConfigField 'int', 'HOST_COMPONENT_VERSION_CODE', hostComponentVersionCode.toString()
         multiDexEnabled true
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
-        // 外部回调链接 koreplay://（OAuthCallbackActivity）；debug 包用 koreplay-debug，和正式包同时安装不冲突
+        // 外部回调链接 cmvideo://（OAuthCallbackActivity）
         manifestPlaceholders = [deepLinkScheme: 'cmvideo']
     }
 
@@ -140,7 +140,7 @@ android {
 
     // 混淆工具链（可选）：设置 -PmobileOllvmDir 后，mobile_guard 由带混淆 pass 的 clang 单独编译，
     // CMake 不再构建它；工具链缺失或不可用直接失败，避免静默退回未混淆版本。
-    def ollvmDir = (findProperty('mobileOllvmDir') ?: System.getenv('KOREPLAY_OLLVM_DIR') ?: '').trim()
+    def ollvmDir = (findProperty('mobileOllvmDir') ?: System.getenv('CMVIDEO_OLLVM_DIR') ?: '').trim()
     if (ollvmDir) {
         def compiler = ['clang++', 'clang++.exe'].collect { new File(ollvmDir, "bin/${it}") }.find { it.isFile() }
         if (compiler == null) throw new GradleException("mobileOllvmDir 下找不到 bin/clang++：" + ollvmDir)
@@ -150,7 +150,7 @@ android {
         // 只有 jniLibs 里放了预编译 guard 的 ABI 才跳过 CMake 编译
         def ollvmAbis = (findProperty('mobileOllvmAbis') ?: 'arm64-v8a').toString()
         android.defaultConfig.externalNativeBuild.cmake.arguments +=
-                ['-DKOREPLAY_OLLVM_ABIS=' + ollvmAbis, '-DKOREPLAY_OLLVM_DIR=' + ollvmDir.replace('\\', '/')]
+                ['-DCMVIDEO_OLLVM_ABIS=' + ollvmAbis, '-DCMVIDEO_OLLVM_DIR=' + ollvmDir.replace('\\', '/')]
 
         def guardFlags = ['-mllvm', '-passes=mba,bcf,sub']
         def prebuilt = (findProperty('mobileOllvmPrebuilt') ?: '0') == '1'
@@ -225,6 +225,8 @@ android {
             def extensionRoot = file('src/main/java/com/github/tvbox/osc/mobile/ext')
             def debugExtensions = (extensionRoot.listFiles()?.findAll { it.isDirectory() && new File(it, 'PluginEntry.kt').isFile() }*.name ?: []).sort().join(',')
             buildConfigField 'String', 'DEBUG_EXTENSIONS', '"' + debugExtensions + '"'
+            // 全内置逻辑与 debuggable 解耦：关调试求丝滑，但不能误入上游正式包插件校验。
+            buildConfigField 'boolean', 'BUILTIN_MODE', 'true'
             // 正式使用包：关调试、开优化，和原版正式包同档。
             // debug 包可调试时 ART 不做完整 AOT，Compose 页面切换明显卡顿（真机反馈）。
             debuggable false
@@ -239,6 +241,7 @@ android {
             externalNativeBuild.cmake.arguments "-DNODE_RUNNER_STAGE=${layout.buildDirectory.get().asFile.absolutePath.replace('\\', '/')}/generated/node-runner/release"
             // 正式包只加载已安装的扩展插件，本体里不留任何扩展名字
             buildConfigField 'String', 'DEBUG_EXTENSIONS', '""'
+            buildConfigField 'boolean', 'BUILTIN_MODE', 'false'
             minifyEnabled true
             // The commit hash in META-INF would make every release look like a host change.
             vcsInfo.include = false
@@ -280,7 +283,7 @@ androidComponents {
         tasks.matching { it.name == "merge${taskSuffix}JniLibFolders" }.configureEach {
             dependsOn "externalNativeBuild${taskSuffix}"
         }
-        def fileName = "cm-video-0.0.2-${variant.flavorName}.apk"
+        def fileName = "cm-video-${android.defaultConfig.versionName}-${variant.flavorName}.apk"
         variant.outputs.forEach { output ->
             if (variant.buildType == 'debug') {
                 output.versionCode.set(debugPackageVersionCode)
@@ -312,7 +315,7 @@ dependencies {
     implementation 'dev.chrisbanes.haze:haze-glass:2.0.1'
 
     implementation 'io.coil-kt.coil3:coil-compose:3.6.3'
-    // 自定义首页主题的沉浸取色（与 PeekPro 的 palette_generator 同源算法）
+    // 自定义首页主题的沉浸取色（与 原主题引擎 的 palette_generator 同源算法）
     implementation 'androidx.palette:palette-ktx:1.0.0'
     implementation 'io.coil-kt.coil3:coil-network-ktor3:3.6.3'
     implementation 'io.coil-kt.coil3:coil-svg:3.6.3'

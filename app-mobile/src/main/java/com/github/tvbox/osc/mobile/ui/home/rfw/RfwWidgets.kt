@@ -64,7 +64,7 @@ internal fun crossAlignOf(name: String?, default: CrossAlign = CrossAlign.Center
 }
 
 /**
- * 元素 → Compose。组件名必须和 PeekPro 的 core.widgets / peek.home 完全一致。
+ * 元素 → Compose。组件名必须和 原主题引擎 的 core.widgets / peek.home 完全一致。
  * 每个分支都只产出一个布局节点，父布局按位置取子节点。
  */
 @Composable

@@ -71,7 +71,7 @@ class HomeOfflineSnapshotTest {
             it.name to SavedFile(it.readBytes(), it.lastModified())
         }
         main {
-            listOf(HawkConfig.API_URL, HawkConfig.HOME_API, HawkConfig.HOME_REC, "kp_cache_home_instant").forEach {
+            listOf(HawkConfig.API_URL, HawkConfig.HOME_API, HawkConfig.HOME_REC, "cmvideo_cache_home_instant").forEach {
                 preferences[it] = Hawk.get<Any?>(it, null)
             }
             savedHomeInstant = CachePrefs.homeInstant

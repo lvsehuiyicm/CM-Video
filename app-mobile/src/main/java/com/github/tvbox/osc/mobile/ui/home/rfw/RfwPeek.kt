@@ -90,7 +90,7 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /*
- * peek.home 宿主组件，逐个对照 PeekPro 的 peek_custom_home.dart：
+ * peek.home 宿主组件，逐个对照 原主题引擎 的 peek_custom_home.dart：
  * T4Image / PeekCarousel / PeekGlass / PeekImmersiveScaffold / PeekImmersiveHero /
  * PeekImmersiveBackdrop（PeekStickyGrid 在 RfwScroll.kt）。
  */
@@ -136,7 +136,7 @@ internal fun peekAlignmentOf(name: String?): RAlign? = when (name?.trim()?.lower
 
 @Composable
 internal fun T4Image(e: RfwElement, modifier: Modifier, imageLoader: ImageLoader? = null) {
-    // 扩展参数（壳子独有，PeekPro 没有）：
+    // 扩展参数（壳子独有，原主题引擎 没有）：
     //   fadeBottom  底部多高比例渐隐成透明（0~1），大图融进下面的沉浸背景色
     //   fadeLeft    左侧多宽比例渐隐（0~1），fadeLeftMin 是最左边保留的不透明度
     //   drift       缓慢推拉（Ken Burns），缩略图/静态渲染时不动
@@ -525,7 +525,7 @@ internal fun PeekCarousel(e: RfwElement, modifier: Modifier) {
     val stackOffset = (e.double("stackOffset") ?: 0.18).toFloat()
     val stackRotation = (e.double("stackRotation") ?: 0.025).toFloat()
     val syncPalette = e.bool("syncImmersivePalette") == true
-    // 扩展：指示器离边距离（start/end 对齐时生效）和离底距离，默认与 PeekPro 一致
+    // 扩展：指示器离边距离（start/end 对齐时生效）和离底距离，默认与 原主题引擎 一致
     val indicatorInset = (e.double("indicatorInset") ?: 24.0).toFloat()
     val indicatorBottom = (e.double("indicatorBottom") ?: 14.0).toFloat()
     val bleed = style == "bleed"
@@ -619,7 +619,7 @@ internal fun PeekCarousel(e: RfwElement, modifier: Modifier) {
         val sidePad = (wDp - pageDp) / 2f
         Box(Modifier.viewportFillBox(w, h)) {
             if (style == "stack") {
-                // 与 PeekPro 一致：可见卡片层只负责画（IgnorePointer），拖动交给透明的 PageView，点击按左/中/右三段处理。
+                // 与 原主题引擎 一致：可见卡片层只负责画（IgnorePointer），拖动交给透明的 PageView，点击按左/中/右三段处理。
                 // 卡片层画在下面、PageView 叠在最上面：Compose 只把触摸交给最上层命中的兄弟节点。
                 StackVisuals(children, pager, count, w, h, stackScale, stackOpacity, stackOffset, stackRotation)
                 HorizontalPager(

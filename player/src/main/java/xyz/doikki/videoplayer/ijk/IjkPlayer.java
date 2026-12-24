@@ -67,6 +67,7 @@ public class IjkPlayer extends AbstractPlayer implements IMediaPlayer.OnErrorLis
                 //处理UA问题
                 if (headers != null) {
                     headers.remove(ExoMediaSourceHelper.HEADER_FORMAT);
+                    headers.remove(ExoMediaSourceHelper.LEGACY_HEADER_FORMAT);
                     String userAgent = headers.get("User-Agent");
                     if (!TextUtils.isEmpty(userAgent)) {
                         mMediaPlayer.setOption(IjkMediaPlayer.OPT_CATEGORY_FORMAT, "user_agent", userAgent);

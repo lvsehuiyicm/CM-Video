@@ -80,7 +80,7 @@
                 <data android:mimeType="text/javascript" />
                 <data android:mimeType="application/javascript" />
             </intent-filter>
-            <!-- 插件只从应用内的插件管理页安装，不声明 .koreplugin 的打开方式。 -->
+            <!-- 插件只从应用内的插件管理页安装，不声明 .cmplugin 的打开方式。 -->
             <!-- DocumentsUI 经常不给 content:// 文件提供扩展名，只提供通用 MIME。 -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

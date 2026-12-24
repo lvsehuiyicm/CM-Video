@@ -243,7 +243,7 @@ internal object WebDavBackupRunner {
         uploadLock.withLock {
             currentCoroutineContext().ensureActive()
             validate()
-            val archive = File.createTempFile("webdav-upload-", ".korebackup", context.cacheDir)
+            val archive = File.createTempFile("webdav-upload-", ".cmbackup", context.cacheDir)
             try {
                 val summary = LocalBackupManager.export(context, Uri.fromFile(archive))
                 currentCoroutineContext().ensureActive()

@@ -7,7 +7,7 @@ import androidx.compose.runtime.setValue
  * 求值后的元素：type 是构造名，args 里的子节点还是 RfwElement。
  *
  * 取值严格对齐 rfw 的 `DataSource.v<T>()`：Dart 里 `3 is double` 为 false，
- * 所以主题里写 `width: 38`（整数）在 PeekPro 上是被忽略的。这里同样只认
+ * 所以主题里写 `width: 38`（整数）在 原主题引擎 上是被忽略的。这里同样只认
  * Double 当小数、只认 Long/Int 当整数，避免两边渲染出不同尺寸。
  *
  * 用 data class 做结构相等，并标成 @Immutable：数据没变的子树 Compose 直接跳过重组
@@ -140,7 +140,7 @@ class RfwStateStore {
 
 /**
  * RFW 求值器：把 AST + 数据求值成一棵 RfwElement 树。
- * 主题里声明的组件就地展开；其余名字原样产出元素节点，交给渲染层按 PeekPro 的
+ * 主题里声明的组件就地展开；其余名字原样产出元素节点，交给渲染层按 原主题引擎 的
  * core.widgets / peek.home 组件表处理（不认识的名字渲染成红色占位条）。
  */
 class RfwRuntime(

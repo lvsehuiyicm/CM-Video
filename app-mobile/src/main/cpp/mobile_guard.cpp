@@ -381,7 +381,7 @@ bool analysisClean() {
     hits += injectedThread();
     hits += agentPort();
     hits += preloadedLibrary();
-    int material = KOREPLAY_GUARD_MATERIAL;
+    int material = CMVIDEO_GUARD_MATERIAL;
     int hostile = ((hits != 0) | (material == 0)) & 1;
     state = hostile == 0 ? 1 : 0;
     return state == 1;

@@ -1,5 +1,5 @@
-#ifndef KOREPLAY_GUARD_CRYPTO_H
-#define KOREPLAY_GUARD_CRYPTO_H
+#ifndef CMVIDEO_GUARD_CRYPTO_H
+#define CMVIDEO_GUARD_CRYPTO_H
 
 #include <string.h>
 

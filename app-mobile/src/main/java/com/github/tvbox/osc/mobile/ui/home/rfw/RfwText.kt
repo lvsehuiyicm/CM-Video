@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * DefaultTextStyle。PeekPro 的主题挂在 Scaffold 的 Material 下面，继承的是 Material 3 的
+ * DefaultTextStyle。原主题引擎 的主题挂在 Scaffold 的 Material 下面，继承的是 Material 3 的
  * `textTheme.bodyMedium`：14 / 行高 1.43 / 字距 0.25 / w400 / leading even，颜色 onSurface。
  * 主题里的 Text 只写了 fontSize 时，行高和字距仍然来自这里 —— 漏掉它整页的行距都会偏。
  */
@@ -129,7 +129,7 @@ internal fun RfwText(e: RfwElement, modifier: Modifier) {
     val raw = e.args["text"]
     val text = when (raw) {
         is String -> raw
-        // 壳子放宽：数组里的数字也拼进去（PeekPro 只认字符串，数字会变成空）
+        // 壳子放宽：数组里的数字也拼进去（原主题引擎 只认字符串，数字会变成空）
         is List<*> -> RfwValues.joinText(raw)
         is Number -> RfwValues.asString(raw).orEmpty()
         else -> ""
@@ -187,7 +187,7 @@ internal fun RfwText(e: RfwElement, modifier: Modifier) {
     )
 }
 
-/** Material Icons 字体：直接用 Flutter SDK 里的 MaterialIcons-Regular.otf，码位与 PeekPro 完全一致 */
+/** Material Icons 字体：直接用 Flutter SDK 里的 MaterialIcons-Regular.otf，码位与 原主题引擎 完全一致 */
 @Composable
 internal fun rememberMaterialIconsFamily(): FontFamily {
     // 正式包的 fonts 在 UI 插件里，只有 Application 的 assets 挂到了插件资源

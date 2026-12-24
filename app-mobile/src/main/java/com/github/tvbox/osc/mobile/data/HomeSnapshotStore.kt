@@ -3,7 +3,7 @@ package com.github.tvbox.osc.mobile.data
 import com.github.tvbox.osc.base.App
 import com.github.tvbox.osc.bean.Movie
 import com.github.tvbox.osc.bean.MovieSort
-import com.github.tvbox.osc.mobile.cache.KpCacheDirs
+import com.github.tvbox.osc.mobile.cache.CmVideoCacheDirs
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -38,7 +38,7 @@ internal object HomeSnapshotStore {
     private const val MAX_FILES = 24
     private const val MAX_AGE_MS = 30L * 24 * 60 * 60 * 1000
 
-    fun dir(): File = KpCacheDirs.home(App.getInstance())
+    fun dir(): File = CmVideoCacheDirs.home(App.getInstance())
 
     /** 冷启动预读：界面挂载时就在后台读好，首页第一帧直接用上，不再先出骨架屏 */
     private class Prefetch(val apiUrl: String, val result: java.util.concurrent.FutureTask<Snapshot?>)

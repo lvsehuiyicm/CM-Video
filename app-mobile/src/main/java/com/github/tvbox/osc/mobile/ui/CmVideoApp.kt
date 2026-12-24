@@ -10,14 +10,14 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.github.tvbox.osc.mobile.ui.settings.Disclaimer
 import com.github.tvbox.osc.mobile.ui.settings.DisclaimerGate
-import com.github.tvbox.osc.mobile.ui.theme.KoreplayTheme
+import com.github.tvbox.osc.mobile.ui.theme.CmVideoTheme
 import com.github.tvbox.osc.mobile.ui.theme.SystemBarIconApplier
 import com.github.tvbox.osc.mobile.ui.theme.ThemeState
 import com.github.tvbox.osc.mobile.ui.theme.isDark
 
 /** 主题外壳：沉浸页声明栈顶优先，无声明跟随深浅模式 */
 @Composable
-fun KoreplayApp(onDecline: () -> Unit = {}) {
+fun CmVideoApp(onDecline: () -> Unit = {}) {
     val config by ThemeState.config.collectAsStateWithLifecycle()
     val dark = config.isDark()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -38,7 +38,7 @@ fun KoreplayApp(onDecline: () -> Unit = {}) {
         }
     }
 
-    KoreplayTheme(config) {
+    CmVideoTheme(config) {
         var accepted by remember { mutableStateOf(Disclaimer.isAccepted()) }
         if (accepted) {
             MobileRoot()

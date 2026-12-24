@@ -49,7 +49,7 @@ import com.github.tvbox.osc.mobile.ui.settings.settingsAccent
 import com.github.tvbox.osc.mobile.ui.settings.settingsGroupItem
 import com.github.tvbox.osc.mobile.ui.settings.settingsSwitchColors
 
-/** 规则优先级：从上往下比较，第一条命中的主题生效；最后兜底是壳子默认首页 */
+/** 规则优先级：从上往下比较，第一条命中的主题生效；最后兜底是CM Video 默认首页 */
 @Composable
 fun DiyPriorityPage(onBack: () -> Unit, onOpen: (String) -> Unit) {
     val context = LocalContext.current
@@ -69,7 +69,7 @@ fun DiyPriorityPage(onBack: () -> Unit, onOpen: (String) -> Unit) {
         ) {
             item {
                 Column(Modifier.readableWidth().padding(horizontal = 16.dp)) {
-                    SettingsIntro("首页按从上到下的顺序比较规则，第一条命中当前接口、站源和环境的主题生效；都不命中时使用壳子默认首页。")
+                    SettingsIntro("首页按从上到下的顺序比较规则，第一条命中当前接口、站源和环境的主题生效；都不命中时使用CM Video 默认首页。")
                     Spacer(Modifier.padding(4.dp))
                 }
             }
@@ -163,7 +163,7 @@ fun DiyPriorityPage(onBack: () -> Unit, onOpen: (String) -> Unit) {
                     ) {
                         Icon(Icons.Rounded.Home, null, tint = scheme.onSurfaceVariant)
                         Column(Modifier.weight(1f)) {
-                            Text("壳子默认首页", fontSize = 15.sp, color = scheme.onSurface)
+                            Text("CM Video 默认首页", fontSize = 15.sp, color = scheme.onSurface)
                             Text("以上都不命中时使用", fontSize = 12.sp, color = scheme.onSurfaceVariant)
                         }
                         if (active == null) DiyDot(SettingsTint.Green)

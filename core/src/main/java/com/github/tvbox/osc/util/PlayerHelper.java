@@ -11,7 +11,7 @@ import com.github.tvbox.osc.player.render.SurfaceRenderViewFactory;
 import com.github.tvbox.osc.player.thirdparty.Kodi;
 import com.github.tvbox.osc.player.thirdparty.MXPlayer;
 import com.github.tvbox.osc.player.thirdparty.ReexPlayer;
-import com.github.tvbox.osc.player.thirdparty.RemoteTVBox;
+import com.github.tvbox.osc.player.thirdparty.RemoteCmVideo;
 import com.github.tvbox.osc.player.thirdparty.VlcPlayer;
 import com.orhanobut.hawk.Hawk;
 
@@ -194,7 +194,7 @@ public class PlayerHelper {
             playersExist.put(10, MXPlayer.getPackageInfo() != null);
             playersExist.put(11, ReexPlayer.getPackageInfo() != null);
             playersExist.put(12, Kodi.getPackageInfo() != null);
-            playersExist.put(13, RemoteTVBox.getAvalible() != null);
+            playersExist.put(13, RemoteCmVideo.getAvalible() != null);
             playersExist.put(14, VlcPlayer.getPackageInfo() != null);
             mPlayersExistInfo = playersExist;
         }
@@ -241,7 +241,7 @@ public class PlayerHelper {
                 break;
             }
             case 13: {
-                callResult = RemoteTVBox.run(activity, url, title, subtitle, headers);
+                callResult = RemoteCmVideo.run(activity, url, title, subtitle, headers);
                 break;
             }
             case 14: {

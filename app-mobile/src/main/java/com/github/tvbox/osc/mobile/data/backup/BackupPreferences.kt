@@ -117,7 +117,7 @@ internal fun relocatePreferences(context: Context, values: PreferenceValues, pat
     val wasEncrypted = !values["crypto.KEY_256"].isNullOrEmpty()
     val canEncrypt = crypto.isAvailable
     if (wasEncrypted && !canEncrypt) throw IOException("当前设备无法读取此备份的加密设置")
-    val pathKeys = listOf("wallpaperLocalPath", "wallpaperCachedNetworkPath", "wallpaperHistory", "danmu_font", "koreplay_local_script_sources")
+    val pathKeys = listOf("wallpaperLocalPath", "wallpaperCachedNetworkPath", "wallpaperHistory", "danmu_font", "cmvideo_local_script_sources", "koreplay_local_script_sources")
     val configKeys = setOf("api_url", "api_history", "api_line_list", "api_line_source", "live_api_url", "live_api_history", "mobile_live_configs", "mobile_live_current")
     for ((key, value) in values.getValue("Hawk2")) {
         val raw = value as? String ?: throw IOException("备份中的加密设置格式无效")

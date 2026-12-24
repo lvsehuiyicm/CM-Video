@@ -6,7 +6,7 @@ import com.github.tvbox.osc.mobile.data.VodItem
 
 /**
  * 沉浸取色状态：当前轮播下标、主视觉图、四色（ARGB：primary / secondary / background / accent）。
- * 默认值与 PeekPro `_PeekCustomHomeHostState` 初始值一致。
+ * 默认值与 原主题引擎 `_PeekCustomHomeHostState` 初始值一致。
  */
 data class RfwImmersive(
     val index: Int = 0,
@@ -43,7 +43,7 @@ data class RfwSchemeColors(
 /**
  * HomeUiState → 主题的 data.home。
  *
- * 逐字段移植 PeekPro `_buildHomeData`：字段名、类型（Dart int ↔ Long、double ↔ Double）、
+ * 逐字段移植 原主题引擎 `_buildHomeData`：字段名、类型（Dart int ↔ Long、double ↔ Double）、
  * 断点（600/800/1200）、比例（wideListRatio 3.6/6/8、textListRatio 4.7/9/14）、
  * 吸顶高度公式都保持一致 —— 主题里大量 switch 和尺寸是按这些值写的。
  */
@@ -118,7 +118,7 @@ object RfwHomeData {
         val activeRecommendIndex = if (recommend.isEmpty()) 0 else immersive.index.coerceIn(0, recommend.size - 1)
         val activeRecommend = recommend.getOrNull(activeRecommendIndex)
 
-        // listData：PeekPro 在 Loading / Error 时 listData 为 null
+        // listData：原主题引擎 在 Loading / Error 时 listData 为 null
         val listReady = state.listPhase == LoadPhase.Ready || state.listPhase == LoadPhase.Empty
         val items = if (listReady) state.items else emptyList()
         val page = if (listReady) state.page else 0

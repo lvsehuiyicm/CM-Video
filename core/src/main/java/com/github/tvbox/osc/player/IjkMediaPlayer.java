@@ -192,7 +192,7 @@ public class IjkMediaPlayer extends IjkPlayer {
                 if (TextUtils.isEmpty(key) || TextUtils.isEmpty(value)) {
                     continue;
                 }
-                if (ExoMediaSourceHelper.HEADER_FORMAT.equalsIgnoreCase(key)) {
+                if (ExoMediaSourceHelper.isFormatHeader(key)) {
                     continue;
                 }
                 if ("User-Agent".equalsIgnoreCase(key)) {

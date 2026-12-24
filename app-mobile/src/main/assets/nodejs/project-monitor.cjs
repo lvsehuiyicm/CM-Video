@@ -5,7 +5,7 @@
 const fs = require('node:fs');
 const net = require('node:net');
 process.env.PATH = require('./project-exec-compat.cjs').prepareBins(process.env.PATH);
-const file = process.env.KOREPLAY_TASK_CONTROL;
+const file = process.env.CMVIDEO_TASK_CONTROL;
 function event(value) {
   if (!file) return;
   try { fs.appendFileSync(file, JSON.stringify({ ...value, pid: process.pid }) + '\n'); }

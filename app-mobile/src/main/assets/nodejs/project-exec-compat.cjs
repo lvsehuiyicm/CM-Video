@@ -6,10 +6,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const childProcess = require('node:child_process');
-const toolCache = process.env.KOREPLAY_TOOL_CACHE;
-const binCache = process.env.KOREPLAY_BIN_CACHE;
-const project = process.env.KOREPLAY_PROJECT_DIRECTORY;
-const external = process.env.KOREPLAY_EXTERNAL_PROJECT === '1';
+const toolCache = process.env.CMVIDEO_TOOL_CACHE;
+const binCache = process.env.CMVIDEO_BIN_CACHE;
+const project = process.env.CMVIDEO_PROJECT_DIRECTORY;
+const external = process.env.CMVIDEO_EXTERNAL_PROJECT === '1';
 const quote = value => "'" + String(value).replace(/'/g, "'\\''") + "'";
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
 
@@ -60,7 +60,7 @@ function launcherFor(target) {
   const cached = executable(target);
   if (cached !== target) return 'exec ' + quote(cached) + ' "$@"\n';
   if (/^#!\s*(?:\/usr\/bin\/env\s+node|\/(?:usr\/)?bin\/node)\s*$/.test(firstLine) || /\.[cm]?js$/.test(target)) {
-    return 'exec "$KOREPLAY_NODE_RUNNER" ' + quote(target) + ' "$@"\n';
+    return 'exec "$CMVIDEO_NODE_RUNNER" ' + quote(target) + ' "$@"\n';
   }
   if (/^#!\s*\/(?:system\/|usr\/)?bin\/sh\s*$/.test(firstLine)) {
     return 'exec /system/bin/sh ' + quote(target) + ' "$@"\n';

@@ -315,7 +315,7 @@ public class ExoMediaPlayer extends AbstractPlayer implements Player.Listener {
 
     @Override
     public void setDataSource(String path, Map<String, String> headers) {
-        Log.i("Tvbox-runtime","echo-setDataSource:"+path);
+        Log.i("CMVideo-runtime","echo-setDataSource:"+path);
         currentPlayPath = path;
         currentHeaders = copyHeaders(headers);
         mRetriedAsHls = false;
@@ -695,7 +695,7 @@ public class ExoMediaPlayer extends AbstractPlayer implements Player.Listener {
 
     @Override
     public void onPlayerError(PlaybackException error) {
-        Log.e("Tvbox-runtime", "echo-Exo player error: " + currentPlayPath, error);
+        Log.e("CMVideo-runtime", "echo-Exo player error: " + currentPlayPath, error);
         if (mAwaitingSeamlessCommit && mActiveSeamlessToken != null) {
             boolean earlySeamlessFailure = mInternalPlayer == null || mInternalPlayer.getCurrentPosition() <= 3_000L;
             String failedToken = mActiveSeamlessToken;
@@ -788,7 +788,7 @@ public class ExoMediaPlayer extends AbstractPlayer implements Player.Listener {
         if (!(primarySource instanceof ProgressiveMediaSource)
                 || !mMediaSourceHelper.canRetryAsHls(currentPlayPath, currentHeaders)) return false;
         mRetriedAsHls = true;
-        Log.i("Tvbox-runtime", "echo-Exo retry as HLS: " + currentPlayPath);
+        Log.i("CMVideo-runtime", "echo-Exo retry as HLS: " + currentPlayPath);
         mDiagnostics.onHlsRetry();
         mMediaSource = mMediaSourceHelper.getHlsMediaSource(currentPlayPath, copyHeaders(currentHeaders));
         if (mExternalPgsUri != null) mMediaSource = mMediaSourceHelper.withPgsSubtitle(

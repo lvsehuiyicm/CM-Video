@@ -30,17 +30,17 @@ object PluginPackageInstaller {
         val description: String = "",
     )
 
-    /** 验证通过的插件：清单来自官方签名，[payloadKey] 只能由 native 解出。 */
+    /** 验证通过的插件：清单来自 CM Video 签名，[payloadKey] 只能由 native 解出。 */
     class Validated(val manifest: JSONObject, val payloadKey: ByteArray, val manifestBytes: ByteArray, val signature: ByteArray)
 
     fun installedPlugins(context: Context): List<InstalledPlugin> = File(context.noBackupFilesDir, "plugins")
-        .listFiles { file -> file.isFile && file.name.endsWith(".koreplugin") }
+        .listFiles { file -> file.isFile && file.name.endsWith(".cmplugin") }
         ?.mapNotNull { file ->
             runCatching {
                 val manifest = validate(context, file).manifest
                 val id = manifest.getString("pluginId")
                 val abi = manifest.getJSONArray("abis").getString(0)
-                require(file.name == "$id-$abi.koreplugin")
+                require(file.name == "$id-$abi.cmplugin")
                 InstalledPlugin(
                     id, abi, manifest.optString("pluginVersion", "未知"), file,
                     extension = manifest.optString("kind") == "extension",
@@ -57,18 +57,18 @@ object PluginPackageInstaller {
     fun uninstall(context: Context, id: String): Boolean {
         require(id.matches(Regex("[a-z][a-z0-9-]{0,39}"))) { "插件编号无效" }
         val files = File(context.noBackupFilesDir, "plugins").listFiles { file ->
-            file.isFile && file.name.startsWith("$id-") && file.name.endsWith(".koreplugin")
+            file.isFile && file.name.startsWith("$id-") && file.name.endsWith(".cmplugin")
         } ?: return true
         return files.all { it.delete() }
     }
 
     @Synchronized
     fun install(context: Context, uri: Uri): InstalledPlugin {
-        check(!BuildConfig.DEBUG) { "发行插件只能安装到官方发行版" }
+        check(!BuildConfig.BUILTIN_MODE) { "发行插件只能安装到 CM Video 发行版" }
         check(NativeIdentity.verify(context)) { "本体发行签名校验失败" }
         val root = File(context.noBackupFilesDir, "plugins")
         check(root.isDirectory || root.mkdirs()) { "无法创建插件目录" }
-        val temporary = File.createTempFile("incoming-", ".koreplugin", root)
+        val temporary = File.createTempFile("incoming-", ".cmplugin", root)
         try {
             context.contentResolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(temporary).use { output ->
@@ -89,12 +89,12 @@ object PluginPackageInstaller {
             val manifest = validated.manifest
             ZipFile(temporary).use { zip ->
                 val payload = manifest.getJSONObject("payload")
-                zip.getInputStream(zip.getEntry("payload.kpg")).use { input ->
+                zip.getInputStream(zip.getEntry("payload.cmpg")).use { input ->
                     verifyIncomingPayload(input, payload.getLong("size"), payload.getString("sha256"))
                 }
             }
             // Updating one plugin must not silently break another installed plugin.
-            root.listFiles { candidate -> candidate.isFile && candidate.name.endsWith(".koreplugin") && candidate != temporary }
+            root.listFiles { candidate -> candidate.isFile && candidate.name.endsWith(".cmplugin") && candidate != temporary }
                 ?.forEach { candidate ->
                     val existing = runCatching { validate(context, candidate).manifest }.getOrNull() ?: return@forEach
                     if (existing.getString("pluginId") != manifest.getString("pluginId")) {
@@ -104,7 +104,7 @@ object PluginPackageInstaller {
                 }
             val id = manifest.getString("pluginId")
             val abi = manifest.getJSONArray("abis").getString(0)
-            val destination = File(root, "$id-$abi.koreplugin")
+            val destination = File(root, "$id-$abi.cmplugin")
             Files.move(temporary.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
             android.util.Log.i("PluginInstaller", "Installed $id ($abi)")
             return InstalledPlugin(
@@ -138,10 +138,10 @@ object PluginPackageInstaller {
             val entries = zip.entries().asSequence().filterNot { it.isDirectory }.toList()
             val names = entries.map { it.name }
             require(names.size == names.toSet().size) { "插件包含有重复文件" }
-            require(names.toSet() == setOf("plugin.json", "plugin.sig", "payload.kpg")) { "插件包结构无效" }
+            require(names.toSet() == setOf("plugin.json", "plugin.sig", "payload.cmpg")) { "插件包结构无效" }
             require(zip.getEntry("plugin.json").size in 1..MAX_MANIFEST_SIZE.toLong()) { "插件清单过大" }
             require(zip.getEntry("plugin.sig").size in 1..MAX_SIGNATURE_SIZE.toLong()) { "插件签名大小无效" }
-            require(zip.getEntry("payload.kpg").size in 1..MAX_PACKAGE_SIZE) { "插件载荷大小无效" }
+            require(zip.getEntry("payload.cmpg").size in 1..MAX_PACKAGE_SIZE) { "插件载荷大小无效" }
             val manifestBytes = zip.getInputStream(zip.getEntry("plugin.json")).use { input ->
                 val output = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
@@ -168,7 +168,7 @@ object PluginPackageInstaller {
 
             val encodedCertificate = Base64.decode(manifest.getString("signingCertificate"), Base64.DEFAULT)
             val certificateHash = hex(sha(encodedCertificate))
-            require(certificateHash == BuildConfig.RELEASE_CERTIFICATE_SHA256) { "插件不是官方发行版本" }
+            require(certificateHash == BuildConfig.RELEASE_CERTIFICATE_SHA256) { "插件不是 CM Video 发行版本" }
             require(manifest.getString("signerSha256") == certificateHash) { "插件签发者信息无效" }
             val certificate = CertificateFactory.getInstance("X.509")
                 .generateCertificate(encodedCertificate.inputStream()) as X509Certificate
@@ -201,13 +201,13 @@ object PluginPackageInstaller {
                 context, id, sealedAbi, manifest.getJSONObject("payload").getString("plainSha256"),
                 manifestBytes, signature,
             )
-            require(payloadKey != null) { "插件不是官方发行版本" }
+            require(payloadKey != null) { "插件不是 CM Video 发行版本" }
 
             val payloadInfo = manifest.getJSONObject("payload")
-            require(payloadInfo.getString("path") == "payload.kpg") { "插件载荷路径无效" }
+            require(payloadInfo.getString("path") == "payload.cmpg") { "插件载荷路径无效" }
             // Size is checked here; the payload digest is proven by the GCM tag when it is decrypted,
             // so hashing tens of megabytes again on every launch only costs startup time.
-            require(zip.getEntry("payload.kpg").size == payloadInfo.getLong("size")) { "插件文件已损坏或被修改" }
+            require(zip.getEntry("payload.cmpg").size == payloadInfo.getLong("size")) { "插件文件已损坏或被修改" }
             require(Base64.decode(payloadInfo.getString("iv"), Base64.DEFAULT).size == 12) { "插件加密信息无效" }
             val files = manifest.getJSONArray("files")
             require(files.length() > 0) { "插件没有可安装内容" }
@@ -232,7 +232,7 @@ object PluginPackageInstaller {
         val identity = apk.path + ':' + apk.length() + ':' + apk.lastModified()
         cachedCatalog?.let { (key, catalog) -> if (key == identity) return catalog }
         val catalog = ZipFile(apk).use { host ->
-            JSONObject(host.getInputStream(host.getEntry("assets/koreplay/protection.json")).use { String(it.readBytes(), Charsets.UTF_8) })
+            JSONObject(host.getInputStream(host.getEntry("assets/cmvideo/protection.json")).use { String(it.readBytes(), Charsets.UTF_8) })
         }
         cachedCatalog = identity to catalog
         return catalog

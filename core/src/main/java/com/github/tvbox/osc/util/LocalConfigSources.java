@@ -7,6 +7,8 @@ import android.os.Environment;
 import android.provider.DocumentsContract;
 import android.util.AtomicFile;
 
+import com.orhanobut.hawk.Hawk;
+
 import org.json.JSONObject;
 
 import java.io.File;
@@ -21,9 +23,88 @@ import java.util.UUID;
 
 /** Device-local SAF authorizations. Backups contain configuration contents, never URI grants. */
 public final class LocalConfigSources {
-    public static final String SCRIPT_DIRECTORY = "CMVideo/peekpro_sources";
+    public static final String SCRIPT_DIRECTORY = "CMVideo/cmvideo_sources";
     public static final String SCRIPT_CATALOG_NAME = "sources.json";
     public static final String SCRIPT_CATALOG_URL = "clan://localhost/" + SCRIPT_DIRECTORY + "/" + SCRIPT_CATALOG_NAME;
+    /** 0.0.10 改名前的托管目录与聚合地址，只用于迁移旧数据。 */
+    public static final String LEGACY_SCRIPT_DIRECTORY = "CMVideo/peekpro_sources";
+    public static final String LEGACY_SCRIPT_CATALOG_URL =
+            "clan://localhost/" + LEGACY_SCRIPT_DIRECTORY + "/" + SCRIPT_CATALOG_NAME;
+
+    /**
+     * 0.0.10 身份改名迁移（启动时 Hawk 就绪后调用一次）：旧存储键、旧托管目录、
+     * 旧聚合接口地址全部搬到 CM Video 名字下，旧数据不丢。失败不拦启动，
+     * 各读取处仍有旧键兜底。
+     */
+    public static void migrateLegacyIdentity() {
+        try {
+            migrateKey("koreplay_local_script_sources", "cmvideo_local_script_sources", String.class);
+            String scripts = Hawk.get("cmvideo_local_script_sources", "");
+            if (scripts != null && scripts.contains("peekpro_sources")) {
+                Hawk.put("cmvideo_local_script_sources", scripts
+                        .replace("/CMVideo/peekpro_sources/", "/CMVideo/cmvideo_sources/")
+                        .replace("/Koreplay/peekpro_sources/", "/CMVideo/cmvideo_sources/"));
+            }
+            migrateKey("kp_cache_image_mb", "cmvideo_cache_image_mb", Integer.class);
+            migrateKey("kp_cache_home_instant", "cmvideo_cache_home_instant", Boolean.class);
+            migrateKey("kp_cache_auto_maintain", "cmvideo_cache_auto_maintain", Boolean.class);
+            migrateKey("kp_cache_last_maintain", "cmvideo_cache_last_maintain", Long.class);
+            migrateKey("kp_cache_last_clean", "cmvideo_cache_last_clean", Long.class);
+            migrateKey("kp_cache_last_clean_bytes", "cmvideo_cache_last_clean_bytes", Long.class);
+            migrateKey("kp_cache_stats_v1", "cmvideo_cache_stats_v1", String.class);
+            migrateKey("danmaku_shell_base", "cmvideo_danmaku_base", String.class);
+            migrateKey("remote_tvbox_host", HawkConfig.REMOTE_CMVIDEO, String.class);
+            String apiUrl = Hawk.get(HawkConfig.API_URL, "");
+            if (LEGACY_SCRIPT_CATALOG_URL.equals(apiUrl)) Hawk.put(HawkConfig.API_URL, SCRIPT_CATALOG_URL);
+            migrateLineList(HawkConfig.API_LINE_LIST);
+            migrateLineList(HawkConfig.API_HISTORY);
+            migrateScriptDirectory();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static <T> void migrateKey(String legacy, String current, Class<T> type) {
+        if (!Hawk.contains(legacy)) return;
+        T value = Hawk.get(legacy, null);
+        Object existing = Hawk.contains(current) ? Hawk.get(current, null) : null;
+        boolean empty = existing == null || (existing instanceof String
+                && (((String) existing).trim().isEmpty() || "[]".equals(((String) existing).trim())));
+        if (value != null && type.isInstance(value) && empty) Hawk.put(current, value);
+        Hawk.delete(legacy);
+    }
+
+    private static void migrateLineList(String key) {
+        ArrayList<String> lines = Hawk.get(key, new ArrayList<String>());
+        if (lines == null || lines.isEmpty()) return;
+        boolean changed = false;
+        ArrayList<String> migrated = new ArrayList<>(lines.size());
+        for (String line : lines) {
+            String next = line == null ? null : line.replace(LEGACY_SCRIPT_CATALOG_URL, SCRIPT_CATALOG_URL);
+            if (next != null && !next.equals(line)) changed = true;
+            migrated.add(next);
+        }
+        if (changed) Hawk.put(key, migrated);
+    }
+
+    private static void migrateScriptDirectory() {
+        File external = Environment.getExternalStorageDirectory();
+        File current = new File(external, SCRIPT_DIRECTORY);
+        for (String legacyPath : new String[]{LEGACY_SCRIPT_DIRECTORY, "Koreplay/peekpro_sources"}) {
+            File legacy = new File(external, legacyPath);
+            if (!legacy.isDirectory()) continue;
+            if (!current.exists()) {
+                if (current.getParentFile() != null) current.getParentFile().mkdirs();
+                if (legacy.renameTo(current)) continue;
+            }
+            File[] files = legacy.listFiles();
+            if (files == null) continue;
+            if (!current.isDirectory() && !current.mkdirs()) continue;
+            for (File file : files) {
+                File target = new File(current, file.getName());
+                if (file.isFile() && !target.exists()) file.renameTo(target);
+            }
+        }
+    }
 
     public static final Object IO_LOCK = new Object();
 

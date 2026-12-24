@@ -52,7 +52,7 @@ class MobilePlayResolverTest {
         val result = resolve(JSONObject("""{"parse":0,"playUrl":"https://cdn.example/","url":"movie.mp4","header":{"Referer":"https://page.example"},"format":"hls"}"""), backend)
         assertEquals("https://cdn.example/movie.mp4", result.url)
         assertEquals("https://page.example", result.headers["Referer"])
-        assertEquals("hls", result.headers["TVBox-Format"])
+        assertEquals("hls", result.headers["X-CMVideo-Format"])
         assertFalse(result.parsed)
         assertTrue(backend.sniffed.isEmpty())
         assertTrue(backend.fetched.isEmpty())
@@ -115,15 +115,15 @@ class MobilePlayResolverTest {
             jsonResult = { JSONObject("""{"url":"https://video.example/watch","parse":1,"format":"hls"}""") }
         }
         val result = resolve(JSONObject("""{"jx":1,"url":"https://video.example/id"}"""), backend)
-        assertEquals(mapOf("Referer" to "https://parse.example/", "User-Agent" to "Parser UA", "TVBox-Format" to "hls"), backend.sniffed.single().headers)
-        assertEquals("hls", result.headers["TVBox-Format"])
+        assertEquals(mapOf("Referer" to "https://parse.example/", "User-Agent" to "Parser UA", "X-CMVideo-Format" to "hls"), backend.sniffed.single().headers)
+        assertEquals("hls", result.headers["X-CMVideo-Format"])
     }
 
     @Test fun formatOnlyParserConfigurationKeepsOriginalHttpHeaders() = runBlocking {
         val parser = MobilePlayResolver.Parser("网页", "https://parse.example/?url=", 0, """{"format":"dash"}""")
         val backend = Backend().apply { config = MobilePlayResolver.Configuration(defaultParser = parser) }
         resolve(JSONObject("""{"jx":1,"url":"https://video.example/id","header":{"Referer":"https://source.example/","User-Agent":"Source UA"},"format":"hls"}"""), backend)
-        assertEquals(mapOf("Referer" to "https://source.example/", "User-Agent" to "Source UA", "TVBox-Format" to "dash"), backend.sniffed.single().headers)
+        assertEquals(mapOf("Referer" to "https://source.example/", "User-Agent" to "Source UA", "X-CMVideo-Format" to "dash"), backend.sniffed.single().headers)
     }
 
     @Test fun secondStageSniffInheritsPlaybackOrParserClickUnlessJsonOverridesIt() = runBlocking {

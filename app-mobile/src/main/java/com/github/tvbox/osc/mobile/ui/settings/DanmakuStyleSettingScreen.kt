@@ -38,7 +38,7 @@ import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** 设置 → 弹幕外观：配色、色池、渐变、字体；正在播放的弹幕下次重绘时生效。下方是壳子弹幕服务地址 */
+/** 设置 → 弹幕外观：配色、色池、渐变、字体；正在播放的弹幕下次重绘时生效。下方是CM Video 弹幕服务地址 */
 @Composable
 fun DanmakuStyleSettingScreen(onBack: () -> Unit) {
     val state = rememberDanmakuStyleState()
@@ -63,7 +63,7 @@ fun DanmakuStyleSettingScreen(onBack: () -> Unit) {
     }
 }
 
-/** 壳子弹幕地址：离开页面时自动保存，「测试连接」前也先保存 */
+/** CM Video 弹幕地址：离开页面时自动保存，「测试连接」前也先保存 */
 @Composable
 private fun DanmakuShellGroup() {
     val context = LocalContext.current
@@ -84,9 +84,9 @@ private fun DanmakuShellGroup() {
     }
     DisposableEffect(Unit) { onDispose { save() } }
 
-    SettingsGroup("壳子弹幕（作者非公开版）", footer = "仅适用于作者非公开版的弹幕服务，不兼容 LogVar。LogVar 地址请在下方「LogVar 弹幕地址」中添加。留空表示不启用此服务。") {
+    SettingsGroup("CM Video 弹幕（作者非公开版）", footer = "仅适用于作者非公开版的弹幕服务，不兼容 LogVar。LogVar 地址请在下方「LogVar 弹幕地址」中添加。留空表示不启用此服务。") {
         SettingsRow(
-            title = "壳子弹幕地址",
+            title = "CM Video 弹幕地址",
             subtitle = "作者非公开版专用，此处不填写 LogVar 地址",
             icon = Icons.Rounded.Subtitles,
             iconColor = SettingsTint.Pink,
@@ -117,7 +117,7 @@ private fun DanmakuShellGroup() {
                             scope.launch {
                                 val ok = pingShell(DanmakuServiceConfig.danmakuShellBase)
                                 testing = false
-                                Toast.makeText(context, if (ok) "壳子弹幕服务连接正常" else "壳子弹幕服务连接失败", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, if (ok) "CM Video 弹幕服务连接正常" else "CM Video 弹幕服务连接失败", Toast.LENGTH_SHORT).show()
                             }
                         }
                     })
@@ -127,7 +127,7 @@ private fun DanmakuShellGroup() {
     }
 }
 
-/** 壳子弹幕没有 /health，直接探测一次搜索请求，HTTP 通即算可用 */
+/** CM Video 弹幕没有 /health，直接探测一次搜索请求，HTTP 通即算可用 */
 private suspend fun pingShell(base: String): Boolean = withContext(Dispatchers.IO) {
     if (base.isBlank()) return@withContext false
     try {

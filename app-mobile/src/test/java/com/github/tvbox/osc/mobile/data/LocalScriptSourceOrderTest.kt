@@ -9,7 +9,7 @@ class LocalScriptSourceOrderTest {
         id = id,
         name = name,
         key = key,
-        path = "/storage/emulated/0/Koreplay/peekpro_sources/$key.py",
+        path = "/storage/emulated/0/CMVideo/cmvideo_sources/$key.py",
         type = "py",
     )
 

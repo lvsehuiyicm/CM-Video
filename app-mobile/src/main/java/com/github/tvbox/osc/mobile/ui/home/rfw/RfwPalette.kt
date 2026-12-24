@@ -18,7 +18,7 @@ import kotlin.math.abs
 /**
  * 沉浸取色，四色：[primary, secondary, background, accent]（ARGB）。
  *
- * 和 PeekPro 原版（vibrant / darkVibrant / muted → HSL 强行提饱和、定死亮度）相比改了四点：
+ * 和 原主题引擎 原版（vibrant / darkVibrant / muted → HSL 强行提饱和、定死亮度）相比改了四点：
  *  1. 按「相对亮度」而不是 HSL 亮度定色：黄、绿、蓝在同一档里看起来一样深，不会黄片发灰、蓝片发黑；
  *     白字在 primary 上的对比度约 8:1，在 background 上约 15:1。
  *  2. 饱和度有上下限并且识别黑白 / 低饱和画面：不再给黑白片硬染紫色、不出荧光色。

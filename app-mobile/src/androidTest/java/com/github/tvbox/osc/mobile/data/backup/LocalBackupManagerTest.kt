@@ -205,7 +205,7 @@ class LocalBackupManagerTest {
         val hawk = DefaultHawkFacade(HawkBuilder(isolated))
         assertTrue(hawk.put("wallpaperLocalPath", File(store.filesDir, "wallpaper_cache/local.jpg").absolutePath))
         assertTrue(hawk.put("danmu_font", "file:" + File(store.filesDir, "danmaku_fonts/local.ttf").absolutePath))
-        assertTrue(hawk.put("koreplay_local_script_sources", "[{\"path\":\"${File(store.scriptsDir, "local.js").absolutePath}\"}]"))
+        assertTrue(hawk.put("cmvideo_local_script_sources", "[{\"path\":\"${File(store.scriptsDir, "local.js").absolutePath}\"}]"))
         val archive = archive()
         LocalBackupManager.exportToFile(store, archive)
         val moved = BackupStore(isolated, database, { preferences.keys.toSet() }, ::preference,
@@ -217,7 +217,7 @@ class LocalBackupManagerTest {
         assertEquals(wallpaper.absolutePath, restored.get<String>("wallpaperLocalPath"))
         assertTrue(wallpaper.isFile)
         assertEquals("file:" + File(moved.filesDir, "danmaku_fonts/local.ttf").absolutePath, restored.get<String>("danmu_font"))
-        assertTrue(restored.get<String>("koreplay_local_script_sources").contains(moved.scriptsDir.absolutePath))
+        assertTrue(restored.get<String>("cmvideo_local_script_sources").contains(moved.scriptsDir.absolutePath))
     }
 
     @Test fun corruptedHawkCipherIsRejectedBeforeWriting() {
@@ -298,7 +298,7 @@ class LocalBackupManagerTest {
     }
 
     private fun preferenceSnapshot() = preferences.mapValues { it.value.all.toMap() }
-    private fun archive() = File(root, "snapshot.korebackup")
+    private fun archive() = File(root, "snapshot.cmbackup")
 
     private fun assertRejectedWithoutChanges(archive: File) {
         seed("current", 9)

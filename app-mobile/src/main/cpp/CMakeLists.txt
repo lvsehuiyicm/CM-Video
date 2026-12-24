@@ -21,10 +21,10 @@ endif()
 
 add_library(node_project_bridge SHARED node_project_bridge.cpp)
 
-string(REPLACE "," ";" KOREPLAY_OLLVM_ABI_LIST "${KOREPLAY_OLLVM_ABIS}")
-if(KOREPLAY_OLLVM_ABI_LIST AND ANDROID_ABI IN_LIST KOREPLAY_OLLVM_ABI_LIST)
+string(REPLACE "," ";" CMVIDEO_OLLVM_ABI_LIST "${CMVIDEO_OLLVM_ABIS}")
+if(CMVIDEO_OLLVM_ABI_LIST AND ANDROID_ABI IN_LIST CMVIDEO_OLLVM_ABI_LIST)
     # 这些 ABI 的 guard 由混淆工具链单独编译，其余 ABI 仍在这里编
-    message(STATUS "mobile_guard for ${ANDROID_ABI} 交给混淆工具链：${KOREPLAY_OLLVM_ABI_LIST}")
+    message(STATUS "mobile_guard for ${ANDROID_ABI} 交给混淆工具链：${CMVIDEO_OLLVM_ABI_LIST}")
 else()
     add_library(mobile_guard SHARED mobile_guard.cpp guard_cipher.cpp)
     target_compile_options(mobile_guard PRIVATE -fvisibility=hidden -fvisibility-inlines-hidden -O2

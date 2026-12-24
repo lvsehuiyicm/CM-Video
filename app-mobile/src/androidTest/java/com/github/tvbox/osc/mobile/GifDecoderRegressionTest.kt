@@ -24,7 +24,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Regression for Koreplay-site#149: GIFs briefly drawn at tiny bounds during a transition. */
+/** Regression for upstream issue 149: GIFs briefly drawn at tiny bounds during a transition. */
 @SdkSuppress(minSdkVersion = 28)
 class GifDecoderRegressionTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext

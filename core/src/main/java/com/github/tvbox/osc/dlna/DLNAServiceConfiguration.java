@@ -20,6 +20,7 @@ public class DLNAServiceConfiguration extends AndroidUpnpServiceConfiguration {
                 ServerClientTokens tokens = new ServerClientTokens(majorVersion, minorVersion);
                 tokens.setOsName("Android");
                 tokens.setOsVersion(Build.VERSION.RELEASE);
+                tokens.setProductName("CMVideo");
                 return tokens.toString();
             }
         });

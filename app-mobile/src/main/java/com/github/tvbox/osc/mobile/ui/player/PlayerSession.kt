@@ -609,7 +609,7 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         mediaRequest = request
         history = PlaybackHistory.Session(request)
         videoView.setProgressKey(progressKey(request))
-        android.util.Log.i("Tvbox-runtime", "echo-play-headers: " + request.headers)
+        android.util.Log.i("CMVideo-runtime", "echo-play-headers: " + request.headers)
         val playHeaders = HashMap(request.headers)
         if (!request.preloadCacheKey.isNullOrBlank() && engine != 1 && media3Available) {
             playHeaders[NextEpisodePrecacheBridge.HEADER_CACHE_KEY] = request.preloadCacheKey

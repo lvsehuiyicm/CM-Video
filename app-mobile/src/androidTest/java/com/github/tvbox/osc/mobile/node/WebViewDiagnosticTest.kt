@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit
  * Opt-in diagnostics for the actual in-app browser; does not change API/source settings.
  * Arguments: webviewUrl (required), webviewWaitMs (default 20000), webviewHoldMs (default 0),
  * webviewFullscreen / webviewControls (true to capture immersive mode / its floating menu).
- * Read reports with `adb exec-out run-as com.koreplay.mobile.debug cat cache/webview-diagnostic.json`.
+ * Read reports with `adb exec-out run-as com.cmvideo.app cat cache/webview-diagnostic.json`.
  * The screenshot is saved alongside it as webview-diagnostic.png.
  */
 class WebViewDiagnosticTest {

@@ -6,7 +6,7 @@ import com.github.tvbox.osc.mobile.data.LoadPhase
 /**
  * 主题语法检查：解析 → 结构检查（组件、参数、事件、字段）→ 多场景求值。
  *
- * PeekPro 只报解析错误；这里额外把“能解析但在 PeekPro 上不生效”的写法也找出来，
+ * CM Video 只报解析错误；这里额外把“能解析但在 CM Video 上不生效”的写法也找出来，
  * 最常见的是给小数参数写整数（`width: 38` 会被 rfw 直接忽略）。
  */
 object RfwLint {
@@ -60,7 +60,7 @@ object RfwLint {
             issues += Issue(Level.Warning, declLines[name] ?: 1, 1, "组件 $name 重复声明", "后面的声明会覆盖前面的")
         }
         val imports = library.imports.map { it.library.id }.toSet()
-        if ("core.widgets" !in imports) issues += Issue(Level.Warning, 1, 1, "没有 import core.widgets;", "PeekPro 里不导入就用不了 Container、Text 等核心组件")
+        if ("core.widgets" !in imports) issues += Issue(Level.Warning, 1, 1, "没有 import core.widgets;", "CM Video 里不导入就用不了 Container、Text 等核心组件")
         val usesPeek = source.contains(Regex("""\b(T4Image|Peek[A-Z]\w*)\s*\("""))
         if (usesPeek && "peek.home" !in imports) issues += Issue(Level.Warning, 1, 1, "用到了宿主组件但没有 import peek.home;")
 
@@ -171,7 +171,7 @@ object RfwLint {
                         if (type == null) {
                             issues += Issue(
                                 Level.Warning, l, c, "${node.name} 没有参数 $key",
-                                suggestion(key, schema.keys)?.let { "是不是想写 $it？" } ?: "PeekPro 会忽略它",
+                                suggestion(key, schema.keys)?.let { "是不是想写 $it？" } ?: "CM Video 会忽略它",
                             )
                         } else {
                             checkLiteral(node.name, key, type, value, l, c, issues)
@@ -215,12 +215,12 @@ object RfwLint {
     private fun checkLiteral(widget: String, key: String, type: String, value: Any?, line: Int, column: Int, issues: MutableList<Issue>) {
         when (type) {
             "D" -> if (value is Long) {
-                issues += Issue(Level.Warning, line, column, "$widget.$key 写成了整数 $value", "rfw 只认小数，PeekPro 会忽略它，改成 $value.0")
+                issues += Issue(Level.Warning, line, column, "$widget.$key 写成了整数 $value", "rfw 只认小数，CM Video 会忽略它，改成 $value.0")
             } else if (value is String) {
                 issues += Issue(Level.Warning, line, column, "$widget.$key 需要数字，写成了字符串")
             }
             "I", "C" -> if (value is Double) {
-                issues += Issue(Level.Warning, line, column, "$widget.$key 需要整数，写成了小数 $value", "PeekPro 会忽略它")
+                issues += Issue(Level.Warning, line, column, "$widget.$key 需要整数，写成了小数 $value", "CM Video 会忽略它")
             } else if (value is String) {
                 issues += Issue(Level.Warning, line, column, "$widget.$key 需要${if (type == "C") "颜色值如 0xFFRRGGBB" else "整数"}，写成了字符串")
             }

@@ -372,7 +372,7 @@ class RfwParser(source: String) {
     private companion object {
         val RESERVED = setOf("args", "data", "event", "false", "set", "state", "true")
 
-        /** 去掉 BOM，把 CRLF / CR 统一成 LF，和 PeekPro 的处理一致 */
+        /** 去掉 BOM，把 CRLF / CR 统一成 LF，和 原主题引擎 的处理一致 */
         fun normalize(source: String): String = source
             .removePrefix("\uFEFF")
             .replace("\r\n", "\n")

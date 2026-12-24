@@ -215,7 +215,7 @@ net.Server.prototype.listen = function patchedListen(...args) {
     process.exit(1);
   });
   this.on('listening', () => {
-    if (this.__koreplayAuxiliary) return;
+    if (this.__cmvideoAuxiliary) return;
     const address = this.address();
     if (!address || typeof address.port !== 'number') return;
     lastObservedListenPort = address.port;
@@ -243,8 +243,8 @@ portFilePollTimer = setInterval(() => tryReportPortFromFile('port-file'), 50);
 parentPort.on('message', (message) => {
   if (message && message.type === 'shutdown') {
     log('shutdown requested');
-    if (typeof globalThis.__koreplayShutdown === 'function') {
-      globalThis.__koreplayShutdown('manager');
+    if (typeof globalThis.__cmvideoShutdown === 'function') {
+      globalThis.__cmvideoShutdown('manager');
     } else {
       process.exit(0);
     }

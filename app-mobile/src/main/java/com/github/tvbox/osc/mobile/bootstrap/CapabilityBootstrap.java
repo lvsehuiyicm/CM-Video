@@ -57,7 +57,7 @@ public final class CapabilityBootstrap {
     public static synchronized int mountedAssetPackCount() { return mountedAssetPacks; }
 
     public static synchronized boolean hasCapability(String id) {
-        return BuildConfig.DEBUG || installedCapabilities.contains(id);
+        return BuildConfig.BUILTIN_MODE || installedCapabilities.contains(id);
     }
     public static synchronized Set<String> installedCapabilities() {
         return new HashSet<>(installedCapabilities);
@@ -73,7 +73,7 @@ public final class CapabilityBootstrap {
     }
 
     public static synchronized void install(Context context) throws Exception {
-        if (BuildConfig.DEBUG || installed) return;
+        if (BuildConfig.BUILTIN_MODE || installed) return;
         long started = android.os.SystemClock.elapsedRealtime();
         if (!NativeIdentity.INSTANCE.verify(context)) throw new SecurityException("Invalid release issuer");
         byte[] identifier = NativeIdentity.INSTANCE.keyId(context);
@@ -86,7 +86,7 @@ public final class CapabilityBootstrap {
         int cacheBuilds = 0;
         List<Staged> allStaged = new ArrayList<>();
         try (ZipFile apk = new ZipFile(context.getApplicationInfo().sourceDir)) {
-            byte[] payload = read(apk, "assets/koreplay/protection.json");
+            byte[] payload = read(apk, "assets/cmvideo/protection.json");
             JSONObject manifest = new JSONObject(new String(payload, StandardCharsets.UTF_8));
             byte[] encodedCertificate = Base64.decode(manifest.getString("signingCertificate"), Base64.DEFAULT);
             if (!hex(sha(encodedCertificate)).equals(BuildConfig.RELEASE_CERTIFICATE_SHA256)) throw new SecurityException("Wrong capability issuer");
@@ -95,7 +95,7 @@ public final class CapabilityBootstrap {
             Signature verifier = Signature.getInstance(certificate.getPublicKey().getAlgorithm().equals("EC") ? "SHA256withECDSA" : "SHA256withRSA");
             verifier.initVerify(certificate);
             verifier.update(payload);
-            byte[] signatureBytes = read(apk, "assets/koreplay/protection.sig");
+            byte[] signatureBytes = read(apk, "assets/cmvideo/protection.sig");
             if (!verifier.verify(signatureBytes)) throw new SecurityException("Invalid capability signature");
             if (manifest.getInt("schema") != 1 || !manifest.getString("applicationId").equals(context.getPackageName()) ||
                     manifest.getLong("versionCode") != BuildConfig.VERSION_CODE) throw new SecurityException("Wrong capability version");
@@ -180,7 +180,7 @@ public final class CapabilityBootstrap {
             while (supportedIds.hasNext()) {
                 String id = supportedIds.next();
                 if (!id.matches("[a-z][a-z0-9-]{0,39}")) throw new SecurityException("Invalid capability ID");
-                File installedPlugin = new File(context.getNoBackupFilesDir(), "plugins/" + id + "-" + abi + ".koreplugin");
+                File installedPlugin = new File(context.getNoBackupFilesDir(), "plugins/" + id + "-" + abi + ".cmplugin");
                 if (installedPlugin.isFile()) {
                     try {
                         PluginPackageInstaller.Validated external = PluginPackageInstaller.validate(context, installedPlugin);
@@ -201,7 +201,7 @@ public final class CapabilityBootstrap {
             // Extension plugins: any other installed file for this ABI whose signed manifest says it is one.
             Set<String> extensions = new HashSet<>();
             JSONObject builtinIds = system.getJSONObject("apis");
-            String suffix = "-" + abi + ".koreplugin";
+            String suffix = "-" + abi + ".cmplugin";
             File[] installedFiles = new File(context.getNoBackupFilesDir(), "plugins").listFiles();
             if (installedFiles != null) {
                 Arrays.sort(installedFiles);
@@ -553,7 +553,7 @@ public final class CapabilityBootstrap {
     private static File decrypt(Context context, File pluginFile, JSONObject plugin, JSONObject manifest, String id,
                                String abi, String keyId, byte[] manifestBytes, byte[] signature, File codeDir) throws Exception {
         byte[] sealed;
-        try (ZipFile externalZip = new ZipFile(pluginFile)) { sealed = read(externalZip, "payload.kpg"); }
+        try (ZipFile externalZip = new ZipFile(pluginFile)) { sealed = read(externalZip, "payload.cmpg"); }
         // The GCM tag authenticates every sealed byte under a key bound to plainSha256, so hashing the
         // sealed payload as well only repeated that proof.
         if (sealed.length != plugin.getLong("size")) throw new SecurityException("Modified capability pack");
@@ -602,7 +602,7 @@ public final class CapabilityBootstrap {
     private static final String CACHE_META = "meta";
     private static final String CACHE_STAMP = "stamp";
     /** Bumped when the meta layout changes, so caches from older builds are rebuilt rather than misread. */
-    private static final String CACHE_FORMAT = "kp-cache-3";
+    private static final String CACHE_FORMAT = "cmvideo-cache-3";
     /** Fixed entry time keeps the rebuilt packs byte-identical for the same plugin. */
     private static final long PACK_TIME = 1262304000000L;
 

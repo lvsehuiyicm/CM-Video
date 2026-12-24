@@ -5,7 +5,7 @@ import androidx.compose.ui.graphics.lerp as lerpColor
 import kotlin.math.PI
 
 /*
- * 参数解码：逐个对齐 rfw 1.1.3 的 ArgumentDecoders（PeekPro vendor 的版本与上游一致）。
+ * 参数解码：逐个对齐 rfw 1.1.3 的 ArgumentDecoders（原主题引擎 vendor 的版本与上游一致）。
  * 所有长度单位都是 Flutter 逻辑像素，Android 上等于 dp。
  */
 

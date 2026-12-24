@@ -122,8 +122,10 @@ class NavigationConfigTest {
     @Test fun navigationImportsRejectUnrelatedThemeCodesAndUnsupportedVersions() {
         assertNull(NavigationCodec.decode("{}"))
         assertNull(NavigationCodec.decode(ThemeCodec.encode(ThemeConfig())))
-        assertNull(NavigationCodec.decode("""{"format":"koreplay.navigation","version":2,"navigation":{}}"""))
-        assertNull(NavigationCodec.decode("""{"format":"koreplay.navigation","version":1,"navigation":true}"""))
+        assertNull(NavigationCodec.decode("""{"format":"cmvideo.navigation","version":2,"navigation":{}}"""))
+        assertNull(NavigationCodec.decode("""{"format":"cmvideo.navigation","version":1,"navigation":true}"""))
+        // 0.0.10 改名前的旧格式分享码仍可导入
+        assertTrue(NavigationCodec.decode("""{"format":"koreplay.navigation","version":1,"navigation":{}}""") != null)
         assertNull(NavigationCodec.decode("[1, 2]"))
         assertNull(NavigationCodec.decode(" ".repeat(131_073)))
     }
