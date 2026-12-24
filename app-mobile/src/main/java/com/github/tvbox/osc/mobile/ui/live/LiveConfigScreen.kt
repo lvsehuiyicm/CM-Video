@@ -369,7 +369,7 @@ private fun LiveConfigEditor(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(original?.name.orEmpty()) }
-    var url by remember { mutableStateOf(original?.url.orEmpty()) }
+    var url by remember { mutableStateOf(original?.url?.let { com.github.tvbox.osc.mobile.ui.local.LocalConfig.display(it) }.orEmpty()) }
     var ua by remember { mutableStateOf(original?.ua.orEmpty()) }
     var epg by remember { mutableStateOf(original?.epg.orEmpty()) }
     var logo by remember { mutableStateOf(original?.logo.orEmpty()) }
@@ -378,13 +378,13 @@ private fun LiveConfigEditor(
     var urlError by remember { mutableStateOf<String?>(null) }
 
     val localConfig = com.github.tvbox.osc.mobile.ui.local.rememberLocalConfigActions("选择直播配置文件") { api, fileName ->
-        url = api
+        url = com.github.tvbox.osc.mobile.ui.local.LocalConfig.display(api)
         urlError = null
         if (name.isBlank()) name = fileName
     }
 
     fun submit() {
-        val cleanUrl = url.trim()
+        val cleanUrl = com.github.tvbox.osc.mobile.ui.local.LocalConfig.toStored(url)
         if (cleanUrl.isEmpty()) {
             urlError = "填写直播源链接，或者选择一个本地文件"
             return
@@ -462,7 +462,7 @@ private fun LiveConfigEditor(
                 onPaste = {
                     val text = (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
                         ?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
-                    if (text.isNullOrBlank()) Toast.makeText(context, "剪贴板为空", Toast.LENGTH_SHORT).show() else { url = text; urlError = null }
+                    if (text.isNullOrBlank()) Toast.makeText(context, "剪贴板为空", Toast.LENGTH_SHORT).show() else { url = com.github.tvbox.osc.mobile.ui.local.LocalConfig.display(text); urlError = null }
                 },
                 onLocal = localConfig.choose,
             )

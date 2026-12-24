@@ -46,7 +46,7 @@ android {
         missingDimensionStrategy 'playbackEngine', 'media3'
         applicationId 'com.cmvideo.app'
         targetSdk 28
-        versionName '0.0.7'
+        versionName '0.0.8'
         versionCode productPackageVersionCode(versionName)
         buildConfigField 'String', 'HOST_COMPONENT_VERSION', '"' + hostComponentVersion + '"'
         buildConfigField 'int', 'HOST_COMPONENT_VERSION_CODE', hostComponentVersionCode.toString()
@@ -225,7 +225,12 @@ android {
             def extensionRoot = file('src/main/java/com/github/tvbox/osc/mobile/ext')
             def debugExtensions = (extensionRoot.listFiles()?.findAll { it.isDirectory() && new File(it, 'PluginEntry.kt').isFile() }*.name ?: []).sort().join(',')
             buildConfigField 'String', 'DEBUG_EXTENSIONS', '"' + debugExtensions + '"'
-            minifyEnabled false
+            // 正式使用包：关调试、开优化，和原版正式包同档。
+            // debug 包可调试时 ART 不做完整 AOT，Compose 页面切换明显卡顿（真机反馈）。
+            debuggable false
+            minifyEnabled true
+            shrinkResources false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), rootProject.file('app-mobile/proguard-rules.pro')
             // CM Video 全内置版：界面/播放器/运行环境/扩展全部打进一个包，不装插件
             signingConfig signingConfigs.cmvideo
             manifestPlaceholders.deepLinkScheme = 'cmvideo'

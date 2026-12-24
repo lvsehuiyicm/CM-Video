@@ -27,7 +27,7 @@ import com.github.tvbox.osc.mobile.ui.theme.ThemeState
  * 底部 tab 淡入淡出。
  */
 object AppMotion {
-    private const val BaseDuration = 320
+    private const val BaseDuration = 240
 
     /** 统一时长（毫秒），随主题设置里的动画速度缩放，关闭时为 0 */
     val Duration: Int get() = (BaseDuration * ThemeState.config.value.motion.factor).toInt()
@@ -42,18 +42,18 @@ object AppMotion {
      * 旧页不淡出，避免半透时露出容器底色造成闪暗。
      */
     fun pageForward(): ContentTransform =
-        (slideInHorizontally(spec()) { it } + fadeIn(spec())) togetherWith
+        slideInHorizontally(spec()) { it } togetherWith
             slideOutHorizontally(spec()) { -it / 4 }
 
     /** 页面返回：旧页从右缘整幅滑出，露出的旧-1/4 位置页淡入复位 */
     fun pageBackward(): ContentTransform =
-        (slideInHorizontally(spec()) { -it / 4 } + fadeIn(spec())) togetherWith
+        slideInHorizontally(spec()) { -it / 4 } togetherWith
             slideOutHorizontally(spec()) { it }
 
     /** 底部 tab 切换：淡出后淡入（Material fadeThrough），不左右滑 */
     fun tabSwitch(): ContentTransform =
-        fadeIn(tween(durationMillis = Duration, delayMillis = Duration / 3, easing = Easing)) togetherWith
-            fadeOut(tween(durationMillis = Duration * 2 / 3, easing = Easing))
+        fadeIn(tween(durationMillis = Duration, easing = Easing)) togetherWith
+            fadeOut(tween(durationMillis = Duration, easing = Easing))
 
     /** 底部升起的面板（播放器竖屏弹层、底部选集面板） */
     fun sheetEnter(): EnterTransition = slideInVertically(spec()) { it } + fadeIn(spec())

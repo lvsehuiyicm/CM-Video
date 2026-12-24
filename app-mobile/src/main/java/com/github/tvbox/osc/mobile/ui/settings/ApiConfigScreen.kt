@@ -441,7 +441,7 @@ fun ApiConfigScreen(
                     singleRecords.forEach { record ->
                         LocalInterfaceCard(
                             name = record.name,
-                            subtitle = record.path.ifBlank { record.apiUrl.orEmpty() },
+                            subtitle = record.path.ifBlank { com.github.tvbox.osc.mobile.ui.local.LocalConfig.display(record.apiUrl.orEmpty()) },
                             current = aggregateActive,
                             folderIcon = false,
                             onSelect = {
@@ -487,7 +487,7 @@ fun ApiConfigScreen(
                             }
                         },
                         onCopy = {
-                            clipboard.setText(AnnotatedString(line.url))
+                            clipboard.setText(AnnotatedString(com.github.tvbox.osc.mobile.ui.local.LocalConfig.display(line.url)))
                             Toast.makeText(context, "已复制到剪贴板", Toast.LENGTH_SHORT).show()
                         },
                         onDelete = { deleting = line },
@@ -1275,8 +1275,8 @@ private fun ApiConfigCard(
                     text = when {
                         aggregate && folderNames.isNotEmpty() -> "文件夹接口 · 直接读原文件夹"
                         aggregate -> "本地 py/js 与自定义站源"
-                        line.isNode -> "Node.js 接口 · " + line.url
-                        else -> line.url
+                        line.isNode -> "Node.js 接口 · " + com.github.tvbox.osc.mobile.ui.local.LocalConfig.display(line.url)
+                        else -> com.github.tvbox.osc.mobile.ui.local.LocalConfig.display(line.url)
                     },
                     fontSize = 12.sp,
                     color = scheme.onSurfaceVariant,

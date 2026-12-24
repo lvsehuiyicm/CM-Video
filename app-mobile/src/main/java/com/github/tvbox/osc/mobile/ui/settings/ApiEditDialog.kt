@@ -38,11 +38,11 @@ fun ApiEditDialog(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var name by remember(original) { mutableStateOf(original?.name.orEmpty()) }
-    var url by remember(original) { mutableStateOf(original?.url.orEmpty()) }
+    var url by remember(original) { mutableStateOf(original?.url?.let { com.github.tvbox.osc.mobile.ui.local.LocalConfig.display(it) }.orEmpty()) }
     var nameError by remember { mutableStateOf<String?>(null) }
     var urlError by remember { mutableStateOf<String?>(null) }
     val localConfig = com.github.tvbox.osc.mobile.ui.local.rememberLocalConfigActions("选择点播配置文件") { api, fileName ->
-        url = api
+        url = com.github.tvbox.osc.mobile.ui.local.LocalConfig.display(api)
         urlError = null
         if (name.isBlank()) name = fileName
     }
@@ -56,7 +56,7 @@ fun ApiEditDialog(
         nameError = null // 名字不写自动补全（文件名/域名）
         urlError = if (url.isBlank()) "填写接口链接，或者选择一个本地配置文件" else null
         if (nameError == null && urlError == null) {
-            onConfirm(name.trim(), url.trim())
+            onConfirm(name.trim(), com.github.tvbox.osc.mobile.ui.local.LocalConfig.toStored(url))
         }
     }
 
@@ -89,7 +89,7 @@ fun ApiEditDialog(
         )
         androidx.compose.foundation.layout.Column {
             SettingsFormField(
-                label = "接口链接",
+                label = if (kind == ApiEditKind.LOCAL_PACKAGE) "文件路径" else "接口链接",
                 value = url,
                 onValueChange = { url = it; urlError = null },
                 placeholder = "https://… 或本地路径",
@@ -114,7 +114,7 @@ fun ApiEditDialog(
                     if (text.isNullOrBlank()) {
                         Toast.makeText(context, "剪贴板为空", Toast.LENGTH_SHORT).show()
                     } else {
-                        url = text.trim()
+                        url = com.github.tvbox.osc.mobile.ui.local.LocalConfig.display(text.trim())
                         urlError = null
                     }
                 },
@@ -124,7 +124,7 @@ fun ApiEditDialog(
         SettingsFormHint(
             "本地配置直接读原文件，jar、py 等配套资源从原文件所在目录读取，不复制文件。" +
                 "原文件修改后，长按首页左上角可强制刷新。",
-            tags = listOf("JSON", "Node.js", "clan://", "本地"),
+            tags = listOf("JSON", "Node.js", "本地文件"),
         )
     }
 }

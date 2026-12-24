@@ -56,9 +56,23 @@ object LocalConfig {
 
     fun isLocal(api: String): Boolean = api.startsWith("clan://localhost/") || api.startsWith("file://")
 
-    /** 列表里显示用：clan://localhost/Pictures/悠悠/a.json → 本地 · Pictures/悠悠/a.json */
-    fun display(api: String): String =
-        if (isLocal(api)) "本地 · " + Uri.decode(api.removePrefix("clan://localhost/").removePrefix("file://")) else api
+    /** clan://localhost/xxx 或 file://xxx → 真实路径 /storage/emulated/0/xxx */
+    fun realPath(api: String): String? = fromApi(api.trim())?.absolutePath
+
+    /** 界面显示用：本地包一律显示真实路径，不露 clan:// 和 % 编码 */
+    fun display(api: String): String = realPath(api) ?: api
+
+    /**
+     * 界面里填的真实路径 → 内部存储地址（clan://，core 靠它读原文件）。
+     * 在线链接和已经是 clan/file 的原样保留。
+     */
+    fun toStored(input: String): String {
+        val clean = input.trim()
+        return when {
+            clean.startsWith("/") -> toApi(File(clean)) ?: "file://$clean"
+            else -> clean
+        }
+    }
 
     /**
      * 选文件/选文件夹的系统选择器（照 Pro 的做法）：定位到内部存储根、
