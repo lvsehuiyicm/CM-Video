@@ -218,6 +218,9 @@ fun ApiConfigScreen(
         showScriptStoragePermission = true
     }
 
+    val pickSingleSourceHolder = remember {
+        arrayOfNulls<androidx.activity.result.ActivityResultLauncher<Intent>>(1)
+    }
     // 单源接口：选单个 py/js/json 文件，直接读原文件不复制。
     // py/js 登记进自定义站源聚合；json 是单个配置文件，登记成一条本地接口线。
     val pickSingleSource = rememberLauncherForActivityResult(
@@ -228,6 +231,10 @@ fun ApiConfigScreen(
             LocalConfig.takePersistable(context, uri)
             val file = LocalConfig.fromContentUri(context, uri)?.let { java.io.File(it) }
             when {
+                file != null && !file.canRead() && !LocalConfig.hasStoragePermission(context) ->
+                    guideStoragePermission {
+                        pickSingleSourceHolder[0]?.launch(LocalConfig.documentIntent(context))
+                    }
                 file == null -> Toast.makeText(
                     context, "读不到这个文件的真实路径，请从手机存储里选择原文件", Toast.LENGTH_SHORT,
                 ).show()
@@ -264,6 +271,7 @@ fun ApiConfigScreen(
         }
     }
 
+    pickSingleSourceHolder[0] = pickSingleSource
     var incognitoApis by remember {
         mutableStateOf((com.orhanobut.hawk.Hawk.get("cmvideo_incognito_apis", "") ?: "")
             .split("\n").filter { it.isNotBlank() }.toSet())
@@ -284,7 +292,7 @@ fun ApiConfigScreen(
             LocalConfig.takePersistable(context, uri)
             val folder = LocalConfig.fromTreeUri(context, uri)
             if (folder != null && folder.listFiles() == null && !LocalConfig.hasStoragePermission(context)) {
-                guideStoragePermission { pickSourceFolderHolder[0]?.launch(LocalConfig.treeIntent()) }
+                guideStoragePermission { pickSourceFolderHolder[0]?.launch(LocalConfig.treeIntent(context)) }
             } else if (folder != null) {
                 vm.importFolderInterface(activity, folder) { added, total ->
                     localRevision++
@@ -351,8 +359,8 @@ fun ApiConfigScreen(
                     when (selectedKind) {
                         ApiKindTab.ONLINE -> openAdd(ApiEditKind.ONLINE)
                         ApiKindTab.LOCAL -> openAdd(ApiEditKind.LOCAL_PACKAGE)
-                        ApiKindTab.FOLDER -> pickSourceFolder.launch(LocalConfig.treeIntent())
-                        ApiKindTab.SINGLE -> pickSingleSource.launch(LocalConfig.documentIntent())
+                        ApiKindTab.FOLDER -> pickSourceFolder.launch(LocalConfig.treeIntent(context))
+                        ApiKindTab.SINGLE -> pickSingleSource.launch(LocalConfig.documentIntent(context))
                     }
                 }) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -392,15 +400,6 @@ fun ApiConfigScreen(
                     ApiKindTab.FOLDER -> "点添加，选文件夹，里边的 py/js 源直接读原文件夹"
                     ApiKindTab.SINGLE -> "点添加，选单个 py/js/json 文件，直接读原文件"
                 },
-                action = "添加${selectedKind.label}",
-                onAction = {
-                    when (selectedKind) {
-                        ApiKindTab.ONLINE -> openAdd(ApiEditKind.ONLINE)
-                        ApiKindTab.LOCAL -> openAdd(ApiEditKind.LOCAL_PACKAGE)
-                        ApiKindTab.FOLDER -> pickSourceFolder.launch(LocalConfig.treeIntent())
-                        ApiKindTab.SINGLE -> pickSingleSource.launch(LocalConfig.documentIntent())
-                    }
-                },
                 modifier = Modifier.padding(top = 24.dp),
             )
         } else {
@@ -411,7 +410,7 @@ fun ApiConfigScreen(
                     .navigationBarsPadding()
                     .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
             ) {
-                SettingsIntro("点一下切换接口，眼睛闭上不记历史，改名字、刷新、删除在 ⋮ 菜单里，删除只删接口不删原文件。")
+                SettingsIntro("点一下切换接口，眼睛闭上不记历史，编辑、刷新、删除在 ⋮ 菜单里，删除只删接口不删原文件。")
                 Spacer(Modifier.height(12.dp))
                 if (selectedKind == ApiKindTab.FOLDER) {
                     folders.forEach { folder ->
@@ -710,7 +709,7 @@ fun ApiConfigScreen(
             AlertDialog(
                 onDismissRequest = { renamingFolder = null },
                 containerColor = dialogScheme.surface,
-                title = { Text("改名字", color = dialogScheme.onSurface) },
+                title = { Text("编辑", color = dialogScheme.onSurface) },
                 text = {
                     Column {
                         OutlinedTextField(
@@ -730,7 +729,7 @@ fun ApiConfigScreen(
                         vm.renameFolderInterface(folder, renameText)
                         renamingFolder = null
                         localRevision++
-                        Toast.makeText(context, "已改名字", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "已编辑", Toast.LENGTH_SHORT).show()
                     }) { Text("保存") }
                 },
                 dismissButton = {
@@ -746,7 +745,7 @@ fun ApiConfigScreen(
             AlertDialog(
                 onDismissRequest = { renamingRecord = null },
                 containerColor = dialogScheme.surface,
-                title = { Text("改名字", color = dialogScheme.onSurface) },
+                title = { Text("编辑", color = dialogScheme.onSurface) },
                 text = {
                     Column {
                         OutlinedTextField(
@@ -772,7 +771,7 @@ fun ApiConfigScreen(
                                 localRevision++
                                 onApplied()
                             }
-                            Toast.makeText(context, if (ok) "已改名字" else "改名字失败", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, if (ok) "已编辑" else "编辑失败", Toast.LENGTH_SHORT).show()
                         }
                         renamingRecord = null
                     }) { Text("保存") }
@@ -1114,7 +1113,7 @@ private fun StorageBoxIcon(glyphColor: Color, holeColor: Color) {
     }
 }
 
-/** 文件夹 / 单源行：改名字、刷新、删除（只删记录）都在 ⋮ 菜单里 */
+/** 文件夹 / 单源行：编辑、刷新、删除（只删记录）都在 ⋮ 菜单里 */
 @Composable
 private fun LocalInterfaceCard(
     name: String,
@@ -1191,7 +1190,7 @@ private fun LocalInterfaceCard(
                         containerColor = menuScheme.surfaceContainerHigh,
                     ) {
                         DropdownMenuItem(
-                            text = { Text("改名字", color = menuScheme.onSurface) },
+                            text = { Text("编辑", color = menuScheme.onSurface) },
                             leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, tint = menuScheme.onSurfaceVariant) },
                             onClick = { menu = false; onRename() },
                         )
@@ -1315,7 +1314,7 @@ private fun ApiConfigCard(
                             onClick = { menu = false; onRefreshScripts() },
                         )
                         DropdownMenuItem(
-                            text = { Text("改名字", color = scheme.onSurface) },
+                            text = { Text("编辑", color = scheme.onSurface) },
                             leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, tint = scheme.onSurfaceVariant) },
                             onClick = { menu = false; onEdit() },
                         )

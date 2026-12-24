@@ -78,7 +78,12 @@ internal fun rememberLegacyLocalConfigPicker(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                error = LocalConfigLinkError(target, failure.message ?: "文件不可读，请重新选择。")
+                // 路径认出来了但没文件访问权限读不到：引导授权，授权后重开选择器
+                if (!LocalConfig.hasStoragePermission(context)) {
+                    permissionTarget = target
+                } else {
+                    error = LocalConfigLinkError(target, failure.message ?: "文件不可读，请重新选择。")
+                }
             } finally {
                 busy = false
             }
@@ -121,8 +126,8 @@ internal fun rememberLegacyLocalConfigPicker(
     fun launchPicker(target: LocalConfigTarget) {
         error = null
         try {
-            if (target == LocalConfigTarget.FOLDER) folders.launch(LocalConfig.treeIntent())
-            else documents.launch(LocalConfig.documentIntent())
+            if (target == LocalConfigTarget.FOLDER) folders.launch(LocalConfig.treeIntent(context))
+            else documents.launch(LocalConfig.documentIntent(context))
         } catch (failure: ActivityNotFoundException) {
             error = LocalConfigLinkError(target, if (target == LocalConfigTarget.FOLDER) "未找到系统文件夹选择器。" else "未找到系统文件选择器。")
         } catch (failure: Exception) {
