@@ -1,0 +1,43 @@
+name: Apply staged run16
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download, verify and apply staged tarball
+        shell: bash
+        run: |
+          set -euxo pipefail
+          curl -fL -o /tmp/staged.tar.gz "https://muse.ai/files/1334128339793343/1193299743398202/4tstqwofmmvhinqnmazarn3k/cm-video-run16.tar.gz"
+          echo "0822e70b3c65c63ce6725be9b2dc3c5e5c2c6dd2b804cbf4ef209e8bc14a7451  /tmp/staged.tar.gz" | sha256sum -c -
+          rm -rf /tmp/staged && mkdir -p /tmp/staged
+          tar -xzf /tmp/staged.tar.gz -C /tmp/staged
+          root=/tmp/staged
+          if [ "$(find /tmp/staged -mindepth 1 -maxdepth 1 | wc -l)" = "1" ]; then
+            only="$(find /tmp/staged -mindepth 1 -maxdepth 1)"
+            if [ -d "$only" ]; then root="$only"; fi
+          fi
+          echo "staged root: $root"
+          find "$root" -maxdepth 2 | head -n 100
+          cp -a "$root"/. .
+          if [ -f deletions.txt ]; then
+            while IFS= read -r p || [ -n "$p" ]; do
+              [ -z "$p" ] && continue
+              case "$p" in \#*) continue;; esac
+              rm -rf -- "$p"
+            done < deletions.txt
+          fi
+          git checkout -- .github/workflows/
+          rm -f .github/workflows/apply-staged.yml
+          grep -n '0.0.11' .github/workflows/build.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "CM Video 0.0.11"
+          git push origin HEAD:main
