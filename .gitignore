@@ -127,3 +127,4 @@ app-mobile/src/androidTest/java/com/github/tvbox/osc/mobile/js/
 app-mobile/src/main/jniLibs/*/libmobile_guard.so
 !/docs/混淆与构建说明.md
 !/docs/player-plugin-release.md
+*.p12

@@ -46,7 +46,7 @@ android {
         missingDimensionStrategy 'playbackEngine', 'media3'
         applicationId 'com.cmvideo.app'
         targetSdk 28
-        versionName '0.0.6'
+        versionName '0.0.7'
         versionCode productPackageVersionCode(versionName)
         buildConfigField 'String', 'HOST_COMPONENT_VERSION', '"' + hostComponentVersion + '"'
         buildConfigField 'int', 'HOST_COMPONENT_VERSION_CODE', hostComponentVersionCode.toString()
@@ -87,9 +87,9 @@ android {
     signingConfigs {
         cmvideo {
             storeFile file('cmvideo.p12')
-            storePassword 'cmvideo'
+            storePassword System.getenv('SIGNING_STORE_PASSWORD') ?: ''
             keyAlias 'cmvideo'
-            keyPassword 'cmvideo'
+            keyPassword System.getenv('SIGNING_KEY_PASSWORD') ?: ''
             storeType 'PKCS12'
             v1SigningEnabled true
             v2SigningEnabled true
