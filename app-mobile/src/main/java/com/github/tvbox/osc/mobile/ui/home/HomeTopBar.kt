@@ -28,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -101,19 +100,19 @@ fun HomeTopBar(
                     loading = { },
                     error = {
                         Icon(
-                            Icons.Rounded.LiveTv,
+                            ModernIcons.SwitchC,
                             contentDescription = "接口配置",
-                            tint = scheme.primary,
-                            modifier = Modifier.size(20.dp),
+                            tint = androidx.compose.ui.graphics.Color(0xFF009ED0),
+                            modifier = Modifier.size(24.dp),
                         )
                     },
                 )
             } else {
                 Icon(
-                    Icons.Rounded.LiveTv,
+                    ModernIcons.SwitchC,
                     contentDescription = "接口配置",
-                    tint = scheme.primary,
-                    modifier = Modifier.size(20.dp),
+                    tint = androidx.compose.ui.graphics.Color(0xFF009ED0),
+                    modifier = Modifier.size(24.dp),
                 )
             }
         }

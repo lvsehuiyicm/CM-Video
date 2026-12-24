@@ -6,7 +6,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -60,15 +59,15 @@ internal fun rememberLegacyLocalConfigPicker(
     var candidates by remember { mutableStateOf<List<LinkedLocalConfig>?>(null) }
     var error by remember { mutableStateOf<LocalConfigLinkError?>(null) }
     var permissionTarget by rememberSaveable { mutableStateOf<LocalConfigTarget?>(null) }
+    var pendingUri by remember { mutableStateOf<Uri?>(null) }
     var permissionError by rememberSaveable { mutableStateOf<String?>(null) }
 
     suspend fun accept(config: LinkedLocalConfig) = withContext(Dispatchers.Main.immediate) {
         candidates = null
         picked(config.api, config.file.nameWithoutExtension)
-        Toast.makeText(context, "已关联原文件，继续使用原文件及其配套资源", Toast.LENGTH_LONG).show()
     }
 
-    fun read(target: LocalConfigTarget, action: suspend () -> Unit) {
+    fun read(target: LocalConfigTarget, uri: Uri? = null, action: suspend () -> Unit) {
         if (busy) return
         busy = true
         error = null
@@ -80,6 +79,7 @@ internal fun rememberLegacyLocalConfigPicker(
             } catch (failure: Exception) {
                 // 路径认出来了但没文件访问权限读不到：引导授权，授权后重开选择器
                 if (!LocalConfig.hasStoragePermission(context)) {
+                    pendingUri = uri
                     permissionTarget = target
                 } else {
                     error = LocalConfigLinkError(target, failure.message ?: "文件不可读，请重新选择。")
@@ -90,25 +90,20 @@ internal fun rememberLegacyLocalConfigPicker(
         }
     }
 
-    val documents = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val uri = result.data?.data
-        if (uri != null) {
-            LocalConfig.takePersistable(context, uri)
-            read(LocalConfigTarget.FILE) {
+    fun processFile(uri: Uri) {
+        LocalConfig.takePersistable(context, uri)
+        read(LocalConfigTarget.FILE, uri) {
             val config = withContext(Dispatchers.IO) {
                 val path = LocalConfig.fromContentUri(context, uri)
                     ?: throw IOException("读不到这个文件的真实路径，请从手机存储里选择原文件。")
                 linkedLocalConfig(File(path))
             }
             accept(config)
-            }
         }
     }
-    val folders = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val uri = result.data?.data
-        if (uri != null) {
-            LocalConfig.takePersistable(context, uri)
-            read(LocalConfigTarget.FOLDER) {
+    fun processFolder(uri: Uri) {
+        LocalConfig.takePersistable(context, uri)
+        read(LocalConfigTarget.FOLDER, uri) {
             val found = withContext(Dispatchers.IO) {
                 val directory = LocalConfig.fromTreeUri(context, uri)
                     ?: throw IOException("读不到这个文件夹的真实路径，请从手机存储里选择原目录。")
@@ -119,8 +114,13 @@ internal fun rememberLegacyLocalConfigPicker(
                 val selected = withContext(Dispatchers.IO) { linkedLocalConfig(config.file, config.relativePath) }
                 accept(selected)
             } else candidates = found
-            }
         }
+    }
+    val documents = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        result.data?.data?.let { processFile(it) }
+    }
+    val folders = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        result.data?.data?.let { processFolder(it) }
     }
 
     fun launchPicker(target: LocalConfigTarget) {
@@ -140,7 +140,11 @@ internal fun rememberLegacyLocalConfigPicker(
         if (LocalConfig.hasStoragePermission(context)) {
             permissionTarget = null
             permissionError = null
-            launchPicker(target)
+            val uri = pendingUri.also { pendingUri = null }
+            // 已选过文件就直接读选好的，不再让用户重选一遍
+            if (uri != null) {
+                if (target == LocalConfigTarget.FOLDER) processFolder(uri) else processFile(uri)
+            } else launchPicker(target)
         } else {
             permissionError = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 "尚未开启所有文件访问权限。关联原文件需要直接读取原路径及其配套资源，请授权后重试。"
@@ -160,7 +164,7 @@ internal fun rememberLegacyLocalConfigPicker(
     permissionTarget?.let {
         BaseThemeOverlay {
             AlertDialog(
-                onDismissRequest = { permissionTarget = null; permissionError = null },
+                onDismissRequest = { permissionTarget = null; permissionError = null; pendingUri = null },
                 containerColor = MaterialTheme.colorScheme.surface,
                 title = { Text("需要存储权限") },
                 text = {
@@ -188,7 +192,7 @@ internal fun rememberLegacyLocalConfigPicker(
                         }
                     }) { Text("去授权") }
                 },
-                dismissButton = { TextButton(onClick = { permissionTarget = null; permissionError = null }) { Text("取消") } },
+                dismissButton = { TextButton(onClick = { permissionTarget = null; permissionError = null; pendingUri = null }) { Text("取消") } },
             )
         }
     }
@@ -244,8 +248,13 @@ internal fun rememberLegacyLocalConfigPicker(
             if (!busy) {
                 error = null
                 permissionError = null
-                // 先打开选择器选路径，读不到再引导授权，不在选之前拦人
-                launchPicker(target)
+                // 点添加先给权限，给完直接进选择器，只选一次
+                if (LocalConfig.hasStoragePermission(context)) {
+                    launchPicker(target)
+                } else {
+                    pendingUri = null
+                    permissionTarget = target
+                }
             }
         },
         busy = busy,

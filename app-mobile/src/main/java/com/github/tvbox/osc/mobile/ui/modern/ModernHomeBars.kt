@@ -94,7 +94,7 @@ internal fun ModernHomeHeader(
             contentAlignment = Alignment.Center,
         ) {
             val fallback: @Composable () -> Unit = {
-                Icon(ModernIcons.Tv, contentDescription = "接口配置", tint = palette.accent, modifier = Modifier.size(17.dp))
+                Icon(ModernIcons.SwitchC, contentDescription = "接口配置", tint = Color(0xFF009ED0), modifier = Modifier.size(22.dp))
             }
             if (hasLogo) {
                 SubcomposeAsyncImage(

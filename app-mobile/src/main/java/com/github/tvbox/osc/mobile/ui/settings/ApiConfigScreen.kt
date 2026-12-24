@@ -208,32 +208,31 @@ fun ApiConfigScreen(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { afterStoragePermission() }
 
-    /** 先打开选择器选真实路径（照 Pro），选完读不到再引导开文件访问权限。 */
-    fun requireStorage(action: () -> Unit) {
-        action()
-    }
-
     fun guideStoragePermission(retry: () -> Unit) {
         pendingPermissionAction = retry
         showScriptStoragePermission = true
     }
 
+    /** 点添加先给文件访问权限，给完直接进选择器，只选一次。 */
+    fun requireStorage(action: () -> Unit) {
+        if (LocalConfig.hasStoragePermission(context)) action()
+        else guideStoragePermission(action)
+    }
+
     val pickSingleSourceHolder = remember {
-        arrayOfNulls<androidx.activity.result.ActivityResultLauncher<Intent>>(1)
+        arrayOfNulls<(android.net.Uri) -> Unit>(1)
     }
     // 单源接口：选单个 py/js/json 文件，直接读原文件不复制。
     // py/js 登记进自定义站源聚合；json 是单个配置文件，登记成一条本地接口线。
-    val pickSingleSource = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        val uri = result.data?.data
-        if (uri != null) {
+    fun processSingleSource(uri: android.net.Uri) {
+        run {
             LocalConfig.takePersistable(context, uri)
             val file = LocalConfig.fromContentUri(context, uri)?.let { java.io.File(it) }
             when {
                 file != null && !file.canRead() && !LocalConfig.hasStoragePermission(context) ->
                     guideStoragePermission {
-                        pickSingleSourceHolder[0]?.launch(LocalConfig.documentIntent(context))
+                        // 已选好文件，授权后直接读选好的，不重选
+                        pickSingleSourceHolder[0]?.invoke(uri)
                     }
                 file == null -> Toast.makeText(
                     context, "读不到这个文件的真实路径，请从手机存储里选择原文件", Toast.LENGTH_SHORT,
@@ -270,8 +269,10 @@ fun ApiConfigScreen(
             }
         }
     }
-
-    pickSingleSourceHolder[0] = pickSingleSource
+    pickSingleSourceHolder[0] = ::processSingleSource
+    val pickSingleSource = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result -> result.data?.data?.let { processSingleSource(it) } }
     var incognitoApis by remember {
         mutableStateOf((com.orhanobut.hawk.Hawk.get("cmvideo_incognito_apis", "") ?: "")
             .split("\n").filter { it.isNotBlank() }.toSet())
@@ -282,17 +283,14 @@ fun ApiConfigScreen(
         Toast.makeText(context, if (url in incognitoApis) "已闭眼：这个接口不记播放历史" else "已睁眼：这个接口记播放历史", Toast.LENGTH_SHORT).show()
     }
     val pickSourceFolderHolder = remember {
-        arrayOfNulls<androidx.activity.result.ActivityResultLauncher<Intent>>(1)
+        arrayOfNulls<(android.net.Uri) -> Unit>(1)
     }
-    val pickSourceFolder = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        val uri = result.data?.data
-        if (uri != null) {
+    fun processSourceFolder(uri: android.net.Uri) {
+        run {
             LocalConfig.takePersistable(context, uri)
             val folder = LocalConfig.fromTreeUri(context, uri)
             if (folder != null && folder.listFiles() == null && !LocalConfig.hasStoragePermission(context)) {
-                guideStoragePermission { pickSourceFolderHolder[0]?.launch(LocalConfig.treeIntent(context)) }
+                guideStoragePermission { pickSourceFolderHolder[0]?.invoke(uri) }
             } else if (folder != null) {
                 vm.importFolderInterface(activity, folder) { added, total ->
                     localRevision++
@@ -312,7 +310,10 @@ fun ApiConfigScreen(
             }
         }
     }
-    pickSourceFolderHolder[0] = pickSourceFolder
+    pickSourceFolderHolder[0] = ::processSourceFolder
+    val pickSourceFolder = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result -> result.data?.data?.let { processSourceFolder(it) } }
 
     LaunchedEffect(Unit) {
         vm.refresh()
@@ -358,9 +359,9 @@ fun ApiConfigScreen(
                 Button(onClick = {
                     when (selectedKind) {
                         ApiKindTab.ONLINE -> openAdd(ApiEditKind.ONLINE)
-                        ApiKindTab.LOCAL -> openAdd(ApiEditKind.LOCAL_PACKAGE)
-                        ApiKindTab.FOLDER -> pickSourceFolder.launch(LocalConfig.treeIntent(context))
-                        ApiKindTab.SINGLE -> pickSingleSource.launch(LocalConfig.documentIntent(context))
+                        ApiKindTab.LOCAL -> requireStorage { openAdd(ApiEditKind.LOCAL_PACKAGE) }
+                        ApiKindTab.FOLDER -> requireStorage { pickSourceFolder.launch(LocalConfig.treeIntent(context)) }
+                        ApiKindTab.SINGLE -> requireStorage { pickSingleSource.launch(LocalConfig.documentIntent(context)) }
                     }
                 }) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))

@@ -867,7 +867,7 @@ fun MobileRoot() {
                                 state = homeState,
                                 onRetry = { activity?.let { homeVm.load(it, force = true) } },
                                 onGoSettings = { tab = Tab.Settings },
-                                onOpenApi = { showApiPicker = true },
+                                onOpenApi = { apiVm.refresh(); showApiPicker = true },
                                 onRefreshApi = {
                                     Toast.makeText(context, "正在刷新接口...", Toast.LENGTH_SHORT).show()
                                     activity?.let { homeVm.load(it, force = true) }

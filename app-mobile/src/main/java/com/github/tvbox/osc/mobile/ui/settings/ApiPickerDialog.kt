@@ -61,7 +61,7 @@ fun ApiPickerDialog(
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
                 .width(320.dp)
-                .heightIn(max = minOf(400.dp, com.github.tvbox.osc.mobile.ui.adaptive.adaptiveSheetHeight(0.7f, 0.8f))),
+                .heightIn(max = minOf(600.dp, com.github.tvbox.osc.mobile.ui.adaptive.adaptiveSheetHeight(0.85f, 0.9f))),
         ) {
             Column(Modifier.padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -73,7 +73,7 @@ fun ApiPickerDialog(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "切换接口",
+                        text = if (lines.isEmpty()) "切换接口" else "切换接口（共 ${lines.size} 个）",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = scheme.onSurface,
