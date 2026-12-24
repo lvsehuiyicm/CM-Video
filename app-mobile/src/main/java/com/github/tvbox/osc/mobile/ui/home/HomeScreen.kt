@@ -291,9 +291,7 @@ fun HomeScreen(
             Box(Modifier.align(Alignment.BottomCenter)) {
                 HomeTopBar(
                     sourceName = state.sourceName,
-                    logoUrl = state.apiLogo,
                     onLogoClick = onOpenApi,
-                    onLogoLongClick = onRefreshApi,
                     onTitleClick = { showSites = true },
                     onSearch = onSearch,
                     onPush = onPush,

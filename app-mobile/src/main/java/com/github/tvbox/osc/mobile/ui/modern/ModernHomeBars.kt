@@ -36,7 +36,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -45,22 +44,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.SubcomposeAsyncImage
 import com.github.tvbox.osc.mobile.data.CategoryItem
 import com.github.tvbox.osc.mobile.data.ListDisplayStyle
 import com.github.tvbox.osc.mobile.ui.home.centerLazyItem
-import com.github.tvbox.osc.mobile.ui.image.rememberPicModel
 import com.github.tvbox.osc.mobile.ui.player.CinemaIcons
 import com.github.tvbox.osc.mobile.ui.theme.LocalThemeConfig
 import kotlinx.coroutines.flow.first
 
-/** 首页头部：接口 logo（点按切接口、长按刷新）+ 站源名（点按换源）+ 推送/搜索/历史/收藏 */
+/** 首页头部：站源名（点按切接口、长按换站源）+ 推送/搜索/历史/收藏 */
 @Composable
 internal fun ModernHomeHeader(
     sourceName: String,
-    logoUrl: String,
     onLogoClick: () -> Unit,
-    onLogoLongClick: () -> Unit,
     onTitleClick: () -> Unit,
     onSearch: () -> Unit,
     onPush: () -> Unit,
@@ -77,44 +72,10 @@ internal fun ModernHomeHeader(
         Modifier.fillMaxWidth().height(height).padding(start = ModernTokens.PagePadding, end = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val hasLogo = logoUrl.isNotBlank()
-        Box(
-            Modifier
-                .size(30.dp)
-                .modernClick(
-                    pressed = 0.88f,
-                    onLongClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onLogoLongClick()
-                    },
-                    onClick = onLogoClick,
-                )
-                .clip(RoundedCornerShape(9.dp))
-                .then(if (hasLogo) Modifier else Modifier.background(palette.accentSoft)),
-            contentAlignment = Alignment.Center,
-        ) {
-            val fallback: @Composable () -> Unit = {
-                Icon(ModernIcons.SwitchC, contentDescription = "接口配置", tint = Color(0xFF009ED0), modifier = Modifier.size(22.dp))
-            }
-            if (hasLogo) {
-                SubcomposeAsyncImage(
-                    // 30dp 的容器很小，动图 logo 按 120px 解码，避免被降采样成静态单帧
-                    model = rememberPicModel(logoUrl, sizePx = 120),
-                    contentDescription = "接口配置",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
-                    loading = { },
-                    error = { fallback() },
-                )
-            } else {
-                fallback()
-            }
-        }
-        Spacer(Modifier.width(10.dp))
         // 外层吃掉全部剩余宽度；里面的「站源名 ⌄」只按内容宽，过长时省略，右边空白不误触换源
         Box(Modifier.weight(1f).padding(end = 8.dp), contentAlignment = Alignment.CenterStart) {
             Row(
-                Modifier.modernClick(pressed = 0.97f, onClick = onTitleClick).padding(vertical = 6.dp),
+                Modifier.modernClick(pressed = 0.97f, onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onTitleClick() }, onClick = onLogoClick).padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -129,7 +90,7 @@ internal fun ModernHomeHeader(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 Spacer(Modifier.width(3.dp))
-                Icon(ModernIcons.ChevronDown, contentDescription = "切换站源", tint = palette.secondary, modifier = Modifier.size(16.dp))
+                Icon(ModernIcons.ChevronDown, contentDescription = "切换接口", tint = palette.secondary, modifier = Modifier.size(16.dp))
             }
         }
         if (!floatingPush) ModernIconButton(ModernIcons.Push, "推送", onClick = onPush, size = 34.dp, iconSize = 20.dp, filled = false)

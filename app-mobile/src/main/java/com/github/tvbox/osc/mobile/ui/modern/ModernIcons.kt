@@ -179,19 +179,6 @@ object ModernIcons {
         }
     }
 
-    /** 切换接口：细线 C + 互换箭头 */
-    val SwitchC: ImageVector by lazy {
-        icon("SwitchC") {
-            line(1.5f) {
-                moveTo(18.2f, 5.8f)
-                arcTo(8.5f, 8.5f, 0f, true, false, 18.2f, 18.2f)
-                moveTo(8.2f, 10.2f); lineTo(15.8f, 10.2f)
-                moveTo(13.6f, 7.9f); lineTo(15.8f, 10.2f); lineTo(13.6f, 12.5f)
-                moveTo(15.8f, 13.8f); lineTo(8.2f, 13.8f)
-                moveTo(10.4f, 11.5f); lineTo(8.2f, 13.8f); lineTo(10.4f, 16.1f)
-            }
-        }
-    }
 
     /** 接口：屏幕 + 底座 */
     val Tv: ImageVector by lazy {

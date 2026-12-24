@@ -4,10 +4,7 @@ package com.github.tvbox.osc.mobile.ui.home
 
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
-import coil3.compose.SubcomposeAsyncImage
-import com.github.tvbox.osc.mobile.ui.image.rememberPicModel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
@@ -15,7 +12,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -37,7 +33,6 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,13 +45,11 @@ import com.github.tvbox.osc.mobile.ui.wallpaper.wallpaperSurface
 /** 顶栏高度，不含状态栏 */
 val TopBarHeight = 56.dp
 
-/** 顶栏：接口入口 + 站源名 + 推送/搜索/历史/收藏。 */
+/** 顶栏：站源名（点按切接口、长按换站源）+ 推送/搜索/历史/收藏。 */
 @Composable
 fun HomeTopBar(
     sourceName: String,
-    logoUrl: String,
     onLogoClick: () -> Unit,
-    onLogoLongClick: () -> Unit,
     onTitleClick: () -> Unit,
     onSearch: () -> Unit,
     onPush: () -> Unit,
@@ -75,52 +68,16 @@ fun HomeTopBar(
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val hasLogo = logoUrl.isNotBlank()
         Box(
             Modifier
-                .size(32.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .then(if (hasLogo) Modifier else Modifier.background(scheme.primaryContainer))
+                .weight(1f)
                 .combinedClickable(
                     onClick = onLogoClick,
                     onLongClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onLogoLongClick()
+                        onTitleClick()
                     },
                 ),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (hasLogo) {
-                SubcomposeAsyncImage(
-                    // 32dp 的容器很小，动图 logo 按 120px 解码，避免被降采样成静态单帧
-                    model = rememberPicModel(logoUrl, sizePx = 120),
-                    contentDescription = "接口配置",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
-                    loading = { },
-                    error = {
-                        Icon(
-                            ModernIcons.SwitchC,
-                            contentDescription = "接口配置",
-                            tint = androidx.compose.ui.graphics.Color(0xFF009ED0),
-                            modifier = Modifier.size(24.dp),
-                        )
-                    },
-                )
-            } else {
-                Icon(
-                    ModernIcons.SwitchC,
-                    contentDescription = "接口配置",
-                    tint = androidx.compose.ui.graphics.Color(0xFF009ED0),
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-        }
-        Spacer(Modifier.width(8.dp))
-        Box(
-            Modifier
-                .weight(1f)
-                .clickable(onClick = onTitleClick),
             contentAlignment = Alignment.CenterStart,
         ) {
             Text(
