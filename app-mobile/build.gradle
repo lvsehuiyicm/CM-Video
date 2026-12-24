@@ -140,7 +140,7 @@ android {
 
     // 混淆工具链（可选）：设置 -PmobileOllvmDir 后，mobile_guard 由带混淆 pass 的 clang 单独编译，
     // CMake 不再构建它；工具链缺失或不可用直接失败，避免静默退回未混淆版本。
-    def ollvmDir = (findProperty('mobileOllvmDir') ?: System.getenv('CMVIDEO_OLLVM_DIR') ?: '').trim()
+    def ollvmDir = (findProperty('mobileOllvmDir') ?: (System.getenv('CMVIDEO_OLLVM_DIR') ?: System.getenv('KOREPLAY_OLLVM_DIR')) ?: '').trim()
     if (ollvmDir) {
         def compiler = ['clang++', 'clang++.exe'].collect { new File(ollvmDir, "bin/${it}") }.find { it.isFile() }
         if (compiler == null) throw new GradleException("mobileOllvmDir 下找不到 bin/clang++：" + ollvmDir)
@@ -214,6 +214,7 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging true
+            pickFirsts += ['lib/*/libmobile_guard.so', 'lib/*/libc++_shared.so']
             excludes += ['lib/*/libp2p.so', 'lib/*/libxl_thunder_sdk.so', 'lib/*/libxl_stat.so']
         }
     }
