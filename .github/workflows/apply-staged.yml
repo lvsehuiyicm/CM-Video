@@ -1,0 +1,51 @@
+name: Apply staged
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply staged tarball
+        env:
+          URL: https://muse.ai/files/1334128339793343/2916193258764590/nsw2dw6ny02l43zkqsf9r1zh/cm-video-run11.tar.gz
+          SHA: b7320dd0495816bdbab68fc96b3bfbee304af0e5acbe7479b84d5d9b8ac18b0d
+        run: |
+          set -euxo pipefail
+          curl -fL "$URL" -o /tmp/staged.tar.gz
+          echo "$SHA  /tmp/staged.tar.gz" | sha256sum -c -
+          mkdir -p /tmp/staged
+          tar -xzf /tmp/staged.tar.gz -C /tmp/staged
+          SRC=/tmp/staged
+          if [ ! -f "$SRC/settings.gradle" ]; then
+            inner=$(find /tmp/staged -maxdepth 2 -name settings.gradle | head -n1)
+            SRC=$(dirname "$inner")
+          fi
+          echo "SRC=$SRC"
+          ls -la "$SRC"
+          rsync -a --exclude='.git/' "$SRC"/ ./
+          if [ -f "$SRC/deletions.txt" ]; then
+            while IFS= read -r p || [ -n "$p" ]; do
+              p=$(printf '%s' "$p" | tr -d '\r' | sed 's#^./##')
+              [ -z "$p" ] && continue
+              case "$p" in '#'*) continue;; esac
+              echo "delete: $p"
+              rm -rf -- "$p"
+            done < "$SRC/deletions.txt"
+          fi
+          git checkout HEAD -- .github/workflows/
+          sed -i 's/0\.0\.9/0.0.10/g' .github/workflows/build.yml
+          grep -n '0\.0\.10' .github/workflows/build.yml
+          if grep -q '0\.0\.9' .github/workflows/build.yml; then echo 'build.yml still has 0.0.9'; exit 1; fi
+          rm -f .github/workflows/apply-staged.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git status --short
+          git diff --cached --stat | tail -n 50
+          git commit -m 'CM Video 0.0.10 身份全改'
+          git push origin HEAD:main
