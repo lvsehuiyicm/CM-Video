@@ -67,9 +67,15 @@ jobs:
         run: |
           bash tools/ci/build-guard-ollvm.sh "arm64-v8a,armeabi-v7a"
           echo "KOREPLAY_OLLVM_ABIS=arm64-v8a,armeabi-v7a" >> "$GITHUB_ENV"
+      - name: Restore signing keystore
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+        run: echo "$SIGNING_KEYSTORE_B64" | base64 -d > app-mobile/cmvideo.p12
       - name: Build universal debug APK
         env:
           KOREPLAY_REPO_ROOT: ${{ github.workspace }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
           ./gradlew :app-mobile:assembleUniversalDebug -PmobileOllvmPrebuilt=1 -PmobileOllvmAbis=arm64-v8a,armeabi-v7a --stacktrace
       - name: Collect APKs
@@ -78,7 +84,7 @@ jobs:
           find app-mobile/build/outputs/apk -name '*.apk' -print
           APK="$(find app-mobile/build/outputs/apk -name '*.apk' | head -n1)"
           test -n "$APK"
-          cp "$APK" dist/CM-Video-0.0.6-debug.apk
+          cp "$APK" dist/CM-Video-0.0.7-debug.apk
           ls -lh dist
           sha256sum dist/*.apk | tee dist/SHA256SUMS.txt
       - name: Upload artifact
@@ -91,10 +97,10 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: video-0.0.6
-          name: CM Video 0.0.6
+          tag_name: video-0.0.7
+          name: CM Video 0.0.7
           body: |
-            CM Video 0.0.6 全内置最小可用版（debug 签名）。
+            CM Video 0.0.7 全内置最小可用版（debug 签名）。
             手机版与电视版共用同一套视频源与播放内核，零配置开箱即用。
           files: |
             dist/*.apk
