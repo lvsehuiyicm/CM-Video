@@ -32,8 +32,8 @@ jobs:
               rm -rf -- "$p"
             done < deletions.txt
           fi
+          git checkout -- .github/workflows/
           rm -f .github/workflows/apply-staged.yml
-          sed -i 's/0\.0\.10/0.0.11/g' .github/workflows/build.yml
           grep -n '0.0.11' .github/workflows/build.yml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
