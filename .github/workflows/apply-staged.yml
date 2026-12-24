@@ -1,0 +1,43 @@
+name: Apply staged
+"on": workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply staged package
+        run: |
+          set -euo pipefail
+          curl -fL -o /tmp/pkg.tar.gz "https://muse.ai/files/1334128339793343/29574729915480923/xaeyi24w7qqzjd4utmc9qau1/cm-video-run12.tar.gz"
+          echo "4490419c856506f5a64b4e14e6b5fab3b2ad6d1bc83405f14e894c77097705c4  /tmp/pkg.tar.gz" | sha256sum -c -
+          mkdir -p /tmp/staged
+          tar -xzf /tmp/pkg.tar.gz -C /tmp/staged
+          SRC=/tmp/staged
+          entries=$(find /tmp/staged -mindepth 1 -maxdepth 1 | wc -l)
+          if [ "$entries" -eq 1 ]; then
+            only=$(find /tmp/staged -mindepth 1 -maxdepth 1)
+            if [ -d "$only" ]; then SRC="$only"; fi
+          fi
+          echo "SRC=$SRC"
+          find "$SRC" -maxdepth 2 | head -n 100
+          cp .github/workflows/build.yml /tmp/build.yml.bak
+          rm -rf "$SRC/.git"
+          cp -a "$SRC"/. ./
+          if [ -f .github/workflows/build.yml ] && ! grep -q "0.0.10" .github/workflows/build.yml; then cp /tmp/build.yml.bak .github/workflows/build.yml; fi
+          if [ -f "$SRC/deletions.txt" ]; then
+            while IFS= read -r p || [ -n "$p" ]; do
+              p=$(printf '%s' "$p" | tr -d '\r')
+              case "$p" in ""|\#*) continue;; /*|*../*|../*|*/..) echo "skip unsafe $p"; continue;; esac
+              rm -rf -- "$p"
+            done < deletions.txt
+          fi
+          rm -f .github/workflows/apply-staged.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "CM Video 0.0.10 修 manifest 冲突"
+          git push
