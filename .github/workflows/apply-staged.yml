@@ -40,10 +40,11 @@ jobs:
               rm -rf -- "$p"
             done < "$SRC/deletions.txt"
           fi
-          sed -i 's/0\.0\.7/0.0.8/g' .github/workflows/build.yml
-          grep -n '0\.0\.' .github/workflows/build.yml || true
-          if grep -q '0\.0\.7' .github/workflows/build.yml; then echo 'build.yml still has 0.0.7'; exit 1; fi
-          grep -q 'video-0.0.8' .github/workflows/build.yml
+          echo "workflow changes from staged (restored, handled separately):"
+          git status --short -- .github/workflows/ || true
+          git diff -- .github/workflows/ || true
+          git checkout HEAD -- .github/workflows/ || true
+          git clean -fd .github/workflows/ || true
           rm -f .github/workflows/apply-staged.yml
           git status --short
       - name: Commit and push
