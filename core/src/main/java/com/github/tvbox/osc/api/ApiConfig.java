@@ -867,6 +867,12 @@ public class ApiConfig {
         logo = DefaultConfig.safeJsonString(infoJson, "logo", "");
         // 远端站点源
         SourceBean firstSite = null;
+        // 源校验一键删除记下的排除源，重新加载接口也不回来
+        java.util.Set<String> excludedSources = new java.util.HashSet<>();
+        String excludedRaw = Hawk.get("cmvideo_excluded_sources_" + MD5.encode(apiUrl), "");
+        if (excludedRaw != null && !excludedRaw.isEmpty()) {
+            for (String k : excludedRaw.split("\n")) if (!k.trim().isEmpty()) excludedSources.add(k.trim());
+        }
         for (JsonElement opt : infoJson.get("sites").getAsJsonArray()) {
             JsonObject obj = (JsonObject) opt;
             if (!obj.has("key") || !obj.has("type") || !obj.has("api")) {
@@ -875,6 +881,7 @@ public class ApiConfig {
             }
             SourceBean sb = new SourceBean();
             String siteKey = obj.get("key").getAsString().trim();
+            if (excludedSources.contains(siteKey)) continue;
             sb.setKey(siteKey);
             sb.setName(obj.has("name")?obj.get("name").getAsString().trim():siteKey);
             sb.setType(obj.get("type").getAsInt());

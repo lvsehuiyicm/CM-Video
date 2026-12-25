@@ -41,6 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Api
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreVert
@@ -95,6 +96,7 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Refresh
+import kotlinx.coroutines.launch
 import com.github.tvbox.osc.mobile.data.ApiConfigViewModel
 import com.github.tvbox.osc.mobile.data.ApiLine
 import com.github.tvbox.osc.mobile.data.ApiStatus
@@ -139,6 +141,10 @@ fun ApiConfigScreen(
     var renamingRecord by remember { mutableStateOf<LocalScriptSourceStore.Record?>(null) }
     var deletingFolder by remember { mutableStateOf<java.io.File?>(null) }
     var deletingRecord by remember { mutableStateOf<LocalScriptSourceStore.Record?>(null) }
+    var showValidatePicker by remember { mutableStateOf(false) }
+    var validatingApi by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var deletingFolderFiles by remember { mutableStateOf<java.io.File?>(null) }
+    var deletingRecordFile by remember { mutableStateOf<LocalScriptSourceStore.Record?>(null) }
     var renameText by remember { mutableStateOf("") }
 
     fun openAdd(kind: ApiEditKind) {
@@ -380,6 +386,9 @@ fun ApiConfigScreen(
                     color = scheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
+                TextButton(onClick = { showValidatePicker = true }) {
+                    Text("源校验", fontSize = 13.sp)
+                }
                 if (selectedKind == ApiKindTab.ONLINE) {
                     TextButton(onClick = { showCustomSourceDialog = true }) {
                         Text("HTTP 单站", fontSize = 13.sp)
@@ -438,7 +447,7 @@ fun ApiConfigScreen(
                     .navigationBarsPadding()
                     .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
             ) {
-                SettingsIntro("点一下切换接口，眼睛闭上不记历史，编辑、刷新、删除在 ⋮ 菜单里，删除只删接口不删原文件。")
+                SettingsIntro("点一下切换接口，眼睛闭上不记历史，编辑、刷新、删除、源文件删除在 ⋮ 菜单里。")
                 Spacer(Modifier.height(12.dp))
                 if (selectedKind == ApiKindTab.FOLDER) {
                     folders.forEach { folder ->
@@ -461,6 +470,7 @@ fun ApiConfigScreen(
                             },
                             onRefresh = { syncLocalScripts() },
                             onDelete = { deletingFolder = folder },
+                            onDeleteFiles = { deletingFolderFiles = folder },
                             incognito = folderUrl in incognitoApis,
                             onToggleIncognito = { toggleIncognito(folderUrl) },
                         )
@@ -486,6 +496,7 @@ fun ApiConfigScreen(
                             },
                             onRefresh = { syncLocalScripts() },
                             onDelete = { deletingRecord = record },
+                            onDeleteFiles = if (record.path.isNotBlank()) ({ deletingRecordFile = record }) else null,
                             incognito = singleUrl in incognitoApis,
                             onToggleIncognito = { toggleIncognito(singleUrl) },
                         )
@@ -859,6 +870,146 @@ fun ApiConfigScreen(
         }
     }
 
+
+    deletingFolderFiles?.let { folder ->
+        BaseThemeOverlay {
+            val dialogScheme = MaterialTheme.colorScheme
+            val count = LocalScriptSourceStore.folderRecords(folder).size
+            AlertDialog(
+                onDismissRequest = { deletingFolderFiles = null },
+                containerColor = dialogScheme.surface,
+                title = { Text("源文件删除", color = dialogScheme.onSurface) },
+                text = {
+                    Text(
+                        "将真删「${LocalScriptSourceStore.folderDisplayName(folder)}」里已登记的 $count 个源文件，并删除这个文件夹接口。文件夹里的其他文件不动。删了不能恢复，确定吗？",
+                        color = dialogScheme.onSurfaceVariant,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val paths = LocalScriptSourceStore.folderRecords(folder).map { it.path }.filter { it.isNotBlank() }
+                        deletingFolderFiles = null
+                        vm.removeFolderInterface(activity, folder, true) {
+                            localRevision++
+                            onApplied()
+                            val left = paths.count { java.io.File(it).exists() }
+                            Toast.makeText(
+                                context,
+                                if (left == 0) "已删除接口和源文件" else "接口已删，$left 个源文件没删掉（可能没权限）",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }) { Text("删除源文件", color = dialogScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { deletingFolderFiles = null }) { Text("取消") }
+                },
+            )
+        }
+    }
+
+    deletingRecordFile?.let { record ->
+        BaseThemeOverlay {
+            val dialogScheme = MaterialTheme.colorScheme
+            AlertDialog(
+                onDismissRequest = { deletingRecordFile = null },
+                containerColor = dialogScheme.surface,
+                title = { Text("源文件删除", color = dialogScheme.onSurface) },
+                text = {
+                    Text(
+                        "将真删源文件「${java.io.File(record.path).name}」，并删除这个单源接口。删了不能恢复，确定吗？\n${record.path}",
+                        color = dialogScheme.onSurfaceVariant,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        deletingRecordFile = null
+                        vm.deleteSingleRecord(activity, record.id, true) { ok ->
+                            if (ok) { localRevision++; onApplied() }
+                            val gone = !java.io.File(record.path).exists()
+                            Toast.makeText(
+                                context,
+                                when {
+                                    !ok -> "删除失败"
+                                    gone -> "已删除接口和源文件"
+                                    else -> "接口已删，源文件没删掉（可能没权限）"
+                                },
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }) { Text("删除源文件", color = dialogScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { deletingRecordFile = null }) { Text("取消") }
+                },
+            )
+        }
+    }
+
+    if (showValidatePicker) {
+        BaseThemeOverlay {
+            val dialogScheme = MaterialTheme.colorScheme
+            AlertDialog(
+                onDismissRequest = { showValidatePicker = false },
+                containerColor = dialogScheme.surface,
+                title = { Text("源校验", color = dialogScheme.onSurface) },
+                text = {
+                    Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                        Text("选要校验的接口，选了会先切到这个接口再测。", fontSize = 12.sp, color = dialogScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(8.dp))
+                        lines.filter { !LocalScriptSourceStore.isCatalog(it.url) }.forEach { line ->
+                            TextButton(onClick = {
+                                showValidatePicker = false
+                                if (line.url == activeUrl) {
+                                    validatingApi = line.url to line.name
+                                } else {
+                                    vm.apply(line, activity) {
+                                        onApplied()
+                                        validatingApi = line.url to line.name
+                                    }
+                                }
+                            }, modifier = Modifier.fillMaxWidth()) {
+                                Text(line.name + if (line.url == activeUrl) "（当前）" else "", modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                        LocalScriptSourceStore.importedFolders().forEach { folder ->
+                            val url = LocalScriptSourceStore.folderApi(folder)
+                            val name = LocalScriptSourceStore.folderDisplayName(folder)
+                            TextButton(onClick = {
+                                showValidatePicker = false
+                                if (url == activeUrl) validatingApi = url to name
+                                else vm.activateFolder(activity, folder) { onApplied(); validatingApi = url to name }
+                            }, modifier = Modifier.fillMaxWidth()) {
+                                Text(name + if (url == activeUrl) "（当前）" else "", modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                        LocalScriptSourceStore.singleRecords().forEach { record ->
+                            val url = LocalScriptSourceStore.singleApi(record)
+                            TextButton(onClick = {
+                                showValidatePicker = false
+                                if (url == activeUrl) validatingApi = url to record.name
+                                else vm.activateSingle(activity, record) { onApplied(); validatingApi = url to record.name }
+                            }, modifier = Modifier.fillMaxWidth()) {
+                                Text(record.name + if (url == activeUrl) "（当前）" else "", modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = { TextButton(onClick = { showValidatePicker = false }) { Text("取消") } },
+            )
+        }
+    }
+
+    validatingApi?.let { (apiUrl, apiName) ->
+        SourceValidateDialog(
+            apiUrl = apiUrl,
+            apiName = apiName,
+            onDismiss = { validatingApi = null },
+            onDeleted = { localRevision++; onApplied() },
+        )
+    }
+
     cacheSettings?.let { line ->
         val duration = NodeJsApiStore.cacheDurationMinutes(line.url)
         var pending by remember(line.url) { mutableIntStateOf(duration) }
@@ -1127,7 +1278,7 @@ private fun StorageBoxIcon(glyphColor: Color, holeColor: Color) {
     }
 }
 
-/** 文件夹 / 单源行：编辑、刷新、删除（只删记录）都在 ⋮ 菜单里 */
+/** 文件夹 / 单源行：编辑、刷新、删除、源文件删除都在 ⋮ 菜单里 */
 @Composable
 private fun LocalInterfaceCard(
     name: String,
@@ -1138,6 +1289,7 @@ private fun LocalInterfaceCard(
     onRename: () -> Unit,
     onRefresh: () -> Unit,
     onDelete: () -> Unit,
+    onDeleteFiles: (() -> Unit)? = null,
     incognito: Boolean,
     onToggleIncognito: () -> Unit,
 ) {
@@ -1217,6 +1369,11 @@ private fun LocalInterfaceCard(
                             text = { Text("删除", color = menuScheme.error) },
                             leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null, tint = menuScheme.error) },
                             onClick = { menu = false; onDelete() },
+                        )
+                        if (onDeleteFiles != null) DropdownMenuItem(
+                            text = { Text("源文件删除", color = menuScheme.error) },
+                            leadingIcon = { Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = menuScheme.error) },
+                            onClick = { menu = false; onDeleteFiles() },
                         )
                     }
                 }
@@ -2008,3 +2165,165 @@ private fun SourceTypeSelector(selected: Int, onSelect: (Int) -> Unit) {
         }
     }
 }
+
+/** 源校验：逐源真测首页/分类/详情/播放地址，实时勾叉，结果落盘；一键删不能用的两选项。 */
+@Composable
+private fun SourceValidateDialog(
+    apiUrl: String,
+    apiName: String,
+    onDismiss: () -> Unit,
+    onDeleted: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var sources by remember(apiUrl) {
+        mutableStateOf(com.github.tvbox.osc.api.ApiConfig.get().sourceBeanList)
+    }
+    var results by remember(apiUrl) {
+        mutableStateOf(com.github.tvbox.osc.mobile.data.SourceValidator.loadResults(apiUrl))
+    }
+    var running by remember { mutableStateOf(false) }
+    var showDeleteChoice by remember { mutableStateOf(false) }
+    var confirmDeleteFiles by remember { mutableStateOf(false) }
+    val failedKeys = sources.map { it.key }.filter { results[it]?.ok == false }
+    val doneCount = sources.count { results.containsKey(it.key) }
+    val okCount = sources.count { results[it.key]?.ok == true }
+
+    fun startValidate() {
+        if (running || sources.isEmpty()) return
+        running = true
+        results = emptyMap()
+        scope.launch {
+            com.github.tvbox.osc.mobile.data.SourceValidator.validate(apiUrl, sources) { r ->
+                results = results + (r.key to r)
+            }
+            running = false
+        }
+    }
+
+    BaseThemeOverlay {
+        AlertDialog(
+            onDismissRequest = { if (!running) onDismiss() },
+            containerColor = scheme.surface,
+            title = { Text("源校验 · $apiName", color = scheme.onSurface) },
+            text = {
+                Column {
+                    Text(
+                        when {
+                            sources.isEmpty() -> "这个接口没有源"
+                            running -> "正在测 $doneCount/${sources.size}，可用 $okCount"
+                            doneCount == 0 -> "共 ${sources.size} 个源，点开始校验逐个真测首页、分类、详情、播放地址"
+                            else -> "测完 $doneCount/${sources.size}，可用 $okCount，不能用 ${failedKeys.size}"
+                        },
+                        fontSize = 13.sp, color = scheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                        items(sources, key = { it.key }) { src ->
+                            val r = results[src.key]
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    when { r == null -> if (running) "…" else "·"; r.ok -> "✓"; else -> "✗" },
+                                    fontSize = 16.sp,
+                                    color = when { r == null -> scheme.onSurfaceVariant; r.ok -> Color(0xFF2E9E5B); else -> scheme.error },
+                                    modifier = Modifier.width(24.dp),
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(src.name, fontSize = 14.sp, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (r != null && !r.ok) {
+                                        Text("卡在${r.step}：${r.message}", fontSize = 11.sp, color = scheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Row {
+                    if (!running && failedKeys.isNotEmpty()) {
+                        TextButton(onClick = { showDeleteChoice = true }) {
+                            Text("一键删不能用的（${failedKeys.size}）", color = scheme.error)
+                        }
+                    }
+                    TextButton(onClick = { startValidate() }, enabled = !running && sources.isNotEmpty()) {
+                        Text(if (doneCount == 0) "开始校验" else "重新校验")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismiss, enabled = !running) { Text("关闭") }
+            },
+        )
+    }
+
+    if (showDeleteChoice) {
+        BaseThemeOverlay {
+            ChoiceOptionsDialog(
+                firstLabel = "只删列表",
+                secondLabel = "连文件一起删",
+                onFirst = {
+                    showDeleteChoice = false
+                    scope.launch {
+                        val (n, _, _) = withContextIO {
+                            com.github.tvbox.osc.mobile.data.SourceValidator.deleteFailed(apiUrl, failedKeys, false)
+                        }
+                        results = com.github.tvbox.osc.mobile.data.SourceValidator.loadResults(apiUrl)
+                        sources = com.github.tvbox.osc.api.ApiConfig.get().sourceBeanList
+                        onDeleted()
+                        Toast.makeText(context, "已删 $n 个不能用的源，原文件没动", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onSecond = {
+                    showDeleteChoice = false
+                    confirmDeleteFiles = true
+                },
+                onDismiss = { showDeleteChoice = false },
+            )
+        }
+    }
+
+    if (confirmDeleteFiles) {
+        val fileCount = com.github.tvbox.osc.mobile.data.SourceValidator.failedFileCount(failedKeys)
+        BaseThemeOverlay {
+            AlertDialog(
+                onDismissRequest = { confirmDeleteFiles = false },
+                containerColor = scheme.surface,
+                title = { Text("连文件一起删", color = scheme.onSurface) },
+                text = {
+                    Text(
+                        "将删 ${failedKeys.size} 个不能用的源，其中 $fileCount 个源文件真删。删了不能恢复，确定吗？",
+                        color = scheme.onSurfaceVariant,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmDeleteFiles = false
+                        scope.launch {
+                            val (n, files, left) = withContextIO {
+                                com.github.tvbox.osc.mobile.data.SourceValidator.deleteFailed(apiUrl, failedKeys, true)
+                            }
+                            results = com.github.tvbox.osc.mobile.data.SourceValidator.loadResults(apiUrl)
+                            sources = com.github.tvbox.osc.api.ApiConfig.get().sourceBeanList
+                            onDeleted()
+                            Toast.makeText(
+                                context,
+                                if (left == 0) "已删 $n 个源和 $files 个源文件"
+                                else "已删 $n 个源，$left 个源文件没删掉（可能没权限）",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }) { Text("删除", color = scheme.error) }
+                },
+                dismissButton = { TextButton(onClick = { confirmDeleteFiles = false }) { Text("取消") } },
+            )
+        }
+    }
+}
+
+private suspend fun <T> withContextIO(block: () -> T): T =
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { block() }
