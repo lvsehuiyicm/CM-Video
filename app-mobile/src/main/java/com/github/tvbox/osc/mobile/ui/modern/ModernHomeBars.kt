@@ -3,6 +3,7 @@ package com.github.tvbox.osc.mobile.ui.modern
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,7 +52,7 @@ import com.github.tvbox.osc.mobile.ui.player.CinemaIcons
 import com.github.tvbox.osc.mobile.ui.theme.LocalThemeConfig
 import kotlinx.coroutines.flow.first
 
-/** 首页头部：站源名（点按切接口、长按换站源）+ 推送/搜索/历史/收藏 */
+/** 首页头部：左边接口名（点按切接口）、旁边站源名（点按换站源），两个独立选项 + 推送/搜索/历史/收藏 */
 @Composable
 internal fun ModernHomeHeader(
     sourceName: String,
@@ -64,7 +65,6 @@ internal fun ModernHomeHeader(
     height: Dp,
 ) {
     val palette = modernPalette()
-    val haptic = LocalHapticFeedback.current
     val floatingPush by com.github.tvbox.osc.mobile.ui.home.HomePushPreferences.floating.collectAsStateWithLifecycle()
     // 单行：logo · 站源名 ⌄ ……… 推送 搜索 历史 收藏。右侧按钮无底色，34 点按区里 20 的图标，
     // 外层右边距 9 → 最后一个图标右缘落在 16 的页面边距上，和下面分类栏工具钮同一条竖线
@@ -72,36 +72,66 @@ internal fun ModernHomeHeader(
         Modifier.fillMaxWidth().height(height).padding(start = ModernTokens.PagePadding, end = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 外层吃掉全部剩余宽度；里面的「站源名 ⌄」只按内容宽，过长时省略，右边空白不误触换源
-        Box(Modifier.weight(1f).padding(end = 8.dp), contentAlignment = Alignment.CenterStart) {
-            Row(
-                Modifier.modernClick(pressed = 0.97f, onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onTitleClick() }, onClick = onLogoClick).padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val apiName = com.github.tvbox.osc.mobile.ui.home.currentApiName()
-                Text(
-                    when {
-                        apiName.isNotBlank() && sourceName.isNotBlank() && apiName != sourceName -> "$apiName · $sourceName"
-                        apiName.isNotBlank() -> apiName
-                        else -> sourceName.ifBlank { "接口" }
-                    },
-                    color = palette.label,
-                    // 20 太抢眼，压过了下面的分类和内容；17 和右侧 20 的图标视觉重量相当
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.2).sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Spacer(Modifier.width(3.dp))
-                Icon(ModernIcons.ChevronDown, contentDescription = "切换接口", tint = palette.secondary, modifier = Modifier.size(16.dp))
-            }
+        // 两个独立选项：最左边接口（点它切换接口），旁边是该接口对应的源（点它切换源）
+        Row(
+            Modifier.weight(1f).padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ModernSwitchChip(
+                text = com.github.tvbox.osc.mobile.ui.home.currentApiName().ifBlank { "接口" },
+                contentDescription = "切换接口",
+                modifier = Modifier.weight(1f, fill = false),
+                onClick = onLogoClick,
+            )
+            ModernSwitchChip(
+                text = sourceName.ifBlank { "源" },
+                contentDescription = "切换源",
+                marqueeWhenOverflow = true,
+                modifier = Modifier.weight(1f, fill = false),
+                onClick = onTitleClick,
+            )
         }
         if (!floatingPush) ModernIconButton(ModernIcons.Push, "推送", onClick = onPush, size = 34.dp, iconSize = 20.dp, filled = false)
         ModernIconButton(ModernIcons.Search, "搜索", onClick = onSearch, size = 34.dp, iconSize = 20.dp, filled = false)
         ModernIconButton(ModernIcons.History, "播放历史", onClick = onHistory, size = 34.dp, iconSize = 20.dp, filled = false)
         ModernIconButton(ModernIcons.Heart, "我的收藏", onClick = onFavorite, size = 34.dp, iconSize = 20.dp, filled = false)
+    }
+}
+
+
+/** 头部切换选项：名字 + 下拉箭头，独立可点，长名省略。 */
+@Composable
+private fun ModernSwitchChip(
+    text: String,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    marqueeWhenOverflow: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val palette = modernPalette()
+    Row(
+        modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(palette.fill)
+            .modernClick(pressed = 0.97f, onClick = onClick)
+            .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text,
+            color = palette.label,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.2).sp,
+            maxLines = 1,
+            // 源名太长放不下才跑马灯（basicMarquee 只在溢出时滚动，能显示全时不动）；接口名省略不跑
+            overflow = if (marqueeWhenOverflow) TextOverflow.Clip else TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+                .then(if (marqueeWhenOverflow) Modifier.basicMarquee(velocity = 30.dp) else Modifier),
+        )
+        Spacer(Modifier.width(2.dp))
+        Icon(ModernIcons.ChevronDown, contentDescription = contentDescription, tint = palette.secondary, modifier = Modifier.size(16.dp))
     }
 }
 
