@@ -25,7 +25,7 @@ jobs:
           git checkout -- .github/workflows/
           ls -f .github/workflows/apply-staged.yml
           sed -i 's/0\.0\.14/0.0.15/g' app-mobile/build.gradle && sed -i s/versionCode.15/versionCode.16/ app-mobile/build.gradle
-          sed -i 's/0\.0\.14/0.0.15/g' .github/workflows/build.yml
+          true
           if [ -f "$SRC/deletions.txt" ]; then while IFS= read -r p; do [ -n "$p" ] && rm -rf -- "$p"; done < deletions.txt; fi
           grep -q '0.0.15' .github/workflows/build.yml
           if grep -q '0.0.14' .github/workflows/build.yml; then exit 1; fi
