@@ -23,8 +23,8 @@ jobs:
           test -d "$SRC/app-mobile"
           cp -a "$SRC"/. .
           git checkout -- .github/workflows/
-          rm -f .github/workflows/apply-staged.yml
-          sed -i 's/0\.0\.12/0.0.13/g' .github/workflows/build.yml app-mobile/build.gradle && sed -i s/versionCode.13/versionCode.14/ app-mobile/build.gradle
+          ls -f .github/workflows/apply-staged.yml
+          sed -i 's/0\.0\.12/0.0.13/g' app-mobile/build.gradle && sed -i s/versionCode.13/versionCode.14/ app-mobile/build.gradle
           if [ -f deletions.txt ]; then while IFS= read -r p; do [ -n "$p" ] && rm -rf -- "$p"; done < deletions.txt; fi
           grep -q '0.0.13' .github/workflows/build.yml
           if grep -q '0.0.12' .github/workflows/build.yml; then exit 1; fi
