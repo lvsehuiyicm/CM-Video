@@ -45,7 +45,17 @@ import com.github.tvbox.osc.mobile.ui.wallpaper.wallpaperSurface
 /** 顶栏高度，不含状态栏 */
 val TopBarHeight = 56.dp
 
-/** 顶栏：站源名（点按切接口、长按换站源）+ 推送/搜索/历史/收藏。 */
+/** 当前接口名（左上角显示，点按切接口）。 */
+fun currentApiName(): String {
+    val url = com.orhanobut.hawk.Hawk.get(com.github.tvbox.osc.util.HawkConfig.API_URL, "") ?: ""
+    val lines = com.orhanobut.hawk.Hawk.get(
+        com.github.tvbox.osc.util.HawkConfig.API_LINE_LIST, ArrayList<String>(),
+    ) ?: ArrayList()
+    return lines.firstOrNull { com.github.tvbox.osc.util.HistoryHelper.getApiLineUrl(it) == url }
+        ?.let { com.github.tvbox.osc.util.HistoryHelper.getApiLineName(it) }.orEmpty()
+}
+
+/** 顶栏：接口名 · 站源名（点按切接口、长按换站源）+ 推送/搜索/历史/收藏。 */
 @Composable
 fun HomeTopBar(
     sourceName: String,
@@ -80,8 +90,13 @@ fun HomeTopBar(
                 ),
             contentAlignment = Alignment.CenterStart,
         ) {
+            val apiName = currentApiName()
             Text(
-                text = sourceName.ifBlank { "T4" },
+                text = when {
+                    apiName.isNotBlank() && sourceName.isNotBlank() && apiName != sourceName -> "$apiName · $sourceName"
+                    apiName.isNotBlank() -> apiName
+                    else -> sourceName.ifBlank { "接口" }
+                },
                 style = MaterialTheme.typography.titleMedium,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,

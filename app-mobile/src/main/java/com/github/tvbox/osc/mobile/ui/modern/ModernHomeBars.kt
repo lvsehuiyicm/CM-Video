@@ -78,8 +78,13 @@ internal fun ModernHomeHeader(
                 Modifier.modernClick(pressed = 0.97f, onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onTitleClick() }, onClick = onLogoClick).padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val apiName = com.github.tvbox.osc.mobile.ui.home.currentApiName()
                 Text(
-                    sourceName.ifBlank { "T4" },
+                    when {
+                        apiName.isNotBlank() && sourceName.isNotBlank() && apiName != sourceName -> "$apiName · $sourceName"
+                        apiName.isNotBlank() -> apiName
+                        else -> sourceName.ifBlank { "接口" }
+                    },
                     color = palette.label,
                     // 20 太抢眼，压过了下面的分类和内容；17 和右侧 20 的图标视觉重量相当
                     fontSize = 17.sp,

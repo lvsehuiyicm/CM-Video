@@ -133,7 +133,7 @@ class ApiConfigViewModel : ViewModel() {
                 return@launch
             }
             ensureCustomSourceLine()
-            activate(activity, LocalScriptSourceStore.aggregateApi()) {
+            activate(activity, LocalScriptSourceStore.folderApi(folder)) {
                 onDone(added, total)
             }
         }
@@ -152,7 +152,10 @@ class ApiConfigViewModel : ViewModel() {
                 return@launch
             }
             ensureCustomSourceLine()
-            activate(activity, LocalScriptSourceStore.aggregateApi()) {
+            val rec = LocalScriptSourceStore.records().firstOrNull {
+                it.path.isNotBlank() && java.io.File(it.path).canonicalPath == file.canonicalPath
+            }
+            activate(activity, rec?.let { LocalScriptSourceStore.singleApi(it) } ?: LocalScriptSourceStore.aggregateApi()) {
                 onDone(result)
             }
         }
@@ -161,10 +164,10 @@ class ApiConfigViewModel : ViewModel() {
     /** 清除聚合自定义站源及其接口记录。 */
     fun removeCustomSources(activity: Activity, onDone: () -> Unit = {}) {
         viewModelScope.launch {
-            val wasActive = _activeUrl.value == LocalScriptSourceStore.aggregateApi()
+            val wasActive = LocalScriptSourceStore.isCatalog(_activeUrl.value)
             withContext(Dispatchers.IO) { LocalScriptSourceStore.deleteAll() }
             val remaining = readLines().filter {
-                HistoryHelper.getApiLineUrl(it) != LocalScriptSourceStore.aggregateApi()
+                !LocalScriptSourceStore.isCatalog(HistoryHelper.getApiLineUrl(it))
             }
             Hawk.put(HawkConfig.API_LINE_LIST, ArrayList(remaining))
             refresh()
@@ -183,10 +186,19 @@ class ApiConfigViewModel : ViewModel() {
         }
     }
 
-    /** 切到聚合接口（文件夹/单源行点一下用）。 */
     fun activateAggregate(activity: Activity, onDone: () -> Unit = {}) {
         ensureCustomSourceLine(preservePosition = true)
         activate(activity, LocalScriptSourceStore.aggregateApi(), onDone)
+    }
+
+    fun activateFolder(activity: Activity, folder: java.io.File, onDone: () -> Unit = {}) {
+        ensureCustomSourceLine(preservePosition = true)
+        activate(activity, LocalScriptSourceStore.folderApi(folder), onDone)
+    }
+
+    fun activateSingle(activity: Activity, record: LocalScriptSourceStore.Record, onDone: () -> Unit = {}) {
+        ensureCustomSourceLine(preservePosition = true)
+        activate(activity, LocalScriptSourceStore.singleApi(record), onDone)
     }
 
     /** 删除一个文件夹接口，只删登记和源记录，不动原文件夹。 */
@@ -215,24 +227,16 @@ class ApiConfigViewModel : ViewModel() {
         refresh()
     }
 
-    /** 聚合源变少后：还有源就刷新聚合线，没源了移除聚合线并切到下一条。 */
+    /** 分组源变少后：当前接口还在就刷新，没了就切到下一条。 */
     private fun afterAggregateShrink(activity: Activity, remaining: Int, onDone: () -> Unit) {
-        val aggregateUrl = LocalScriptSourceStore.aggregateApi()
-        if (remaining > 0) {
-            ensureCustomSourceLine(preservePosition = true)
-            if (_activeUrl.value == aggregateUrl) activate(activity, aggregateUrl, onDone) else {
-                refresh(); onDone()
-            }
+        ensureCustomSourceLine(preservePosition = true)
+        val active = _activeUrl.value
+        val stillThere = readLines().any { HistoryHelper.getApiLineUrl(it) == active }
+        if (stillThere) {
+            if (LocalScriptSourceStore.isCatalog(active)) activate(activity, active, onDone) else { refresh(); onDone() }
             return
         }
-        val wasActive = _activeUrl.value == aggregateUrl
-        val linesLeft = readLines().filter { HistoryHelper.getApiLineUrl(it) != aggregateUrl }
-        Hawk.put(HawkConfig.API_LINE_LIST, ArrayList(linesLeft))
-        refresh()
-        if (!wasActive) {
-            onDone(); return
-        }
-        val next = linesLeft.firstOrNull()?.let { HistoryHelper.getApiLineUrl(it) }
+        val next = readLines().firstOrNull()?.let { HistoryHelper.getApiLineUrl(it) }
         if (next.isNullOrBlank()) {
             Hawk.put(HawkConfig.API_URL, "")
             ApiConfig.get().clearNodeSites()
@@ -299,12 +303,7 @@ class ApiConfigViewModel : ViewModel() {
                 onDone(false)
                 return@launch
             }
-            if (LocalScriptSourceStore.records().isEmpty()) {
-                removeCustomSources(activity) { onDone(true) }
-            } else {
-                ensureCustomSourceLine()
-                activate(activity, LocalScriptSourceStore.aggregateApi()) { onDone(true) }
-            }
+            afterAggregateShrink(activity, LocalScriptSourceStore.records().size) { onDone(true) }
         }
     }
 
@@ -316,14 +315,14 @@ class ApiConfigViewModel : ViewModel() {
             val changed = withContext(Dispatchers.IO) {
                 LocalScriptSourceStore.reorderRecordsByKeys(orderedKeys)
             }
-            if (changed && _activeUrl.value == LocalScriptSourceStore.aggregateApi()) {
+            if (changed && LocalScriptSourceStore.isCatalog(_activeUrl.value)) {
                 ApiConfig.get().reorderSources(orderedKeys)
             }
             onDone(changed)
         }
     }
 
-    /** 扫描本地 CMVideo/cmvideo_sources 目录并同步 .py/.js 站源。 */
+    /** 扫描本地目录并同步；每个文件夹/单源各自一条接口线。 */
     fun syncLocalScriptSources(
         activity: Activity,
         activateIfAvailable: Boolean = false,
@@ -336,52 +335,52 @@ class ApiConfigViewModel : ViewModel() {
                 onDone(result)
                 return@launch
             }
-            val aggregateUrl = LocalScriptSourceStore.aggregateApi()
-            val wasActive = _activeUrl.value == aggregateUrl
-            if (result.total > 0) {
-                ensureCustomSourceLine(preservePosition = true)
-                val shouldActivate = (wasActive && (reloadIfActive || result.changed)) ||
-                    (activateIfAvailable && (_activeUrl.value.isBlank() || wasActive))
-                if (shouldActivate) {
-                    activate(activity, aggregateUrl) { onDone(result) }
-                } else {
-                    onDone(result)
-                }
-            } else {
-                val linesNow = readLines()
-                if (linesNow.any { HistoryHelper.getApiLineUrl(it) == aggregateUrl }) {
-                    val remaining = linesNow.filter { HistoryHelper.getApiLineUrl(it) != aggregateUrl }
-                    Hawk.put(HawkConfig.API_LINE_LIST, ArrayList(remaining))
-                    refresh()
-                }
-                if (wasActive) {
+            val wasActive = LocalScriptSourceStore.isCatalog(_activeUrl.value)
+            ensureCustomSourceLine(preservePosition = true)
+            val active = _activeUrl.value
+            val stillThere = readLines().any { HistoryHelper.getApiLineUrl(it) == active }
+            when {
+                wasActive && !stillThere -> {
                     val next = readLines().firstOrNull()?.let { HistoryHelper.getApiLineUrl(it) }
                     if (next.isNullOrBlank()) {
                         Hawk.put(HawkConfig.API_URL, "")
                         ApiConfig.get().clearNodeSites()
                         refresh()
                         onDone(result)
-                    } else {
-                        activate(activity, next) { onDone(result) }
-                    }
-                } else {
-                    onDone(result)
+                    } else activate(activity, next) { onDone(result) }
                 }
+                wasActive && (reloadIfActive || result.changed) -> activate(activity, active) { onDone(result) }
+                activateIfAvailable && active.isBlank() && readLines().isNotEmpty() ->
+                    activate(activity, HistoryHelper.getApiLineUrl(readLines().first())) { onDone(result) }
+                else -> onDone(result)
             }
         }
     }
 
+    /** 接口线与分组目录对齐：文件夹一条、单源一条、自定义站源一条，互不混合。 */
     private fun ensureCustomSourceLine(preservePosition: Boolean = false) {
-        val url = LocalScriptSourceStore.aggregateApi()
-        val line = HistoryHelper.buildApiLine(LocalScriptSourceStore.configName(), url)
-        writeLines { list ->
-            val existing = list.indexOfFirst { HistoryHelper.getApiLineUrl(it) == url }
-            if (preservePosition && existing >= 0) {
-                list[existing] = line
-            } else {
-                list.removeAll { HistoryHelper.getApiLineUrl(it) == url }
-                list.add(0, line)
+        val desired = mutableListOf<String>()
+        for (folder in LocalScriptSourceStore.importedFolders()) {
+            if (LocalScriptSourceStore.folderRecords(folder).isNotEmpty()) {
+                desired += HistoryHelper.buildApiLine(
+                    LocalScriptSourceStore.folderDisplayName(folder),
+                    LocalScriptSourceStore.folderApi(folder),
+                )
             }
+        }
+        for (record in LocalScriptSourceStore.singleRecords()) {
+            desired += HistoryHelper.buildApiLine(record.name, LocalScriptSourceStore.singleApi(record))
+        }
+        if (LocalScriptSourceStore.customRecords().isNotEmpty()) {
+            desired += HistoryHelper.buildApiLine(
+                LocalScriptSourceStore.configName(), LocalScriptSourceStore.aggregateApi(),
+            )
+        }
+        writeLines { list ->
+            val firstCatalog = list.indexOfFirst { LocalScriptSourceStore.isCatalog(HistoryHelper.getApiLineUrl(it)) }
+            list.removeAll { LocalScriptSourceStore.isCatalog(HistoryHelper.getApiLineUrl(it)) }
+            val at = if (preservePosition && firstCatalog >= 0) firstCatalog.coerceAtMost(list.size) else 0
+            list.addAll(at, desired)
         }
     }
 
@@ -418,31 +417,24 @@ class ApiConfigViewModel : ViewModel() {
 
     /** 切换到某条已保存的接口；force 用于失败后原地重试 */
     fun apply(line: ApiLine, activity: Activity, force: Boolean = false, onDone: () -> Unit) {
-        if (LocalScriptSourceStore.isAggregate(line.url)) {
+        if (LocalScriptSourceStore.isCatalog(line.url)) {
             viewModelScope.launch {
-                val result = withContext(Dispatchers.IO) { LocalScriptSourceStore.syncDirectory() }
-                if (result.readable && result.total == 0) {
-                    val wasActive = _activeUrl.value == line.url
-                    val remaining = readLines().filter { HistoryHelper.getApiLineUrl(it) != line.url }
-                    Hawk.put(HawkConfig.API_LINE_LIST, ArrayList(remaining))
-                    refresh()
-                    if (wasActive) {
-                        val next = remaining.firstOrNull()?.let { HistoryHelper.getApiLineUrl(it) }
-                        if (next.isNullOrBlank()) {
-                            Hawk.put(HawkConfig.API_URL, "")
-                            ApiConfig.get().clearNodeSites()
-                            refresh()
-                            onDone()
-                        } else {
-                            activate(activity, next, onDone)
-                        }
-                    } else {
-                        onDone()
-                    }
-                    return@launch
+                withContext(Dispatchers.IO) {
+                    LocalScriptSourceStore.syncDirectory()
+                    LocalScriptSourceStore.syncImportedFolders()
                 }
-                if (result.total > 0) ensureCustomSourceLine(preservePosition = true)
-                activate(activity, line.url, onDone)
+                ensureCustomSourceLine(preservePosition = true)
+                if (readLines().any { HistoryHelper.getApiLineUrl(it) == line.url }) {
+                    activate(activity, line.url, onDone)
+                } else {
+                    val next = readLines().firstOrNull()?.let { HistoryHelper.getApiLineUrl(it) }
+                    if (next.isNullOrBlank()) {
+                        Hawk.put(HawkConfig.API_URL, "")
+                        ApiConfig.get().clearNodeSites()
+                        refresh()
+                        onDone()
+                    } else activate(activity, next, onDone)
+                }
             }
             return
         }

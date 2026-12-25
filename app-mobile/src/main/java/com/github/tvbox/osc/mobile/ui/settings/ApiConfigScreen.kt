@@ -165,7 +165,7 @@ fun ApiConfigScreen(
         showFeedback: Boolean = true,
         onDone: (LocalScriptSourceStore.SyncResult) -> Unit = {},
     ) {
-        val wasAggregateActive = vm.activeUrl.value == LocalScriptSourceStore.aggregateApi()
+        val wasAggregateActive = LocalScriptSourceStore.isCatalog(vm.activeUrl.value)
         vm.syncLocalScriptSources(
             activity = activity,
             activateIfAvailable = activateIfAvailable,
@@ -176,7 +176,7 @@ fun ApiConfigScreen(
                 showScriptStoragePermission = true
                 return@syncLocalScriptSources
             }
-            val isAggregateActive = vm.activeUrl.value == LocalScriptSourceStore.aggregateApi()
+            val isAggregateActive = LocalScriptSourceStore.isCatalog(vm.activeUrl.value)
             val switchedOrReloaded = (reloadIfActive && isAggregateActive) ||
                 (result.changed && (isAggregateActive || wasAggregateActive)) ||
                 (wasAggregateActive != isAggregateActive)
@@ -315,6 +315,34 @@ fun ApiConfigScreen(
         ActivityResultContracts.StartActivityForResult(),
     ) { result -> result.data?.data?.let { processSourceFolder(it) } }
 
+    // 本地包：点添加直接选文件，选完就添加，不再弹确认框（以前弹窗+选择器弹两次）
+    val pickLocalPackageHolder = remember { arrayOfNulls<(android.net.Uri) -> Unit>(1) }
+    fun processLocalPackage(uri: android.net.Uri) {
+        LocalConfig.takePersistable(context, uri)
+        val file = LocalConfig.fromContentUri(context, uri)?.let { java.io.File(it) }
+        when {
+            file != null && !file.canRead() && !LocalConfig.hasStoragePermission(context) ->
+                guideStoragePermission { pickLocalPackageHolder[0]?.invoke(uri) }
+            file == null -> Toast.makeText(context, "读不到这个文件的真实路径，请从手机存储里选择原文件", Toast.LENGTH_SHORT).show()
+            else -> {
+                val api = LocalConfig.toApi(file)
+                if (api == null) {
+                    Toast.makeText(context, "这个文件不在手机存储目录中，请从手机存储里选择", Toast.LENGTH_SHORT).show()
+                } else {
+                    vm.save(null, "", api, activity, kind = "local") {
+                        localRevision++
+                        onApplied()
+                        Toast.makeText(context, "已添加本地包「${file.nameWithoutExtension}」", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+    pickLocalPackageHolder[0] = ::processLocalPackage
+    val pickLocalPackage = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result -> result.data?.data?.let { processLocalPackage(it) } }
+
     LaunchedEffect(Unit) {
         vm.refresh()
         syncLocalScripts(activateIfAvailable = false, reloadIfActive = false, showFeedback = false)
@@ -359,7 +387,7 @@ fun ApiConfigScreen(
                 Button(onClick = {
                     when (selectedKind) {
                         ApiKindTab.ONLINE -> openAdd(ApiEditKind.ONLINE)
-                        ApiKindTab.LOCAL -> requireStorage { openAdd(ApiEditKind.LOCAL_PACKAGE) }
+                        ApiKindTab.LOCAL -> requireStorage { pickLocalPackage.launch(LocalConfig.documentIntent(context)) }
                         ApiKindTab.FOLDER -> requireStorage { pickSourceFolder.launch(LocalConfig.treeIntent(context)) }
                         ApiKindTab.SINGLE -> requireStorage { pickSingleSource.launch(LocalConfig.documentIntent(context)) }
                     }
@@ -371,15 +399,13 @@ fun ApiConfigScreen(
             }
         }
 
-        val aggregateUrl = LocalScriptSourceStore.aggregateApi()
-        val aggregateActive = activeUrl == aggregateUrl
         val folders = remember(localRevision, lines) { LocalScriptSourceStore.importedFolders() }
         val folderCounts = remember(localRevision, lines) {
             folders.associate { it.absolutePath to LocalScriptSourceStore.folderRecords(it).size }
         }
         val singleRecords = remember(localRevision, lines) { LocalScriptSourceStore.singleRecords() }
         val visibleLines = lines.filter { line ->
-            !LocalScriptSourceStore.isAggregate(line.url) && when (selectedKind) {
+            !LocalScriptSourceStore.isCatalog(line.url) && when (selectedKind) {
                 ApiKindTab.ONLINE -> line.kind == "online"
                 ApiKindTab.LOCAL -> line.kind == "local"
                 ApiKindTab.SINGLE -> line.kind == "single"
@@ -416,13 +442,14 @@ fun ApiConfigScreen(
                 if (selectedKind == ApiKindTab.FOLDER) {
                     folders.forEach { folder ->
                         val count = folderCounts[folder.absolutePath] ?: 0
+                        val folderUrl = LocalScriptSourceStore.folderApi(folder)
                         LocalInterfaceCard(
                             name = LocalScriptSourceStore.folderDisplayName(folder),
                             subtitle = "$count 个源 · ${folder.absolutePath}",
-                            current = aggregateActive,
+                            current = activeUrl == folderUrl,
                             folderIcon = true,
                             onSelect = {
-                                vm.activateAggregate(activity) {
+                                vm.activateFolder(activity, folder) {
                                     onApplied()
                                     Toast.makeText(context, "已切换到文件夹接口", Toast.LENGTH_SHORT).show()
                                 }
@@ -433,20 +460,21 @@ fun ApiConfigScreen(
                             },
                             onRefresh = { syncLocalScripts() },
                             onDelete = { deletingFolder = folder },
-                            incognito = aggregateUrl in incognitoApis,
-                            onToggleIncognito = { toggleIncognito(aggregateUrl) },
+                            incognito = folderUrl in incognitoApis,
+                            onToggleIncognito = { toggleIncognito(folderUrl) },
                         )
                     }
                 }
                 if (selectedKind == ApiKindTab.SINGLE) {
                     singleRecords.forEach { record ->
+                        val singleUrl = LocalScriptSourceStore.singleApi(record)
                         LocalInterfaceCard(
                             name = record.name,
                             subtitle = record.path.ifBlank { com.github.tvbox.osc.mobile.ui.local.LocalConfig.display(record.apiUrl.orEmpty()) },
-                            current = aggregateActive,
+                            current = activeUrl == singleUrl,
                             folderIcon = false,
                             onSelect = {
-                                vm.activateAggregate(activity) {
+                                vm.activateSingle(activity, record) {
                                     onApplied()
                                     Toast.makeText(context, "已切换到单源接口", Toast.LENGTH_SHORT).show()
                                 }
@@ -457,8 +485,8 @@ fun ApiConfigScreen(
                             },
                             onRefresh = { syncLocalScripts() },
                             onDelete = { deletingRecord = record },
-                            incognito = aggregateUrl in incognitoApis,
-                            onToggleIncognito = { toggleIncognito(aggregateUrl) },
+                            incognito = singleUrl in incognitoApis,
+                            onToggleIncognito = { toggleIncognito(singleUrl) },
                         )
                     }
                 }
@@ -616,7 +644,7 @@ fun ApiConfigScreen(
             },
             onReorder = { orderedKeys, done ->
                 vm.reorderCustomSources(orderedKeys) { ok ->
-                    if (ok && vm.activeUrl.value == LocalScriptSourceStore.aggregateApi()) onApplied()
+                    if (ok && LocalScriptSourceStore.isCatalog(vm.activeUrl.value)) onApplied()
                     done(ok)
                 }
             },
@@ -1229,10 +1257,8 @@ private fun ApiConfigCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
-    val aggregate = LocalScriptSourceStore.isAggregate(line.url)
-    val folderNames = remember(line.url, line.name) {
-        if (aggregate) LocalScriptSourceStore.folderNames() else emptyList()
-    }
+    val aggregate = LocalScriptSourceStore.isCatalog(line.url)
+    val isFolderLine = line.url.contains("/folder-")
     SettingsSurface(
         selected = current,
         onClick = onSelect,
@@ -1246,7 +1272,7 @@ private fun ApiConfigCard(
         ) {
             SettingsIconTile(
                 icon = when {
-                    aggregate && folderNames.isNotEmpty() -> Icons.Rounded.FolderOpen
+                    isFolderLine -> Icons.Rounded.FolderOpen
                     aggregate -> Icons.Rounded.Code
                     line.isNode -> Icons.Rounded.Hub
                     else -> Icons.Rounded.Link
@@ -1274,8 +1300,8 @@ private fun ApiConfigCard(
                 Spacer(Modifier.height(3.dp))
                 Text(
                     text = when {
-                        aggregate && folderNames.isNotEmpty() -> "文件夹接口 · 直接读原文件夹"
-                        aggregate -> "本地 py/js 与自定义站源"
+                        isFolderLine -> "文件夹接口 · 直接读原文件夹"
+                        aggregate -> "本地 py/js 单源"
                         line.isNode -> "Node.js 接口 · " + com.github.tvbox.osc.mobile.ui.local.LocalConfig.display(line.url)
                         else -> com.github.tvbox.osc.mobile.ui.local.LocalConfig.display(line.url)
                     },

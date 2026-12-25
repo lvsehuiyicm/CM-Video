@@ -56,12 +56,29 @@ object LocalScriptSourceStore {
 
     fun aggregateApi(): String = LocalConfigSources.SCRIPT_CATALOG_URL
 
+    /** 每个文件夹、每个单源各自一条接口，不再混进同一个聚合接口。 */
+    fun folderApi(folder: File): String =
+        "clan://localhost/" + LocalConfigSources.SCRIPT_DIRECTORY + "/folder-" + digest(canonicalPathOf(folder)).take(12) + ".json"
+
+    fun singleApi(record: Record): String =
+        "clan://localhost/" + LocalConfigSources.SCRIPT_DIRECTORY + "/single-" + record.id + ".json"
+
+    fun isCatalog(url: String): Boolean {
+        val u = url.trim()
+        return u == aggregateApi() || u == LocalConfigSources.LEGACY_SCRIPT_CATALOG_URL ||
+            u.startsWith("clan://localhost/" + LocalConfigSources.SCRIPT_DIRECTORY + "/folder-") ||
+            u.startsWith("clan://localhost/" + LocalConfigSources.SCRIPT_DIRECTORY + "/single-")
+    }
+
+    /** 自定义站源聚合只装托管目录脚本和 HTTP 站源。 */
+    fun customRecords(): List<Record> = records().filter { it.origin == "managed" || it.origin == "http" }
+
     /**
      * 聚合接口线显示名：加过文件夹接口就显示所选文件夹名（原样，不改名），
      * 多个文件夹按导入顺序并列；没有文件夹源时才是「自定义站源」。
      * 根因修复：以前这里写死「自定义站源」，文件夹加上去也只显示这个名字。
      */
-    fun configName(): String = folderNames().takeIf { it.isNotEmpty() }?.joinToString("、") ?: CUSTOM_CONFIG_NAME
+    fun configName(): String = CUSTOM_CONFIG_NAME
 
     /** 已导入且确有源记录在里面的文件夹名（原样）；空文件夹/已删文件夹不占名。 */
     fun folderNames(): List<String> {
@@ -95,7 +112,11 @@ object LocalScriptSourceStore {
         val folders = importedFolders().map { canonicalPathOf(it).trimEnd(File.separatorChar) }
         val managedRoot = canonicalPathOf(managedDirectory()).trimEnd(File.separatorChar)
         return list.map { record ->
-            if (record.origin != null) record else {
+            val inFolder = record.path.takeIf { it.isNotBlank() }?.let { canonicalPathOf(File(it)) }
+                ?.let { path -> importedFolders().firstOrNull { path.startsWith(canonicalPathOf(it).trimEnd(File.separatorChar) + File.separatorChar) } }
+            if (inFolder != null && record.origin != "folder") {
+                record.copy(origin = "folder", folderPath = inFolder.absolutePath)
+            } else if (record.origin != null) record else {
                 val path = record.path.takeIf { it.isNotBlank() }?.let { canonicalPathOf(File(it)) }
                 when {
                     path == null -> record.copy(origin = "http")
@@ -138,8 +159,8 @@ object LocalScriptSourceStore {
         }
     }
 
-    /** 单源类：单选 py/js + 托管目录脚本 + HTTP 自定义站源 */
-    fun singleRecords(): List<Record> = records().filter { it.origin != "folder" }
+    /** 单源类：只显示用户一个个添加的单源，文件夹/托管/HTTP 不混进来。 */
+    fun singleRecords(): List<Record> = records().filter { it.origin == "single" }
 
     /**
      * 删除一个文件夹接口：只删登记和它扫出的源记录，原文件夹和原文件不动。
@@ -157,7 +178,7 @@ object LocalScriptSourceStore {
         }
         if (kept.isEmpty()) {
             Hawk.put(STORAGE_KEY, "[]"); Hawk.delete(LEGACY_STORAGE_KEY)
-            File(managedDirectory(), LocalConfigSources.SCRIPT_CATALOG_NAME).delete()
+            rebuildAggregate(emptyList())
         } else {
             saveRecords(kept)
             rebuildAggregate(kept)
@@ -173,7 +194,7 @@ object LocalScriptSourceStore {
         val kept = current.filterNot { it.id == id }
         if (kept.isEmpty()) {
             Hawk.put(STORAGE_KEY, "[]"); Hawk.delete(LEGACY_STORAGE_KEY)
-            File(managedDirectory(), LocalConfigSources.SCRIPT_CATALOG_NAME).delete()
+            rebuildAggregate(emptyList())
         } else {
             saveRecords(kept)
             rebuildAggregate(kept)
@@ -309,13 +330,20 @@ object LocalScriptSourceStore {
         val current = records().toMutableList()
         val known = current.map { canonicalPathOf(File(it.path)) }.toSet()
         var added = 0
+        var reclassified = 0
+        for (i in current.indices) {
+            val r = current[i]
+            if (r.path.isNotBlank() && canonicalPathOf(File(r.path)).startsWith(canonicalPathOf(directory).trimEnd(File.separatorChar) + File.separatorChar) && r.origin != "folder") {
+                current[i] = r.copy(origin = "folder", folderPath = directory.absolutePath); reclassified++
+            }
+        }
         for (file in files) {
             if (canonicalPathOf(file) in known) continue
             val ext = extension(file.name) ?: continue
             current += newRecord(file, ext, digest(canonicalPathOf(file)), current, origin = "folder", folderPath = directory.absolutePath)
             added++
         }
-        if (added > 0) {
+        if (added > 0 || reclassified > 0) {
             rebuildAggregate(current)
             saveRecords(current)
         }
@@ -434,7 +462,7 @@ object LocalScriptSourceStore {
         deleteManagedScriptFile(target, merged, directory)
         if (merged.isEmpty()) {
             Hawk.put(STORAGE_KEY, "[]"); Hawk.delete(LEGACY_STORAGE_KEY)
-            File(directory, LocalConfigSources.SCRIPT_CATALOG_NAME).delete()
+            rebuildAggregate(emptyList(), directory)
         } else {
             saveRecords(merged)
             rebuildAggregate(merged, directory)
@@ -525,8 +553,7 @@ object LocalScriptSourceStore {
         return changed
     }
 
-    fun isAggregate(url: String): Boolean =
-        url.trim() == aggregateApi() || url.trim() == LocalConfigSources.LEGACY_SCRIPT_CATALOG_URL
+    fun isAggregate(url: String): Boolean = isCatalog(url)
 
     private fun newRecord(
         file: File,
@@ -568,16 +595,35 @@ object LocalScriptSourceStore {
     }
 
     private fun rebuildAggregate(items: List<Record>, directory: File = managedDirectory()) {
+        directory.mkdirs()
+        val desired = mutableMapOf<String, List<Record>>()
+        val custom = items.filter { it.origin == "managed" || it.origin == "http" }
+        if (custom.isNotEmpty()) desired[LocalConfigSources.SCRIPT_CATALOG_NAME] = custom
+        for (folder in importedFolders()) {
+            val root = canonicalPathOf(folder).trimEnd(File.separatorChar)
+            val recs = items.filter { it.origin == "folder" && (it.folderPath == folder.absolutePath ||
+                (it.path.isNotBlank() && canonicalPathOf(File(it.path)).startsWith(root + File.separatorChar))) }
+            if (recs.isNotEmpty()) desired["folder-" + digest(canonicalPathOf(folder)).take(12) + ".json"] = recs
+        }
+        for (record in items.filter { it.origin == "single" }) {
+            desired["single-" + record.id + ".json"] = listOf(record)
+        }
+        for ((name, recs) in desired) writeCatalog(File(directory, name), recs)
+        // 清掉已不存在的分组目录文件，避免旧聚合残留
+        directory.listFiles()?.forEach { file ->
+            if ((file.name.startsWith("folder-") || file.name.startsWith("single-") ||
+                file.name == LocalConfigSources.SCRIPT_CATALOG_NAME) && file.name !in desired) file.delete()
+        }
+    }
+
+    private fun writeCatalog(output: File, items: List<Record>) {
         val sites = JsonArray()
         items.forEach { item ->
             val site = JsonObject()
             site.addProperty("key", item.key)
             site.addProperty("name", item.name)
             site.addProperty("type", item.siteType ?: 3)
-            site.addProperty(
-                "api",
-                item.apiUrl ?: (LocalConfig.toApi(File(item.path)) ?: item.path),
-            )
+            site.addProperty("api", item.apiUrl ?: (LocalConfig.toApi(File(item.path)) ?: item.path))
             addFlexibleProperty(site, "ext", item.ext)
             addFlexibleProperty(site, "header", item.header)
             site.addProperty("searchable", 1)
@@ -586,7 +632,6 @@ object LocalScriptSourceStore {
             sites.add(site)
         }
         val root = JsonObject().apply { add("sites", sites) }
-        val output = File(directory, LocalConfigSources.SCRIPT_CATALOG_NAME)
         output.parentFile?.mkdirs()
         output.writeText(gson.toJson(root), Charsets.UTF_8)
     }

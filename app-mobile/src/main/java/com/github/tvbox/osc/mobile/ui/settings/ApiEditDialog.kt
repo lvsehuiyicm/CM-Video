@@ -11,7 +11,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,11 +44,6 @@ fun ApiEditDialog(
         url = com.github.tvbox.osc.mobile.ui.local.LocalConfig.display(api)
         urlError = null
         if (name.isBlank()) name = fileName
-    }
-
-    // 本地包接口：点进来直接打开文件选择器，选完预填名称和原文件路径，确认后添加
-    LaunchedEffect(kind) {
-        if (kind == ApiEditKind.LOCAL_PACKAGE && original == null) localConfig.choose()
     }
 
     fun submit() {
