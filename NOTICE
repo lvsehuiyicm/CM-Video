@@ -48,5 +48,9 @@ axios 0.26.0、dayjs 1.10.8，均以 MIT 许可授权。
 
 本产品使用 TMDB API，但未获得 TMDB 的认可或认证。
 
+MPV 播放内核（libmpv、FFmpeg、libplacebo）取自 Maven Central 的
+io.github.midasvo:libmpv:1.5.1（https://github.com/midasvo/libmpv-android），
+以 GPL v3 或更高版本授权，对应源码随其 GitHub Release 提供。
+
 第三方组件（IjkPlayer、ExoPlayer、doikki、Haze、Coil、QuickJS、Chaquopy、
 master.flame 弹幕库等）遵循各自原始许可，详见对应模块与依赖声明。

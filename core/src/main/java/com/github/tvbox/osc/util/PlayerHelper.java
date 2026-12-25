@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 
 import tv.danmaku.ijk.media.player.IjkLibLoader;
+import xyz.doikki.videoplayer.mpv.MpvPlayer;
 import xyz.doikki.videoplayer.player.PlayerFactory;
 import xyz.doikki.videoplayer.player.VideoView;
 import xyz.doikki.videoplayer.render.RenderViewFactory;
@@ -70,6 +71,13 @@ public class PlayerHelper {
             } catch (Throwable th) {
                 th.printStackTrace();
             }
+        } else if (playerType == 3) {
+            playerFactory = new PlayerFactory<MpvPlayer>() {
+                @Override
+                public MpvPlayer createPlayer(Context context) {
+                    return new MpvPlayer(context);
+                }
+            };
         } else if (playerType == 2) {
             com.github.tvbox.osc.security.ExecutionGuard.require("media3");
             playerFactory = ExoMediaPlayerFactory.create();
@@ -119,6 +127,13 @@ public class PlayerHelper {
             } catch (Throwable th) {
                 th.printStackTrace();
             }
+        } else if (playType == 3) {
+            playerFactory = new PlayerFactory<MpvPlayer>() {
+                @Override
+                public MpvPlayer createPlayer(Context context) {
+                    return new MpvPlayer(context);
+                }
+            };
         } else if (playType == 2) {
             com.github.tvbox.osc.security.ExecutionGuard.require("media3");
             playerFactory = ExoMediaPlayerFactory.create();
@@ -175,6 +190,7 @@ public class PlayerHelper {
             HashMap<Integer, String> playersInfo = new HashMap<>();
             playersInfo.put(1, "IJK播放器");
             playersInfo.put(2, "EXO播放器");
+            playersInfo.put(3, "MPV播放器");
             playersInfo.put(10, "MX播放器");
             playersInfo.put(11, "Reex播放器");
             playersInfo.put(12, "Kodi播放器");
@@ -191,6 +207,7 @@ public class PlayerHelper {
             HashMap<Integer, Boolean> playersExist = new HashMap<>();
             playersExist.put(1, com.github.tvbox.osc.security.ExecutionGuard.available("ijk"));
             playersExist.put(2, com.github.tvbox.osc.security.ExecutionGuard.available("media3"));
+            playersExist.put(3, true);
             playersExist.put(10, MXPlayer.getPackageInfo() != null);
             playersExist.put(11, ReexPlayer.getPackageInfo() != null);
             playersExist.put(12, Kodi.getPackageInfo() != null);

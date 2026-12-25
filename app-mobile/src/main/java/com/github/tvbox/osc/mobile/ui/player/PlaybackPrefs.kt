@@ -65,7 +65,7 @@ object PlaybackPrefs {
         get() = Hawk.get(HawkConfig.PLAY_RENDER, 1)
         set(value) { Hawk.put(HawkConfig.PLAY_RENDER, value) }
 
-    /** 1 IJK，2 EXO */
+    /** 1 IJK，2 EXO，3 MPV */
     var engine: Int
         get() = Hawk.get(HawkConfig.PLAY_TYPE, 2)
         set(value) { Hawk.put(HawkConfig.PLAY_TYPE, value) }

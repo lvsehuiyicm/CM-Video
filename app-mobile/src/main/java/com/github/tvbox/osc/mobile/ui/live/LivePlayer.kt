@@ -20,7 +20,7 @@ import xyz.doikki.videoplayer.player.VideoView
 val LiveScaleLabels = listOf("默认", "16:9", "4:3", "填充", "原始", "裁剪")
 
 /** 解码选项顺序与 LivePlayerManager.changeLivePlayerType 一致 */
-val LiveDecoderLabels = listOf("IJK 硬解", "IJK 软解", "EXO")
+val LiveDecoderLabels = listOf("IJK 硬解", "IJK 软解", "EXO", "MPV")
 
 /** 超时换源，LIVE_CONNECT_TIMEOUT 0..5 → 5s..30s */
 val LiveTimeoutLabels = listOf("5s", "10s", "15s", "20s", "25s", "30s")

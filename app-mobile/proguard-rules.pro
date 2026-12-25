@@ -312,3 +312,7 @@
 -keep class androidx.media3.exoplayer.** { *; }
 -keep class xyz.doikki.videoplayer.exo.** { *; }
 -keep class com.github.tvbox.osc.player.Exo** { *; }
+
+# MPV 内核 JNI 回调按名字找，保留
+-keep class dev.jdtech.mpv.** { *; }
+-keep class xyz.doikki.videoplayer.mpv.** { *; }

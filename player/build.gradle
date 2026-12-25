@@ -6,7 +6,7 @@ android {
     compileSdk 37
     namespace 'com.github.tvbox.osc.player'
     defaultConfig {
-        minSdk 19
+        minSdk 26
         targetSdk 28
     }
 
@@ -49,4 +49,6 @@ dependencies {
     }
     media3Api project(':mobile-media3-decoder-ffmpeg')
     api 'xyz.doikki.android.dkplayer:dkplayer-ui:3.3.5'
+    // MPV 内核：libmpv + FFmpeg + libplacebo，Maven Central 可信现成库（GPL-3.0-or-later）
+    api 'io.github.midasvo:libmpv:1.5.1'
 }

@@ -20,7 +20,7 @@ object NextEpisodePrecacheBridge {
 
     fun isMedia3Available(): Boolean = CapabilityBootstrap.hasCapability("media3")
 
-    fun isEngineEligible(engine: Int): Boolean = engine != 1 && isMedia3Available()
+    fun isEngineEligible(engine: Int): Boolean = engine == 2 && isMedia3Available()
 
     /** 检查当前网络策略（默认仅 Wi-Fi）与剩余可用存储空间是否允许启动 L2 预缓存。 */
     fun canStartPrecacheNow(context: Context, engine: Int): Boolean {
