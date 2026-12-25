@@ -94,6 +94,16 @@ object ModernIcons {
         }
     }
 
+    /** 铅笔：改名字 */
+    val Pencil: ImageVector by lazy {
+        icon("Pencil") {
+            line {
+                moveTo(16.8f, 4.2f); lineTo(19.8f, 7.2f); lineTo(9f, 18f); lineTo(4.6f, 19.4f); lineTo(6f, 15f); close()
+                moveTo(14.6f, 6.4f); lineTo(17.6f, 9.4f)
+            }
+        }
+    }
+
     val Trash: ImageVector by lazy {
         icon("Trash") {
             line {
