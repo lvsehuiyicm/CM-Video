@@ -18,7 +18,7 @@ jobs:
           rm -rf /tmp/staged && mkdir -p /tmp/staged
           tar -xzf /tmp/staged.tar.gz -C /tmp/staged
           ls -la /tmp/staged
-          if [ -d /tmp/staged/staged ]; then SRC=/tmp/staged/staged; else SRC=/tmp/staged; fi
+          if [ -d /tmp/staged/run18 ]; then SRC=/tmp/staged/run18; else SRC=/tmp/staged; fi
           ls -la "$SRC"
           test -d "$SRC/app-mobile"
           cp -a "$SRC"/. .
