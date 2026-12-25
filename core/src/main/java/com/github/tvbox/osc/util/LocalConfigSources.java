@@ -180,6 +180,26 @@ public final class LocalConfigSources {
         return file == null ? null : findFile(context, file);
     }
 
+    /**
+     * 本地脚本目录文件（自定义站源聚合、每个文件夹、每个单源各自一份）：
+     * 改名/删除/同步都会在同一地址重写内容，绝不能读旧配置缓存，
+     * 否则切走再切回，源名字等又变回旧样子。
+     */
+    public static boolean isScriptCatalog(String api) {
+        if (api == null) return false;
+        String url = api.trim();
+        if (SCRIPT_CATALOG_URL.equals(url) || LEGACY_SCRIPT_CATALOG_URL.equals(url)) return true;
+        for (String dir : new String[]{SCRIPT_DIRECTORY, LEGACY_SCRIPT_DIRECTORY}) {
+            String prefix = "clan://localhost/" + dir + "/";
+            if (url.startsWith(prefix)) {
+                String name = url.substring(prefix.length());
+                return (name.startsWith("folder-") || name.startsWith("single-"))
+                        && name.endsWith(".json") && !name.contains("/");
+            }
+        }
+        return false;
+    }
+
     public static boolean isManaged(Context context, String api) {
         try { return find(context, api) != null; }
         catch (IOException error) { return true; } // Invalid metadata must not silently enable a stale cache.

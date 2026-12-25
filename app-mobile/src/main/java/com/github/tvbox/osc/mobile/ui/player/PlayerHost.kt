@@ -505,6 +505,12 @@ fun PlayerHost(
                 }
             }
 
+            // 全屏屏显：时间/进度/标题(片名集数)/网速，开关在更多设置「屏显」组。
+            // 控制栏出来时屏显藏起来，避免和顶栏标题、底栏进度叠在一起。
+            if (fullscreen && !controls && !locked && !pip) {
+                OsdCorners(session, overlayInsets)
+            }
+
             // 侧栏与控件同进退：锁定时只剩锁键，解锁入口收起后一起隐藏
             if (fullscreen && !pip) {
                 val toggleLock = {

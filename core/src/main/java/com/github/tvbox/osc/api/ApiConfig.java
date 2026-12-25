@@ -217,8 +217,7 @@ public class ApiConfig {
             return;
         }
         // The script catalog is regenerated at the same URL whenever custom sources change.
-        final boolean allowCachedConfig = !LocalConfigSources.SCRIPT_CATALOG_URL.equals(apiUrl)
-                && !LocalConfigSources.LEGACY_SCRIPT_CATALOG_URL.equals(apiUrl)
+        final boolean allowCachedConfig = !LocalConfigSources.isScriptCatalog(apiUrl)
                 && !LocalConfigSources.isManaged(App.getInstance(), apiUrl);
         File cache = new File(App.getInstance().getFilesDir().getAbsolutePath() + "/" + MD5.encode(apiUrl));
         if (useCache && allowCachedConfig && cache.exists()) {
@@ -300,7 +299,8 @@ public class ApiConfig {
             return;
         }
         final String liveApiUrl = apiUrl;
-        final boolean managedLocal = com.github.tvbox.osc.util.LocalConfigSources.isManaged(App.getInstance(), liveApiUrl);
+        final boolean managedLocal = com.github.tvbox.osc.util.LocalConfigSources.isScriptCatalog(liveApiUrl)
+                || com.github.tvbox.osc.util.LocalConfigSources.isManaged(App.getInstance(), liveApiUrl);
         String liveApiConfigUrl = configUrl(liveApiUrl);
         final String liveConfigKey = TempKey;
         File live_cache = new File(App.getInstance().getFilesDir().getAbsolutePath() + "/" + MD5.encode(liveApiUrl));
