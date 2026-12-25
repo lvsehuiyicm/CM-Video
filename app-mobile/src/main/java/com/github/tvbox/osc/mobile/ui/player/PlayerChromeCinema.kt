@@ -207,6 +207,15 @@ internal fun CinemaInlineChrome(
             modifier = Modifier.align(Alignment.Center),
         )
 
+        // 片头片尾带字按钮：非全屏也放，进度条上方左下角
+        Box(
+            Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 12.dp, bottom = 44.dp),
+        ) {
+            SkipMarkButtons(session, height = 34.dp, cinema = true)
+        }
+
         Row(
             Modifier
                 .fillMaxWidth()
@@ -367,6 +376,10 @@ internal fun CinemaFullscreenChrome(
                     if (session.engine == 2 && (session.discChapters.isNotEmpty() || session.discEditions.isNotEmpty())) {
                         Glyph(CinemaIcons.Chapters, "章节", box = 40.dp, icon = 22.dp) { onOpen(PlayerSheet.Disc) }
                     }
+                    if (!portrait) {
+                        SkipMarkButtons(session, height = 40.dp, cinema = true)
+                        Spacer(Modifier.width(6.dp))
+                    }
                     Glyph(CinemaIcons.Episodes, "选集", box = 40.dp, icon = 22.dp) { onOpen(PlayerSheet.Episodes) }
                     if (session.canReparse) {
                         Glyph(CinemaIcons.Parse, "解析线路", box = 40.dp, icon = 22.dp) { onOpen(PlayerSheet.Parse) }
@@ -385,6 +398,11 @@ internal fun CinemaFullscreenChrome(
                     ) { onOpen(PlayerSheet.Scale) }
                     Glyph(CinemaIcons.Sliders, "弹幕设置", box = 40.dp, icon = 22.dp) { onOpen(PlayerSheet.DanmakuSettings) }
                     Glyph(CinemaIcons.ExitFullscreen, "退出全屏", box = 40.dp, icon = 22.dp, onClick = onToggleFullscreen)
+                }
+            }
+            if (portrait) {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
+                    SkipMarkButtons(session, height = 38.dp, cinema = true)
                 }
             }
             Spacer(Modifier.height(6.dp))
@@ -409,29 +427,24 @@ internal fun CinemaFullscreenChrome(
 
         val entries = buildList {
             if (session.canReparse) add(MenuEntry("解析线路", CinemaIcons.Parse) { onOpen(PlayerSheet.Parse) })
-            add(
-                if (session.skipIntro > 0) {
-                    MenuEntry("片头 ${session.skipIntro} 秒", CinemaIcons.Intro, "点按清除", checked = true) {
-                        session.setSkip(0, session.skipOutro)
-                    }
-                } else {
-                    MenuEntry("设为片头", CinemaIcons.Intro, formatTime(session.position)) {
-                        session.setSkip((session.position / 1000L).toInt(), session.skipOutro)
-                    }
-                },
-            )
-            add(
-                if (session.skipOutro > 0) {
-                    MenuEntry("片尾 ${session.skipOutro} 秒", CinemaIcons.Outro, "点按清除", checked = true) {
-                        session.setSkip(session.skipIntro, 0)
-                    }
-                } else {
-                    MenuEntry("设为片尾", CinemaIcons.Outro, remainingLabel(session.position, session.duration)) {
-                        val remain = ((session.duration - session.position) / 1000L).toInt()
-                        session.setSkip(session.skipIntro, remain)
-                    }
-                },
-            )
+            if (!session.isLive) {
+                add(
+                    MenuEntry(
+                        if (session.skipIntro > 0) "片头 ${session.skipIntro} 秒" else "设为片头",
+                        CinemaIcons.Intro,
+                        "记当前 ${formatTime(session.position)}",
+                        checked = session.skipIntro > 0,
+                    ) { session.markSkipIntro() },
+                )
+                add(
+                    MenuEntry(
+                        if (session.skipOutro > 0) "片尾 ${session.skipOutro} 秒" else "设为片尾",
+                        CinemaIcons.Outro,
+                        "记当前 ${remainingLabel(session.position, session.duration)}",
+                        checked = session.skipOutro > 0,
+                    ) { session.markSkipOutro() },
+                )
+            }
             if (session.hasDanmaku) add(delayEntry(session, onOpen))
             add(MenuEntry("播放设置", CinemaIcons.Gear) { onOpen(PlayerSheet.Settings) })
         }

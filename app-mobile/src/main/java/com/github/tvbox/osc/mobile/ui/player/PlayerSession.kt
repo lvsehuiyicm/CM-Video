@@ -328,6 +328,10 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
     }
 
     private var request: PlayRequest? = null
+
+    /** 当前是不是直播：直播没有片头片尾，控件层据此藏起记时间按钮 */
+    val isLive: Boolean get() = request?.isLive == true
+
     private var resumePosition = 0L
     private data class LyricLine(val at: Long, val text: String)
     private var lyricLines: List<LyricLine> = emptyList()
@@ -1902,6 +1906,47 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
 
     /** 跳过片头片尾，秒 */
     fun setSkip(introSeconds: Int, outroSeconds: Int) {
+        applySkip(introSeconds, outroSeconds)
+        message = "已设置片头 ${skipIntro}s / 片尾 ${skipOutro}s"
+    }
+
+    /** 点「片头」按钮：把当前播放时间记成本剧片头（已有值也直接改成当前） */
+    fun markSkipIntro() {
+        applySkip((position / 1000L).toInt(), skipOutro)
+        message = if (skipIntro > 0) "片头记为 $skipIntro 秒，长按清除" else "片头在开头，不用跳"
+    }
+
+    /** 点「片尾」按钮：把剩余时间记成本剧片尾（已有值也直接改成当前） */
+    fun markSkipOutro() {
+        if (duration <= 0L) {
+            message = "还没拿到总时长，稍后再记片尾"
+            return
+        }
+        applySkip(skipIntro, ((duration - position) / 1000L).toInt())
+        message = if (skipOutro > 0) "片尾记为 $skipOutro 秒，长按清除" else "已经到片尾了"
+    }
+
+    /** 长按「片头」按钮清除 */
+    fun clearSkipIntro() {
+        if (skipIntro == 0) {
+            message = "片头还没设置，点一下记当前时间"
+            return
+        }
+        applySkip(0, skipOutro)
+        message = "片头已清除"
+    }
+
+    /** 长按「片尾」按钮清除 */
+    fun clearSkipOutro() {
+        if (skipOutro == 0) {
+            message = "片尾还没设置，点一下记当前时间"
+            return
+        }
+        applySkip(skipIntro, 0)
+        message = "片尾已清除"
+    }
+
+    private fun applySkip(introSeconds: Int, outroSeconds: Int) {
         skipIntro = introSeconds.coerceIn(0, 600)
         skipOutro = outroSeconds.coerceIn(0, 600)
         val key = skipKey(title)
@@ -1909,10 +1954,10 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
             Hawk.put("mobile_skip_intro_$key", skipIntro)
             Hawk.put("mobile_skip_outro_$key", skipOutro)
         }
-        // 改完重判一次：片头还没过就跳过去，片尾已经在区间里算触发过
-        introApplied = false
+        // 改完重判一次：片头还没过就跳过去，已经播过（含刚记下的当前点）不拉回；
+        // 片尾已经在区间里算触发过
+        introApplied = skipIntro > 0 && position >= skipIntro * 1000L + 500L
         outroStopped = skipOutro > 0 && duration > 0 && position >= duration - skipOutro * 1000L
-        message = "已设置片头 ${skipIntro}s / 片尾 ${skipOutro}s"
     }
 
     fun updateRepeat(mode: RepeatMode) {

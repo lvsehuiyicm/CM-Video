@@ -17,6 +17,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -73,7 +74,6 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.ManageSearch
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -87,7 +87,6 @@ import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.SmartDisplay
-import androidx.compose.material.icons.rounded.SouthEast
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.SurroundSound
@@ -119,6 +118,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -889,6 +889,15 @@ private fun InlineChrome(
             )
         }
 
+        // 片头片尾带字按钮：非全屏也放，进度条上方左下角
+        Box(
+            Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 12.dp, bottom = 56.dp),
+        ) {
+            SkipMarkButtons(session, height = 34.dp)
+        }
+
         Row(
             Modifier
                 .fillMaxWidth()
@@ -1176,6 +1185,8 @@ private fun FullscreenChrome(
                     if (session.engine == 2 && (session.discChapters.isNotEmpty() || session.discEditions.isNotEmpty())) {
                         DockIcon(Icons.Rounded.Bookmarks, "章节", compact) { onOpen(PlayerSheet.Disc) }
                     }
+                    // 片头片尾带字按钮放选集左边，一眼能找到；点记当前、长按清除
+                    SkipMarkButtons(session, height = if (compact) 40.dp else 44.dp)
                     DockIcon(Icons.Rounded.FormatListBulleted, "选集", compact) { onOpen(PlayerSheet.Episodes) }
                     if (session.canReparse) {
                         DockIcon(Icons.AutoMirrored.Rounded.AltRoute, "解析线路", compact) { onOpen(PlayerSheet.Parse) }
@@ -1187,31 +1198,6 @@ private fun FullscreenChrome(
                             compact = compact,
                             active = session.danmakuOffsetMs != 0L,
                         ) { onOpen(PlayerSheet.DanmakuDelay) }
-                    }
-                    DockIcon(
-                        icon = Icons.Rounded.NorthEast,
-                        label = if (session.skipIntro > 0) "清除片头" else "设为片头",
-                        compact = compact,
-                        active = session.skipIntro > 0,
-                    ) {
-                        if (session.skipIntro > 0) {
-                            session.setSkip(0, session.skipOutro)
-                        } else {
-                            session.setSkip((session.position / 1000L).toInt(), session.skipOutro)
-                        }
-                    }
-                    DockIcon(
-                        icon = Icons.Rounded.SouthEast,
-                        label = if (session.skipOutro > 0) "清除片尾" else "设为片尾",
-                        compact = compact,
-                        active = session.skipOutro > 0,
-                    ) {
-                        if (session.skipOutro > 0) {
-                            session.setSkip(session.skipIntro, 0)
-                        } else {
-                            val remain = ((session.duration - session.position) / 1000L).toInt()
-                            session.setSkip(session.skipIntro, remain)
-                        }
                     }
                     DockIcon(
                         icon = Icons.Rounded.Speed,
@@ -1593,6 +1579,73 @@ private fun DockIcon(
             contentDescription = label,
             tint = if (active) Color.White else Color(0xEBFFFFFF),
             modifier = Modifier.size(if (compact) 19.dp else 21.dp),
+        )
+    }
+}
+
+/**
+ * 片头 / 片尾带字按钮（经典与影院、全屏与非全屏共用）：
+ * 点一下把当前时间记成本剧的片头/片尾，有值显示「片头 65秒」，长按清除。
+ * 值与设置页「跳过片头片尾」是同一份（session.skipIntro/skipOutro 按剧名存）。
+ * 直播没有片头片尾，不显示。长按要真清除，所以不挂 peekTooltip（它会吃掉长按）。
+ */
+@Composable
+internal fun SkipMarkButtons(session: PlayerSession, height: Dp, cinema: Boolean = false) {
+    if (session.isLive) return
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        SkipMarkPill(
+            text = if (session.skipIntro > 0) "片头 ${session.skipIntro}秒" else "片头",
+            active = session.skipIntro > 0,
+            height = height,
+            cinema = cinema,
+            onClick = { session.markSkipIntro() },
+            onLongClick = { session.clearSkipIntro() },
+        )
+        SkipMarkPill(
+            text = if (session.skipOutro > 0) "片尾 ${session.skipOutro}秒" else "片尾",
+            active = session.skipOutro > 0,
+            height = height,
+            cinema = cinema,
+            onClick = { session.markSkipOutro() },
+            onLongClick = { session.clearSkipOutro() },
+        )
+    }
+}
+
+@Composable
+private fun SkipMarkPill(
+    text: String,
+    active: Boolean,
+    height: Dp,
+    cinema: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(height / 2)
+    Box(
+        Modifier
+            .height(height)
+            .clip(shape)
+            .background(
+                when {
+                    active && cinema -> SolidColor(Color(0xB364B5FF))
+                    active -> Brush.linearGradient(listOf(ActiveBlueStart, ActiveBlueEnd))
+                    cinema -> SolidColor(Color(0x75161618))
+                    else -> SolidColor(ScrimBlack)
+                },
+            )
+            .border(0.5.dp, if (cinema) Color(0x29FFFFFF) else Color(0x1FFFFFFF), shape)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 13.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            color = Color.White,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            style = TextStyle(shadow = textShadow(0x80000000)),
         )
     }
 }
