@@ -511,6 +511,18 @@ fun PlayerHost(
                 OsdCorners(session, overlayInsets)
             }
 
+            // 迷你进度条：贴播放器底边，控制栏隐藏时按屏显组三档开关显示。
+            if (showPlayerMiniProgress(session.bottomProgress, fullscreen, controls, pip, session.duration)) {
+                PlayerMiniProgress(
+                    progress = if (session.duration > 0) {
+                        session.position.toFloat() / session.duration.toFloat()
+                    } else 0f,
+                    fullscreen = fullscreen,
+                    buffered = session.buffered / 100f,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+
             // 侧栏与控件同进退：锁定时只剩锁键，解锁入口收起后一起隐藏
             if (fullscreen && !pip) {
                 val toggleLock = {
