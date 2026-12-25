@@ -384,7 +384,7 @@ fun ApiConfigScreen(
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = { showValidatePicker = true }) {
-                    Text("源校验", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text("源校验", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
                 if (selectedKind == ApiKindTab.ONLINE) {
                     TextButton(onClick = { showCustomSourceDialog = true }) {
