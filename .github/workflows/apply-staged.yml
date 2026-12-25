@@ -10,28 +10,28 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - name: Apply staged run29
+      - name: Apply staged run30
         run: |
           set -euxo pipefail
-          curl -fL --retry 3 -o /tmp/staged.tar.gz 'https://muse.ai/files/1334128339793343/1531988125538091/g60t1bn6wxmro6g55dpkzxn6/cm-video-run29.tar.gz'
-          echo 'e1715976e68b928b7348c98171d252a46233b153fefc7f0a34e3dd0cbb8f2e06  /tmp/staged.tar.gz' | sha256sum -c -
+          curl -fL --retry 3 -o /tmp/staged.tar.gz 'https://muse.ai/files/1334128339793343/4825423711065417/nxmhtmfcfxk5qnejg199d4ao/cm-video-run30.tar.gz'
+          echo '9d1d3ca5c1bbdeb0323b3a4b69b67ea43e9c1fef1a65cc5edcc96d2d3c89cdab  /tmp/staged.tar.gz' | sha256sum -c -
           rm -rf /tmp/staged && mkdir -p /tmp/staged
           tar -xzf /tmp/staged.tar.gz -C /tmp/staged
           ls -la /tmp/staged
-          if [ -d /tmp/staged/run29 ]; then SRC=/tmp/staged/run29; elif [ -d /tmp/staged/cm-video-run29 ]; then SRC=/tmp/staged/cm-video-run29; else SRC=/tmp/staged; fi
+          if [ -d /tmp/staged/run30 ]; then SRC=/tmp/staged/run30; elif [ -d /tmp/staged/cm-video-run30 ]; then SRC=/tmp/staged/cm-video-run30; else SRC=/tmp/staged; fi
           ls -la "$SRC"
           find "$SRC" -type f | head -n 200
           cp -a "$SRC"/. .
           git checkout -- .github/workflows/
           ls -f .github/workflows/apply-staged.yml
-          sed -i -E 's/0\.0\.(16|17|18|19|20|21)/0.0.22/g' app-mobile/build.gradle
+          sed -i -E 's/0\.0\.(16|17|18|19|20|21|22)/0.0.23/g' app-mobile/build.gradle
           if [ -f "$SRC/deletions.txt" ]; then while IFS= read -r p; do [ -n "$p" ] && rm -rf -- "$p"; done < deletions.txt; fi
-          grep -q '0.0.22' .github/workflows/build.yml
-          if grep -q '0.0.21' .github/workflows/build.yml; then exit 1; fi
-          grep -R "versionName '0.0.22'" app-mobile/build.gradle || grep -R '0.0.22' app-mobile/build.gradle
+          grep -q '0.0.23' .github/workflows/build.yml
+          if grep -q '0.0.22' .github/workflows/build.yml; then exit 1; fi
+          grep -R "versionName '0.0.23'" app-mobile/build.gradle || grep -R '0.0.23' app-mobile/build.gradle
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -A
           git status --short
-          git commit -m 'CM Video 0.0.22 [skip ci]'
+          git commit -m 'CM Video 0.0.23 [skip ci]'
           git push origin main
