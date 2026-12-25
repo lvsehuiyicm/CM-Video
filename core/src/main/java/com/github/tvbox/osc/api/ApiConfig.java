@@ -26,6 +26,7 @@ import com.github.tvbox.osc.bean.ProxyRule;
 import com.github.tvbox.osc.bean.SourceBean;
 import com.github.tvbox.osc.server.ControlManager;
 import com.github.tvbox.osc.util.AES;
+import com.github.tvbox.osc.util.AuthHttpUrl;
 import com.github.tvbox.osc.util.AdBlocker;
 import com.github.tvbox.osc.util.DefaultConfig;
 import com.github.tvbox.osc.util.FileUtils;
@@ -406,33 +407,17 @@ public class ApiConfig {
             public void run() {
                 String result = "";
                 String error = "";
-                okhttp3.Response response = null;
                 try {
-                    okhttp3.Request request = new okhttp3.Request.Builder()
-                            .url(requestUrl)
-                            .build();
                     okhttp3.OkHttpClient client = OkGoHelper.getDefaultClient();
                     if (client == null) client = com.github.catvod.net.OkHttp.client();
-                    response = client.newCall(request).execute();
-                    if (!response.isSuccessful()) {
-                        error = "HTTP " + response.code();
-                        if (com.github.tvbox.osc.util.LocalConfigSources.isManaged(App.getInstance(), apiUrl)) {
-                            error = "本地配置读取失败，请检查原文件和读取授权（" + error + "）";
-                        }
-                    } else if (response.body() == null) {
-                        error = "empty body";
-                    } else {
-                        result = FindResult(response.body().string(), configKey);
-                        if (apiUrl.startsWith("clan")) {
-                            result = clanContentFix(clanToAddress(apiUrl), result);
-                        }
-                        result = fixContentPath(apiUrl, result);
-                    }
+                    result = fetchConfigBody(client, apiUrl, requestUrl, configKey);
                 } catch (Throwable th) {
                     error = th.getMessage();
                     if (TextUtils.isEmpty(error)) error = th.toString();
-                } finally {
-                    if (response != null) closeQuietly(response.body());
+                    if (com.github.tvbox.osc.util.LocalConfigSources.isManaged(App.getInstance(), apiUrl)
+                            && error.startsWith("HTTP")) {
+                        error = "本地配置读取失败，请检查原文件和读取授权（" + error + "）";
+                    }
                 }
                 final String finalResult = result;
                 final String finalError = error;
@@ -448,6 +433,99 @@ public class ApiConfig {
                 });
             }
         });
+    }
+
+    /**
+     * 拉配置正文。地址带账号密码时加 Basic Auth、中文路径先编码；
+     * 地址是目录（如坚果云 WebDAV 目录）时，先 PROPFIND 列目录找配置 json 再拉。
+     */
+    private String fetchConfigBody(okhttp3.OkHttpClient client, String apiUrl, String requestUrl,
+                                   String configKey) throws Exception {
+        AuthHttpUrl.Parsed parsed = AuthHttpUrl.parse(requestUrl);
+        String body = null;
+        String getError = null;
+        try {
+            body = httpGet(client, parsed, parsed.cleanUrl);
+        } catch (Exception e) {
+            getError = e.getMessage();
+        }
+        if (body != null && !parsed.isDirectory()) {
+            return finishConfigBody(apiUrl, parsed.withAuthUrl(), body, configKey);
+        }
+        if (body != null && body.trim().startsWith("{")) {
+            // 目录地址直接返回了配置 json
+            return finishConfigBody(apiUrl, parsed.withAuthUrl(), body, configKey);
+        }
+        if (parsed.isDirectory() && parsed.cleanUrl.startsWith("http")) {
+            String configFileUrl = findConfigInDirectory(client, parsed, body);
+            if (configFileUrl != null) {
+                String fileBody = httpGet(client, parsed, configFileUrl);
+                AuthHttpUrl.Parsed fileParsed = new AuthHttpUrl.Parsed(
+                        configFileUrl, parsed.username, parsed.password);
+                return finishConfigBody(apiUrl, fileParsed.withAuthUrl(), fileBody, configKey);
+            }
+            throw new Exception("目录里没找到配置 json，请确认目录下有接口文件");
+        }
+        if (body != null) {
+            return finishConfigBody(apiUrl, parsed.withAuthUrl(), body, configKey);
+        }
+        throw new Exception(getError == null ? "empty body" : getError);
+    }
+
+    private String finishConfigBody(String apiUrl, String effectiveUrl, String body, String configKey) {
+        String result = FindResult(body, configKey);
+        if (apiUrl.startsWith("clan")) {
+            result = clanContentFix(clanToAddress(apiUrl), result);
+        }
+        // 相对路径（./spider.jar 等）按实际拉到的文件地址拼，保留账号密码
+        return fixContentPath(effectiveUrl, result);
+    }
+
+    /** 目录找配置：先 WebDAV PROPFIND 列目录，不行再看 GET 返回的 HTML 列表。 */
+    private String findConfigInDirectory(okhttp3.OkHttpClient client, AuthHttpUrl.Parsed parsed,
+                                         String getBody) {
+        try {
+            okhttp3.Request.Builder builder = new okhttp3.Request.Builder()
+                    .url(parsed.cleanUrl)
+                    .header("Depth", "1")
+                    .method("PROPFIND", okhttp3.RequestBody.create(
+                            okhttp3.MediaType.parse("application/xml; charset=utf-8"),
+                            "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
+                                    + "<propfind xmlns=\"DAV:\"><prop><resourcetype/></prop></propfind>"));
+            String auth = parsed.authorizationHeader();
+            if (auth != null) builder.header("Authorization", auth);
+            okhttp3.Response response = client.newCall(builder.build()).execute();
+            try {
+                if (response.isSuccessful() && response.body() != null) {
+                    String xml = response.body().string();
+                    String picked = AuthHttpUrl.pickConfigJson(
+                            parsed.cleanUrl, AuthHttpUrl.extractHrefs(xml));
+                    if (picked != null) return picked;
+                }
+            } finally {
+                closeQuietly(response.body());
+            }
+        } catch (Throwable ignored) {
+        }
+        if (getBody != null) {
+            return AuthHttpUrl.pickConfigJson(parsed.cleanUrl, AuthHttpUrl.extractHrefs(getBody));
+        }
+        return null;
+    }
+
+    private String httpGet(okhttp3.OkHttpClient client, AuthHttpUrl.Parsed auth, String url)
+            throws Exception {
+        okhttp3.Request.Builder builder = new okhttp3.Request.Builder().url(url);
+        String header = auth.authorizationHeader();
+        if (header != null) builder.header("Authorization", header);
+        okhttp3.Response response = client.newCall(builder.build()).execute();
+        try {
+            if (!response.isSuccessful()) throw new Exception("HTTP " + response.code());
+            if (response.body() == null) throw new Exception("empty body");
+            return response.body().string();
+        } finally {
+            closeQuietly(response.body());
+        }
     }
 
     private void loadJarAsync(File file, JarLoadCallback callback) {
@@ -485,10 +563,13 @@ public class ApiConfig {
                     File cacheDir = cache.getParentFile();
                     if (cacheDir != null && !cacheDir.exists()) cacheDir.mkdirs();
                     if (temp.exists()) temp.delete();
-                    okhttp3.Request request = new okhttp3.Request.Builder()
-                            .url(url)
-                            .header("User-Agent", userAgent)
-                            .build();
+                    AuthHttpUrl.Parsed jarUrl = AuthHttpUrl.parse(url);
+                    okhttp3.Request.Builder jarBuilder = new okhttp3.Request.Builder()
+                            .url(jarUrl.cleanUrl)
+                            .header("User-Agent", userAgent);
+                    String jarAuth = jarUrl.authorizationHeader();
+                    if (jarAuth != null) jarBuilder.header("Authorization", jarAuth);
+                    okhttp3.Request request = jarBuilder.build();
                     okhttp3.OkHttpClient client = OkGoHelper.getDefaultClient();
                     if (client == null) client = com.github.catvod.net.OkHttp.client();
                     response = client.newCall(request).execute();
