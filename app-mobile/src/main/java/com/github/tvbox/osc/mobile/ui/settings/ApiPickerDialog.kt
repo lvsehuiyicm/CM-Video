@@ -13,10 +13,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Api
 import androidx.compose.material.icons.rounded.Add
@@ -38,6 +39,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,6 +49,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.github.tvbox.osc.mobile.data.ApiLine
 import com.github.tvbox.osc.mobile.ui.component.ConfirmDeleteDialog
+import com.github.tvbox.osc.mobile.ui.component.rememberReorderableLazyListState
+import com.github.tvbox.osc.mobile.ui.component.reorderLongPressDragHandle
 
 /** 切换接口弹窗，对应 _ApiConfigSelectorDialog */
 @Composable
@@ -56,9 +61,10 @@ fun ApiPickerDialog(
     onManage: () -> Unit,
     onSwitch: (ApiLine) -> Unit,
     onDelete: (ApiLine, Boolean) -> Unit = { _, _ -> },
+    onReorder: (List<ApiLine>) -> Unit = {},
 ) {
     if (com.github.tvbox.osc.mobile.ui.theme.isModernUi()) {
-        com.github.tvbox.osc.mobile.ui.modern.ModernApiSheet(lines, activeUrl, onDismiss, onManage, onSwitch, onDelete)
+        com.github.tvbox.osc.mobile.ui.modern.ModernApiSheet(lines, activeUrl, onDismiss, onManage, onSwitch, onDelete, onReorder)
         return
     }
     var deleting by remember { mutableStateOf<ApiLine?>(null) }
@@ -126,16 +132,44 @@ fun ApiPickerDialog(
                         }
                     }
                 } else {
-                    Column(
-                        Modifier
+                    Text(
+                        text = "长按接口上下拖动排序",
+                        fontSize = 12.sp,
+                        color = scheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    val listState = rememberLazyListState()
+                    val reorderState = rememberReorderableLazyListState(
+                        listState = listState,
+                        items = lines,
+                        keyOf = { it.raw },
+                        onCommit = onReorder,
+                    )
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
                             .fillMaxWidth()
-                            .verticalScroll(rememberScrollState()),
+                            .heightIn(max = 480.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        lines.forEach { line ->
+                        items(reorderState.workingItems, key = { it.raw }) { line ->
+                            val dragging = reorderState.isDragging(line.raw)
                             ApiPickerRow(
                                 name = line.name,
                                 selected = line.url == activeUrl,
+                                dragging = dragging,
+                                modifier = Modifier
+                                    .then(if (!dragging) Modifier.animateItem() else Modifier)
+                                    .zIndex(if (dragging) 1f else 0f)
+                                    .graphicsLayer {
+                                        if (dragging) {
+                                            translationY = reorderState.dragOffsetY
+                                            scaleX = 1.02f
+                                            scaleY = 1.02f
+                                            shadowElevation = 10f
+                                        }
+                                    }
+                                    .reorderLongPressDragHandle(reorderState, line.raw),
                                 onClick = { onSwitch(line) },
                                 onDelete = { deleting = line },
                             )
@@ -155,14 +189,31 @@ fun ApiPickerDialog(
 }
 
 @Composable
-private fun ApiPickerRow(name: String, selected: Boolean, onClick: () -> Unit, onDelete: () -> Unit) {
+private fun ApiPickerRow(
+    name: String,
+    selected: Boolean,
+    dragging: Boolean = false,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    onDelete: () -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) scheme.primaryContainer.copy(alpha = 0.3f) else Color.Transparent)
+            .background(
+                when {
+                    dragging -> scheme.surfaceContainerHighest
+                    selected -> scheme.primaryContainer.copy(alpha = 0.3f)
+                    else -> Color.Transparent
+                },
+            )
+            .then(
+                if (dragging) Modifier.border(1.5.dp, scheme.primary.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+                else Modifier,
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

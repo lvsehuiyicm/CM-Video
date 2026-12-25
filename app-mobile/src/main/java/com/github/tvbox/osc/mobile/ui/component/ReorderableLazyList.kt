@@ -1,6 +1,7 @@
 package com.github.tvbox.osc.mobile.ui.component
 
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
@@ -214,4 +215,29 @@ fun <T> Modifier.reorderDragHandle(
         onDragEnd = { state.onDragEnd() },
         onDragCancel = { state.onDragCancel() },
     )
+}
+
+/** 长按整行拖动排序：短按仍走行自己的点击，长按住上下拖换位，松手提交。 */
+@Composable
+fun <T> Modifier.reorderLongPressDragHandle(
+    state: ReorderableLazyListState<T>,
+    key: Any,
+    enabled: Boolean = true,
+): Modifier {
+    if (!enabled) return this
+    val haptic = LocalHapticFeedback.current
+    return pointerInput(state, key) {
+        detectDragGesturesAfterLongPress(
+            onDragStart = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                state.onDragStart(key)
+            },
+            onDrag = { change, dragAmount ->
+                change.consume()
+                state.onDrag(dragAmount.y)
+            },
+            onDragEnd = { state.onDragEnd() },
+            onDragCancel = { state.onDragCancel() },
+        )
+    }
 }

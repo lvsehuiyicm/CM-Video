@@ -1444,6 +1444,7 @@ fun MobileRoot() {
                     }
                 }
             },
+            onReorder = { reordered -> apiVm.reorderLines(reordered.map { it.raw }) },
             onDelete = { line, deleteFile ->
                 activity?.let { act ->
                     val wasActive = line.url == activeApiUrl

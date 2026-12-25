@@ -379,10 +379,34 @@ class ApiConfigViewModel : ViewModel() {
             )
         }
         writeLines { list ->
-            val firstCatalog = list.indexOfFirst { LocalScriptSourceStore.isCatalog(HistoryHelper.getApiLineUrl(it)) }
-            list.removeAll { LocalScriptSourceStore.isCatalog(HistoryHelper.getApiLineUrl(it)) }
-            val at = if (preservePosition && firstCatalog >= 0) firstCatalog.coerceAtMost(list.size) else 0
-            list.addAll(at, desired)
+            if (!preservePosition) {
+                list.removeAll { LocalScriptSourceStore.isCatalog(HistoryHelper.getApiLineUrl(it)) }
+                list.addAll(0, desired)
+                return@writeLines
+            }
+            // 保留用户长按拖好的顺序（含与在线接口交错的位置）：已有的目录线原地更新名字，
+            // 没了的删掉，新出现的插到第一条目录线处（一条都没有就放最前）。
+            val desiredByUrl = desired.associateBy { HistoryHelper.getApiLineUrl(it) }
+            val keptUrls = mutableSetOf<String>()
+            val merged = mutableListOf<String>()
+            for (raw in list) {
+                val url = HistoryHelper.getApiLineUrl(raw)
+                if (!LocalScriptSourceStore.isCatalog(url)) {
+                    merged += raw
+                } else {
+                    val updated = desiredByUrl[url]
+                    if (updated != null && keptUrls.add(url)) merged += updated
+                }
+            }
+            val fresh = desired.filter { HistoryHelper.getApiLineUrl(it) !in keptUrls }
+            if (fresh.isNotEmpty()) {
+                val at = merged.indexOfFirst {
+                    LocalScriptSourceStore.isCatalog(HistoryHelper.getApiLineUrl(it))
+                }.let { if (it >= 0) it else 0 }
+                merged.addAll(at, fresh)
+            }
+            list.clear()
+            list.addAll(merged)
         }
     }
 
@@ -578,6 +602,20 @@ class ApiConfigViewModel : ViewModel() {
         }
         refresh()
         onDone()
+    }
+
+    /** 长按拖动排序：按新顺序落盘，列表里没提到的线保持原相对顺序跟在后面。 */
+    fun reorderLines(orderedRaws: List<String>) {
+        writeLines { list ->
+            val remaining = list.toMutableList()
+            val reordered = mutableListOf<String>()
+            for (raw in orderedRaws) {
+                if (remaining.remove(raw)) reordered += raw
+            }
+            reordered += remaining
+            list.clear()
+            list.addAll(reordered)
+        }
     }
 
     /** 拖拽排序，结果立即落盘 */
