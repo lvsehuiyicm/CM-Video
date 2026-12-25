@@ -410,6 +410,8 @@ class ApiConfigViewModel : ViewModel() {
                 if (index >= 0) list[index] = line else list.add(0, line)
             }
         }
+        // 重新添加/编辑接口 = 重新导入：清掉源校验记下的排除，删空的接口能恢复
+        Hawk.put(SourceValidator.excludedKey(url), "")
         if (kind != null) setKindTag(url, kind)
         else if (original != null && original.url != url) setKindTag(url, kindOf(original.url))
         if (original != null && original.url != url) setKindTag(original.url, null)
@@ -441,7 +443,14 @@ class ApiConfigViewModel : ViewModel() {
             return
         }
         if (line.url == _activeUrl.value && !force) {
-            if (line.isNode &&
+            // 当前源被源校验删掉后首页源为空/指向已删源时，点当前接口必须真重载，
+            // 不能当“已是当前”直接跳过（xu 反馈点接口没反应）。
+            val homeKey = ApiConfig.get().homeSourceBean?.key.orEmpty()
+            val broken = ApiConfig.get().sourceBeanList.isEmpty() ||
+                ApiConfig.get().getSource(homeKey) == null
+            if (broken) {
+                activate(activity, line.url, onDone)
+            } else if (line.isNode &&
                 NodeJsSpiderService.state.value.phase != com.github.tvbox.osc.mobile.node.NodePhase.Ready
             ) {
                 activate(activity, line.url, onDone)
@@ -450,6 +459,40 @@ class ApiConfigViewModel : ViewModel() {
             return
         }
         activate(activity, line.url, onDone)
+    }
+
+    /**
+     * 源校验一键删源后收尾：接口线与剩余源对齐。
+     * 当前接口还在且有源 -> 重载它（首页源已自动切到剩余第一个）；
+     * 当前接口被删空/线没了 -> 切到下一条接口；一条不剩 -> 清空当前接口，
+     * 首页走空态可重新导入。点击接口始终有反应，不留指向已删源的死状态。
+     */
+    fun afterValidateDelete(activity: Activity, apiUrl: String, onDone: () -> Unit = {}) {
+        ensureCustomSourceLine(preservePosition = true)
+        refresh()
+        val active = _activeUrl.value
+        if (active.isBlank()) { onDone(); return }
+        val urls = readLines().map { HistoryHelper.getApiLineUrl(it) }
+        val activeGone = active !in urls
+        val activeEmptied = apiUrl == active && ApiConfig.get().sourceBeanList.isEmpty()
+        when {
+            activeGone || activeEmptied -> {
+                val next = urls.firstOrNull { it != active }
+                if (next.isNullOrBlank()) {
+                    Hawk.put(HawkConfig.API_URL, "")
+                    Hawk.put(HawkConfig.HOME_API, "")
+                    NodeJsApiStore.clearActive()
+                    ApiConfig.get().clearAllSources()
+                    refresh()
+                    _status.value = ApiStatus.Ok("这个接口的源已删空，点添加可重新导入")
+                    onDone()
+                } else {
+                    activate(activity, next, onDone)
+                }
+            }
+            apiUrl == active -> activate(activity, active, onDone)
+            else -> onDone()
+        }
     }
 
     /** 源改名后让单源接口线名字跟着变。 */
@@ -621,6 +664,11 @@ class ApiConfigViewModel : ViewModel() {
             }, activity)
         }
         if (!ok) return false to "加载失败，检查地址或网络"
+        // 纯直播接口（无点播源但有 lives）不算删空
+        if (ApiConfig.get().sourceBeanList.isEmpty() &&
+            (ApiConfig.get().configLives?.size() ?: 0) == 0) {
+            return false to "这个接口没有源了（可能源校验删空了）。重新添加这个接口可以恢复，或换其他接口"
+        }
         val spider = ApiConfig.get().spider.orEmpty()
         var jarWarning = ""
         if (spider.isNotEmpty()) {

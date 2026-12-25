@@ -1823,7 +1823,23 @@ public class ApiConfig {
             }
             searchSourceBeanList = new ArrayList<>();
             if (mHomeSource != null && key.equals(mHomeSource.getKey())) {
-                mHomeSource = null;
+                // 删掉的正是当前首页源：自动切到剩余第一个可用源，
+                // 不留空首页、不让保存的首页记录指向已删源（否则点接口没反应）。
+                SourceBean next = null;
+                for (SourceBean bean : sourceBeanList.values()) {
+                    if (bean.getHide() != 1) { next = bean; break; }
+                    if (next == null) next = bean;
+                }
+                if (next != null) {
+                    setSourceBean(next);
+                } else {
+                    mHomeSource = null;
+                    Hawk.put(HawkConfig.HOME_API, "");
+                    String config = Hawk.get(HawkConfig.API_URL, "");
+                    if (config != null && !config.isEmpty()) {
+                        Hawk.put("api_home_" + MD5.string2MD5(config), "");
+                    }
+                }
             }
             return true;
         }
@@ -1836,6 +1852,7 @@ public class ApiConfig {
             sourceBeanList.clear();
             searchSourceBeanList = new ArrayList<>();
             mHomeSource = null;
+            Hawk.put(HawkConfig.HOME_API, "");
         }
     }
 

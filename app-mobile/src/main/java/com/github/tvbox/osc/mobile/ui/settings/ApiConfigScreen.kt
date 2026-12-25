@@ -456,9 +456,13 @@ fun ApiConfigScreen(
                             current = activeUrl == folderUrl,
                             folderIcon = true,
                             onSelect = {
-                                vm.activateFolder(activity, folder) {
-                                    onApplied()
-                                    Toast.makeText(context, "已切换到文件夹接口", Toast.LENGTH_SHORT).show()
+                                if (count == 0) {
+                                    Toast.makeText(context, "这个文件夹接口没有源了，点添加重新选这个文件夹可恢复", Toast.LENGTH_LONG).show()
+                                } else {
+                                    vm.activateFolder(activity, folder) {
+                                        onApplied()
+                                        Toast.makeText(context, "已切换到文件夹接口", Toast.LENGTH_SHORT).show()
+                                    }
                                 }
                             },
                             onRename = {
@@ -926,7 +930,12 @@ fun ApiConfigScreen(
             apiUrl = apiUrl,
             apiName = apiName,
             onDismiss = { validatingApi = null },
-            onDeleted = { localRevision++; onApplied() },
+            onDeleted = {
+                vm.afterValidateDelete(activity, apiUrl) {
+                    localRevision++
+                    onApplied()
+                }
+            },
         )
     }
 
