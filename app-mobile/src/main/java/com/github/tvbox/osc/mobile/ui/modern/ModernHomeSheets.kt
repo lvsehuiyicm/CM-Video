@@ -53,6 +53,7 @@ import com.github.tvbox.osc.mobile.data.CategoryItem
 import com.github.tvbox.osc.mobile.data.SiteFilter
 import com.github.tvbox.osc.mobile.data.SiteItem
 import com.github.tvbox.osc.mobile.ui.component.ChoiceOptionsDialog
+import com.github.tvbox.osc.mobile.ui.component.ConfirmDeleteDialog
 import com.github.tvbox.osc.mobile.ui.component.rememberReorderableLazyListState
 import com.github.tvbox.osc.mobile.ui.component.reorderDragHandle
 import com.github.tvbox.osc.mobile.ui.wallpaper.BaseThemeOverlay
@@ -289,13 +290,11 @@ internal fun ModernSiteSheet(
     }
 
     deletingSite?.let { target ->
-        ChoiceOptionsDialog(
-            firstLabel = "只删列表源",
-            secondLabel = "连同源文件一起删",
-            onFirst = { deletingSite = null; onDelete(target.key, false) },
-            onSecond = { deletingSite = null; onDelete(target.key, true) },
-            onDismiss = { deletingSite = null },
-        )
+        ConfirmDeleteDialog(
+                title = "删除这个源？",
+                onConfirm = { deletingSite = null; onDelete(target.key, false) },
+                onDismiss = { deletingSite = null },
+            )
     }
 }
 

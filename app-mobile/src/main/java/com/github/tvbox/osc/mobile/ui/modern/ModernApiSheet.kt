@@ -17,7 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.github.tvbox.osc.mobile.data.ApiLine
-import com.github.tvbox.osc.mobile.ui.component.ChoiceOptionsDialog
+import com.github.tvbox.osc.mobile.ui.component.ConfirmDeleteDialog
 
 /** 切换接口：分组列表，当前接口打勾，副标题是域名；右上角进接口管理 */
 @Composable
@@ -85,13 +85,11 @@ fun ModernApiSheet(
         }
     }
     deleting?.let { line ->
-        ChoiceOptionsDialog(
-            firstLabel = "只删列表接口",
-            secondLabel = "连同源文件一起删",
-            onFirst = { deleting = null; onDelete(line, false) },
-            onSecond = { deleting = null; onDelete(line, true) },
-            onDismiss = { deleting = null },
-        )
+        ConfirmDeleteDialog(
+                title = "删除这个接口？",
+                onConfirm = { deleting = null; onDelete(line, false) },
+                onDismiss = { deleting = null },
+            )
     }
 }
 

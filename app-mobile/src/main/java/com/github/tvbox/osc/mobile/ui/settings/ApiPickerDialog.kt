@@ -45,7 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.github.tvbox.osc.mobile.data.ApiLine
-import com.github.tvbox.osc.mobile.ui.component.ChoiceOptionsDialog
+import com.github.tvbox.osc.mobile.ui.component.ConfirmDeleteDialog
 
 /** 切换接口弹窗，对应 _ApiConfigSelectorDialog */
 @Composable
@@ -146,13 +146,11 @@ fun ApiPickerDialog(
         }
     }
     deleting?.let { line ->
-        ChoiceOptionsDialog(
-            firstLabel = "只删列表接口",
-            secondLabel = "连同源文件一起删",
-            onFirst = { deleting = null; onDelete(line, false) },
-            onSecond = { deleting = null; onDelete(line, true) },
-            onDismiss = { deleting = null },
-        )
+        ConfirmDeleteDialog(
+                title = "删除这个接口？",
+                onConfirm = { deleting = null; onDelete(line, false) },
+                onDismiss = { deleting = null },
+            )
     }
 }
 

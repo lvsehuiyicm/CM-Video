@@ -1,2 +1,0 @@
-player/src/main/jniLibs/arm64-v8a/libplayer.so
-player/src/main/jniLibs/armeabi-v7a/libplayer.so

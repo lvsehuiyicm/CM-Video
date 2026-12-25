@@ -102,7 +102,7 @@ import com.github.tvbox.osc.mobile.data.ApiStatus
 import kotlin.math.roundToInt
 import com.github.tvbox.osc.mobile.node.NodeJsApiStore
 import com.github.tvbox.osc.mobile.data.LocalScriptSourceStore
-import com.github.tvbox.osc.mobile.ui.component.ChoiceOptionsDialog
+import com.github.tvbox.osc.mobile.ui.component.ConfirmDeleteDialog
 import com.github.tvbox.osc.mobile.ui.component.rememberReorderableLazyListState
 import com.github.tvbox.osc.mobile.ui.component.reorderDragHandle
 import com.github.tvbox.osc.mobile.ui.local.LocalConfig
@@ -717,21 +717,13 @@ fun ApiConfigScreen(
 
     deleting?.let { line ->
         BaseThemeOverlay {
-            ChoiceOptionsDialog(
-                firstLabel = "只删列表接口",
-                secondLabel = "连同源文件一起删",
-                onFirst = {
+            ConfirmDeleteDialog(
+                title = "删除这个接口？",
+                onConfirm = {
                     deleting = null
                     vm.remove(line, activity, false) {
                         onApplied()
                         Toast.makeText(context, "已删除接口，原文件未动", Toast.LENGTH_SHORT).show()
-                    }
-                },
-                onSecond = {
-                    deleting = null
-                    vm.remove(line, activity, true) {
-                        onApplied()
-                        Toast.makeText(context, "已删除接口和源文件", Toast.LENGTH_SHORT).show()
                     }
                 },
                 onDismiss = { deleting = null },
@@ -821,23 +813,14 @@ fun ApiConfigScreen(
 
     deletingFolder?.let { folder ->
         BaseThemeOverlay {
-            ChoiceOptionsDialog(
-                firstLabel = "只删列表接口",
-                secondLabel = "连同源文件一起删",
-                onFirst = {
+            ConfirmDeleteDialog(
+                title = "删除这个接口？",
+                onConfirm = {
                     deletingFolder = null
                     vm.removeFolderInterface(activity, folder, false) {
                         localRevision++
                         onApplied()
                         Toast.makeText(context, "已删除接口，原文件还在", Toast.LENGTH_SHORT).show()
-                    }
-                },
-                onSecond = {
-                    deletingFolder = null
-                    vm.removeFolderInterface(activity, folder, true) {
-                        localRevision++
-                        onApplied()
-                        Toast.makeText(context, "已删除接口和源文件", Toast.LENGTH_SHORT).show()
                     }
                 },
                 onDismiss = { deletingFolder = null },
@@ -847,21 +830,13 @@ fun ApiConfigScreen(
 
     deletingRecord?.let { record ->
         BaseThemeOverlay {
-            ChoiceOptionsDialog(
-                firstLabel = "只删列表接口",
-                secondLabel = "连同源文件一起删",
-                onFirst = {
+            ConfirmDeleteDialog(
+                title = "删除这个接口？",
+                onConfirm = {
                     deletingRecord = null
                     vm.deleteSingleRecord(activity, record.id, false) { ok ->
                         if (ok) { localRevision++; onApplied() }
                         Toast.makeText(context, if (ok) "已删除接口，原文件还在" else "删除失败", Toast.LENGTH_SHORT).show()
-                    }
-                },
-                onSecond = {
-                    deletingRecord = null
-                    vm.deleteSingleRecord(activity, record.id, true) { ok ->
-                        if (ok) { localRevision++; onApplied() }
-                        Toast.makeText(context, if (ok) "已删除接口和源文件" else "删除失败", Toast.LENGTH_SHORT).show()
                     }
                 },
                 onDismiss = { deletingRecord = null },
@@ -1623,24 +1598,14 @@ private fun CustomSourcesManagerDialog(
         }
 
         deleting?.let { record ->
-            ChoiceOptionsDialog(
-                firstLabel = "只删列表源",
-                secondLabel = "连同源文件一起删",
-                onFirst = {
+            ConfirmDeleteDialog(
+                title = "删除这个源？",
+                onConfirm = {
                     onDelete(record, false) { ok ->
                         deleting = null
                         if (ok) {
                             records = LocalScriptSourceStore.records()
                             Toast.makeText(context, "已删除自定义站源，原文件未动", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                },
-                onSecond = {
-                    onDelete(record, true) { ok ->
-                        deleting = null
-                        if (ok) {
-                            records = LocalScriptSourceStore.records()
-                            Toast.makeText(context, "已删除自定义站源和源文件", Toast.LENGTH_SHORT).show()
                         }
                     }
                 },
@@ -2089,7 +2054,7 @@ private fun SourceTypeSelector(selected: Int, onSelect: (Int) -> Unit) {
     }
 }
 
-/** 源校验：逐源真测首页/分类/详情/播放地址，实时勾叉，结果落盘；一键删不能用的两选项。 */
+/** 源校验：逐源真测首页/分类/详情/播放地址，实时勾叉，结果落盘；一键删不能用的只删列表。 */
 @Composable
 private fun SourceValidateDialog(
     apiUrl: String,
@@ -2108,7 +2073,6 @@ private fun SourceValidateDialog(
     }
     var running by remember { mutableStateOf(false) }
     var showDeleteChoice by remember { mutableStateOf(false) }
-    var confirmDeleteFiles by remember { mutableStateOf(false) }
     val failedKeys = sources.map { it.key }.filter { results[it]?.ok == false }
     val doneCount = sources.count { results.containsKey(it.key) }
     val okCount = sources.count { results[it.key]?.ok == true }
@@ -2186,10 +2150,9 @@ private fun SourceValidateDialog(
 
     if (showDeleteChoice) {
         BaseThemeOverlay {
-            ChoiceOptionsDialog(
-                firstLabel = "只删列表",
-                secondLabel = "连文件一起删",
-                onFirst = {
+            ConfirmDeleteDialog(
+                title = "删除这些不能用的源？",
+                onConfirm = {
                     showDeleteChoice = false
                     scope.launch {
                         val (n, _, _) = withContextIO {
@@ -2201,51 +2164,11 @@ private fun SourceValidateDialog(
                         Toast.makeText(context, "已删 $n 个不能用的源，原文件没动", Toast.LENGTH_SHORT).show()
                     }
                 },
-                onSecond = {
-                    showDeleteChoice = false
-                    confirmDeleteFiles = true
-                },
                 onDismiss = { showDeleteChoice = false },
             )
         }
     }
 
-    if (confirmDeleteFiles) {
-        val fileCount = com.github.tvbox.osc.mobile.data.SourceValidator.failedFileCount(failedKeys)
-        BaseThemeOverlay {
-            AlertDialog(
-                onDismissRequest = { confirmDeleteFiles = false },
-                containerColor = scheme.surface,
-                title = { Text("连文件一起删", color = scheme.onSurface) },
-                text = {
-                    Text(
-                        "将删 ${failedKeys.size} 个不能用的源，其中 $fileCount 个源文件真删。删了不能恢复，确定吗？",
-                        color = scheme.onSurfaceVariant,
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        confirmDeleteFiles = false
-                        scope.launch {
-                            val (n, files, left) = withContextIO {
-                                com.github.tvbox.osc.mobile.data.SourceValidator.deleteFailed(apiUrl, failedKeys, true)
-                            }
-                            results = com.github.tvbox.osc.mobile.data.SourceValidator.loadResults(apiUrl)
-                            sources = com.github.tvbox.osc.api.ApiConfig.get().sourceBeanList
-                            onDeleted()
-                            Toast.makeText(
-                                context,
-                                if (left == 0) "已删 $n 个源和 $files 个源文件"
-                                else "已删 $n 个源，$left 个源文件没删掉（可能没权限）",
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        }
-                    }) { Text("删除", color = scheme.error) }
-                },
-                dismissButton = { TextButton(onClick = { confirmDeleteFiles = false }) { Text("取消") } },
-            )
-        }
-    }
 }
 
 private suspend fun <T> withContextIO(block: () -> T): T =
