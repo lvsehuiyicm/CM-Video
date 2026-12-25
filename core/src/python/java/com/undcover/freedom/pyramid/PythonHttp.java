@@ -1,5 +1,7 @@
 package com.undcover.freedom.pyramid;
 
+import com.github.tvbox.osc.util.AuthHttpUrl;
+
 import org.json.JSONObject;
 
 import java.util.Iterator;
@@ -23,13 +25,18 @@ public final class PythonHttp {
     public static String request(String method, String url, String headersJson, String body, boolean followRedirects) {
         JSONObject result = new JSONObject();
         try {
-            Request.Builder builder = new Request.Builder().url(url);
+            AuthHttpUrl.Parsed parsed = AuthHttpUrl.parse(url);
+            Request.Builder builder = new Request.Builder().url(parsed.cleanUrl);
+            String auth = parsed.authorizationHeader();
+            if (auth != null) builder.header("Authorization", auth);
             if (headersJson != null && !headersJson.isEmpty()) {
                 JSONObject headers = new JSONObject(headersJson);
                 Iterator<String> keys = headers.keys();
                 while (keys.hasNext()) {
                     String key = keys.next();
-                    builder.header(key, headers.optString(key));
+                    if (auth == null || !"Authorization".equalsIgnoreCase(key)) {
+                        builder.header(key, headers.optString(key));
+                    }
                 }
             }
 

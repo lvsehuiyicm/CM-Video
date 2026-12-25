@@ -2,6 +2,7 @@ package com.github.catvod.crawler.js;
 
 import android.util.Base64;
 
+import com.github.tvbox.osc.util.AuthHttpUrl;
 import com.github.tvbox.osc.util.LOG;
 import com.github.tvbox.osc.util.OkGoHelper;
 import com.google.common.net.HttpHeaders;
@@ -108,12 +109,18 @@ public class Connect {
     }
 
     private static Request getRequest(String url, Req req, Headers headers, String tag) {
+        AuthHttpUrl.Parsed parsed = AuthHttpUrl.parse(url);
+        Request.Builder builder = new Request.Builder().url(parsed.cleanUrl).tag(tag).headers(headers);
+        String auth = parsed.authorizationHeader();
+        if (auth != null && headers.get("Authorization") == null) {
+            builder.header("Authorization", auth);
+        }
         if (req.getMethod().equalsIgnoreCase("post")) {
-            return new Request.Builder().url(url).tag(tag).headers(headers).post(getPostBody(req, headers.get(HttpHeaders.CONTENT_TYPE))).build();
+            return builder.post(getPostBody(req, headers.get(HttpHeaders.CONTENT_TYPE))).build();
         } else if (req.getMethod().equalsIgnoreCase("header")) {
-            return new Request.Builder().url(url).tag(tag).headers(headers).head().build();
+            return builder.head().build();
         } else {
-            return new Request.Builder().url(url).tag(tag).headers(headers).get().build();
+            return builder.get().build();
         }
     }
 

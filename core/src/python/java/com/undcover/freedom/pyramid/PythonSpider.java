@@ -69,7 +69,7 @@ public class PythonSpider extends Spider {
             List<PyObject> poList = app.callAttr("getDependence", pySpider).asList();
             for (PyObject po : poList) {
                 String api = po.toString();
-                Log.i("PyLoader", "echo-init api: " +api);
+                Log.i("PyLoader", "echo-init api: " + com.github.tvbox.osc.util.AuthHttpUrl.redact(api));
                 String depUrl = PythonLoader.getInstance().getUrlByApi(api);
                 if (depUrl.isEmpty()) depUrl = resolveDependenceUrl(url, api);
                 if (!depUrl.isEmpty()) {

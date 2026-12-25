@@ -49,7 +49,7 @@ public class pyLoader implements IPyLoader {
             return spiders.get(key);
         }
         try {
-            LOG.i("echo-getSpider url: " + cls);
+            LOG.i("echo-getSpider url: " + com.github.tvbox.osc.util.AuthHttpUrl.redact(cls));
             Spider sp = getPythonLoader().getSpider(key, cls, ext);
             if (sp == null) return new SpiderNull();
             if (sp instanceof SpiderNull) return sp;

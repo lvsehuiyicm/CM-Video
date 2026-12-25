@@ -10,6 +10,7 @@ import android.view.WindowManager;
 
 import com.github.tvbox.osc.server.ControlManager;
 import com.github.tvbox.osc.base.App;
+import com.github.tvbox.osc.util.AuthHttpUrl;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -113,7 +114,10 @@ public class SpiderApi {
             if (url.isEmpty()) return "";
             String method = string(obj, "method");
             Headers headers = headers(obj.get("headers"));
-            Request.Builder builder = new Request.Builder().url(url).headers(headers);
+            AuthHttpUrl.Parsed parsed = AuthHttpUrl.parse(url);
+            Request.Builder builder = new Request.Builder().url(parsed.cleanUrl).headers(headers);
+            String auth = parsed.authorizationHeader();
+            if (auth != null && headers.get("Authorization") == null) builder.header("Authorization", auth);
             if ("POST".equalsIgnoreCase(method)) builder.post(body(obj));
             OkHttpClient client = com.github.catvod.net.OkHttp.client();
             try (Response response = client.newCall(builder.build()).execute()) {

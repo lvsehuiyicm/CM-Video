@@ -12,6 +12,7 @@ import com.github.catvod.crawler.Spider;
 import com.github.catvod.crawler.SpiderNull;
 
 import com.github.catvod.net.OkHttp;
+import com.github.tvbox.osc.util.AuthHttpUrl;
 import com.github.tvbox.osc.util.OkGoHelper;
 
 
@@ -244,7 +245,8 @@ public class PythonLoader {
     }
 
     private Request getRequest(String url, Map<String, String> paramsMap, Map<String, String> headerMap) {
-        HttpUrl httpUrl = HttpUrl.parse(url);
+        AuthHttpUrl.Parsed parsed = AuthHttpUrl.parse(url);
+        HttpUrl httpUrl = HttpUrl.parse(parsed.cleanUrl);
         if (httpUrl != null && paramsMap != null && !paramsMap.isEmpty()) {
             HttpUrl.Builder builder = httpUrl.newBuilder();
             for (Map.Entry<String, String> entry : paramsMap.entrySet()) {
@@ -256,11 +258,15 @@ public class PythonLoader {
         if (httpUrl != null) {
             builder.url(httpUrl);
         } else {
-            builder.url(url);
+            builder.url(parsed.cleanUrl);
         }
+        String auth = parsed.authorizationHeader();
+        if (auth != null) builder.header("Authorization", auth);
         if (headerMap != null) {
             for (Map.Entry<String, String> entry : headerMap.entrySet()) {
-                builder.addHeader(entry.getKey(), entry.getValue());
+                if (auth == null || !"Authorization".equalsIgnoreCase(entry.getKey())) {
+                    builder.addHeader(entry.getKey(), entry.getValue());
+                }
             }
         }
         return builder.build();

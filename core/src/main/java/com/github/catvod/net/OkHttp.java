@@ -3,6 +3,7 @@ package com.github.catvod.net;
 import androidx.collection.ArrayMap;
 
 import com.github.tvbox.osc.util.SSL.SSLSocketFactoryCompat;
+import com.github.tvbox.osc.util.AuthHttpUrl;
 import com.github.tvbox.osc.util.OkGoHelper;
 
 import java.util.Map;
@@ -35,7 +36,7 @@ public class OkHttp {
         if (client != null) return client;
         OkHttpClient base = OkGoHelper.getDefaultClient();
         if (base != null) return client = base.newBuilder().dns(dns()).build();
-        OkHttpClient.Builder builder = new OkHttpClient.Builder().dns(dns()).proxySelector(OkGoHelper.proxySelector()).proxyAuthenticator(OkGoHelper.proxyAuthenticator()).connectTimeout(TIMEOUT, TimeUnit.MILLISECONDS).readTimeout(TIMEOUT, TimeUnit.MILLISECONDS).writeTimeout(TIMEOUT, TimeUnit.MILLISECONDS);
+        OkHttpClient.Builder builder = new OkHttpClient.Builder().addInterceptor(AuthHttpUrl.interceptor()).dns(dns()).proxySelector(OkGoHelper.proxySelector()).proxyAuthenticator(OkGoHelper.proxyAuthenticator()).connectTimeout(TIMEOUT, TimeUnit.MILLISECONDS).readTimeout(TIMEOUT, TimeUnit.MILLISECONDS).writeTimeout(TIMEOUT, TimeUnit.MILLISECONDS);
         setOkHttpSsl(builder);
         return client = builder.build();
     }
@@ -101,40 +102,49 @@ public class OkHttp {
         }
     }
 
+    /** 地址带账号密码时转 Authorization 头，中文路径先编码，源脚本/ext 都走这里。 */
+    static Request.Builder request(String url) {
+        AuthHttpUrl.Parsed parsed = AuthHttpUrl.parse(url);
+        Request.Builder builder = new Request.Builder().url(parsed.cleanUrl);
+        String auth = parsed.authorizationHeader();
+        if (auth != null) builder.header("Authorization", auth);
+        return builder;
+    }
+
     public static Call newCall(String url) {
-        return client().newCall(new Request.Builder().url(url).build());
+        return client().newCall(request(url).build());
     }
 
     public static Call newCall(String url, String tag) {
-        return client().newCall(new Request.Builder().url(url).tag(tag).build());
+        return client().newCall(request(url).tag(tag).build());
     }
 
     public static Call newCall(OkHttpClient client, String url) {
-        return client.newCall(new Request.Builder().url(url).build());
+        return client.newCall(request(url).build());
     }
 
     public static Call newCall(OkHttpClient client, String url, String tag) {
-        return client.newCall(new Request.Builder().url(url).tag(tag).build());
+        return client.newCall(request(url).tag(tag).build());
     }
 
     public static Call newCall(String url, Map<String, String> headers) {
-        return client().newCall(new Request.Builder().url(url).headers(headers(headers)).build());
+        return client().newCall(withHeaders(request(url), headers).build());
     }
 
     public static Call newCall(String url, Map<String, String> headers, ArrayMap<String, String> params) {
-        return client().newCall(new Request.Builder().url(buildUrl(url, params)).headers(headers(headers)).build());
+        return client().newCall(withHeaders(request(buildUrl(url, params).toString()), headers).build());
     }
 
     public static Call newCall(String url, Map<String, String> headers, RequestBody body) {
-        return client().newCall(new Request.Builder().url(url).headers(headers(headers)).post(body).build());
+        return client().newCall(withHeaders(request(url), headers).post(body).build());
     }
 
     public static Call newCall(String url, RequestBody body, String tag) {
-        return client().newCall(new Request.Builder().url(url).post(body).tag(tag).build());
+        return client().newCall(request(url).post(body).tag(tag).build());
     }
 
     public static Call newCall(OkHttpClient client, String url, RequestBody body) {
-        return client.newCall(new Request.Builder().url(url).post(body).build());
+        return client.newCall(request(url).post(body).build());
     }
 
     public static void cancel(String tag) {
@@ -159,6 +169,22 @@ public class OkHttp {
         FormBody.Builder body = new FormBody.Builder();
         if (params != null) for (Map.Entry<String, String> entry : params.entrySet()) body.add(entry.getKey(), entry.getValue());
         return body.build();
+    }
+
+    /** 逐个加头，不覆盖 request() 已加的 Authorization。 */
+    private static Request.Builder withHeaders(Request.Builder builder, Map<String, String> headers) {
+        if (headers != null) {
+            for (Map.Entry<String, String> entry : headers.entrySet()) {
+                if (entry.getKey() != null && entry.getValue() != null
+                        && !"Authorization".equalsIgnoreCase(entry.getKey())) {
+                    builder.header(entry.getKey(), entry.getValue());
+                } else if (entry.getKey() != null && entry.getValue() != null
+                        && builder.build().header("Authorization") == null) {
+                    builder.header(entry.getKey(), entry.getValue());
+                }
+            }
+        }
+        return builder;
     }
 
     private static Headers headers(Map<String, String> headers) {
@@ -190,7 +216,7 @@ public class OkHttp {
     };
 
     private static HttpUrl buildUrl(String url, ArrayMap<String, String> params) {
-        HttpUrl.Builder builder = HttpUrl.parse(url).newBuilder();
+        HttpUrl.Builder builder = HttpUrl.parse(AuthHttpUrl.parse(url).cleanUrl).newBuilder();
         if (params != null) for (Map.Entry<String, String> entry : params.entrySet()) builder.addQueryParameter(entry.getKey(), entry.getValue());
         return builder.build();
     }

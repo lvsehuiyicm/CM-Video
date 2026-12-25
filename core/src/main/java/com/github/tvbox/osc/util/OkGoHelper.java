@@ -326,6 +326,7 @@ public class OkGoHelper {
 
         //builder.retryOnConnectionFailure(false);
 
+        builder.addInterceptor(AuthHttpUrl.interceptor());
         builder.addInterceptor(loggingInterceptor);
 
         builder.readTimeout(DEFAULT_MILLISECONDS, TimeUnit.MILLISECONDS);
@@ -370,6 +371,7 @@ public class OkGoHelper {
             loggingInterceptor.setColorLevel(Level.OFF);
         }
 
+        builder.addInterceptor(AuthHttpUrl.interceptor());
         builder.addInterceptor(loggingInterceptor);
 
         builder.readTimeout(DEFAULT_MILLISECONDS, TimeUnit.MILLISECONDS);

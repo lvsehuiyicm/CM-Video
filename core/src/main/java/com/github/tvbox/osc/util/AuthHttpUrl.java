@@ -8,6 +8,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import okhttp3.Credentials;
+import okhttp3.Interceptor;
+import okhttp3.Request;
+import okhttp3.Response;
 
 /**
  * 在线接口地址处理：链接里带账号密码（https://账号:密码@主机/路径）时，
@@ -58,6 +61,34 @@ public final class AuthHttpUrl {
             if (slash < 0) return true;
             return path.endsWith("/");
         }
+    }
+
+    /**
+     * 全局拦截器：请求地址里带账号密码时转成 Authorization 头并把账号密码
+     * 从地址里摘掉（日志里也不会出现）。源脚本、ext、jar、模块导入都走
+     * OkHttp/OkGo，挂在默认 client 上一处覆盖全部。
+     */
+    public static Interceptor interceptor() {
+        return chain -> {
+            Request request = chain.request();
+            okhttp3.HttpUrl url = request.url();
+            String username = url.username();
+            if (username == null || username.isEmpty()
+                    || request.header("Authorization") != null) {
+                return chain.proceed(request);
+            }
+            Request.Builder builder = request.newBuilder()
+                    .url(url.newBuilder().username("").password("").build())
+                    .header("Authorization", Credentials.basic(username, url.password()));
+            return chain.proceed(builder.build());
+        };
+    }
+
+    /** 日志脱敏：去掉地址里的账号密码。 */
+    public static String redact(String raw) {
+        if (raw == null) return "";
+        Parsed parsed = parse(raw);
+        return parsed.hasAuth() ? parsed.cleanUrl : raw;
     }
 
     public static Parsed parse(String raw) {

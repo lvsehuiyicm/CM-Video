@@ -384,7 +384,7 @@ public class FileUtils {
             } else if (name.contains("cat.js")) {
                 name = "cat.js";
             }
-            LOG.i("echo-loadModule "+name);
+            LOG.i("echo-loadModule "+AuthHttpUrl.redact(name));
             Matcher m = URL_JOIN.matcher(name);
             if (m.find()) {
                 if (!Hawk.get(HawkConfig.DEBUG_OPEN, false)) {
