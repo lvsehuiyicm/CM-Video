@@ -26,6 +26,8 @@ object LocalScriptSourceStore {
     private const val LEGACY_STORAGE_KEY = "koreplay_local_script_sources"
     private const val FOLDER_KEY = "cmvideo_imported_source_folders"
     private const val FOLDER_ALIAS_KEY = "cmvideo_folder_aliases"
+    /** 已从列表删除的源文件路径：只清列表不删原文件，同步时不再自动加回来；重新导入才恢复。 */
+    private const val EXCLUDED_KEY = "cmvideo_excluded_source_paths"
     private const val CUSTOM_CONFIG_NAME = "自定义站源"
     private val gson = Gson()
 
@@ -167,11 +169,19 @@ object LocalScriptSourceStore {
      * 返回剩余源总数。
      */
     @Synchronized
-    fun removeFolder(folder: File): Int {
+    fun removeFolder(folder: File, deleteFiles: Boolean = false): Int {
         val root = canonicalPathOf(folder).trimEnd(File.separatorChar)
+        if (deleteFiles) {
+            records().filter {
+                it.origin == "folder" && (it.folderPath == folder.absolutePath ||
+                    (it.path.isNotBlank() && canonicalPathOf(File(it.path)).startsWith(root + File.separatorChar)))
+            }.forEach { if (it.path.isNotBlank()) runCatching { File(it.path).delete() } }
+        }
         val remainingFolders = importedFolders().filter { it.absolutePath != folder.absolutePath }
         Hawk.put(FOLDER_KEY, remainingFolders.joinToString("\n") { it.absolutePath })
         renameFolder(folder, "")
+        // 删整个文件夹接口后重新导入应全部回来，清掉该文件夹下的删除记录
+        clearExclusions { it.startsWith(root + File.separatorChar) }
         val kept = records().filterNot {
             it.origin == "folder" && (it.folderPath == folder.absolutePath ||
                 (it.path.isNotBlank() && canonicalPathOf(File(it.path)).startsWith(root + File.separatorChar)))
@@ -188,9 +198,15 @@ object LocalScriptSourceStore {
 
     /** 删除一条源记录，只删记录，永不删原文件。返回剩余源总数，-1=没找到。 */
     @Synchronized
-    fun deleteRecordOnly(id: String): Int {
+    fun deleteRecordOnly(id: String, deleteFile: Boolean = false): Int {
         val current = records()
-        if (current.none { it.id == id }) return -1
+        val target = current.firstOrNull { it.id == id } ?: return -1
+        if (target.path.isNotBlank()) {
+            if (deleteFile) {
+                runCatching { File(target.path).delete() }
+                clearExclusions { it == canonicalPathOf(File(target.path)) }
+            } else excludePath(target.path)
+        }
         val kept = current.filterNot { it.id == id }
         if (kept.isEmpty()) {
             Hawk.put(STORAGE_KEY, "[]"); Hawk.delete(LEGACY_STORAGE_KEY)
@@ -215,9 +231,11 @@ object LocalScriptSourceStore {
         val diskFiles = listReadableScripts(directory)
             ?: return SyncResult(readable = false, total = current.size)
         val managedRoot = canonicalPathOf(directory)
+        val excluded = excludedPaths()
         val byCanonical = LinkedHashMap<String, File>(diskFiles.size)
         for (file in diskFiles) {
-            byCanonical[canonicalPathOf(file)] = file
+            val canonical = canonicalPathOf(file)
+            if (canonical !in excluded) byCanonical[canonical] = file
         }
 
         val kept = mutableListOf<Record>()
@@ -280,6 +298,8 @@ object LocalScriptSourceStore {
         val folders = importedFolders().map { it.absolutePath }.toMutableList()
         if (directory.absolutePath !in folders) folders += directory.absolutePath
         Hawk.put(FOLDER_KEY, folders.joinToString("\n"))
+        val root = canonicalPathOf(directory).trimEnd(File.separatorChar)
+        clearExclusions { it.startsWith(root + File.separatorChar) }
         return syncFolder(directory).added
     }
 
@@ -291,6 +311,7 @@ object LocalScriptSourceStore {
     fun importSingleFile(file: File): Int {
         val ext = extension(file.name) ?: return -1
         if (!file.isFile) return -1
+        clearExclusions { it == canonicalPathOf(file) }
         val current = records().toMutableList()
         val canonical = canonicalPathOf(file)
         val existing = current.indexOfFirst { it.path.isNotBlank() && canonicalPathOf(File(it.path)) == canonical }
@@ -337,8 +358,9 @@ object LocalScriptSourceStore {
                 current[i] = r.copy(origin = "folder", folderPath = directory.absolutePath); reclassified++
             }
         }
+        val excluded = excludedPaths()
         for (file in files) {
-            if (canonicalPathOf(file) in known) continue
+            if (canonicalPathOf(file) in known || canonicalPathOf(file) in excluded) continue
             val ext = extension(file.name) ?: continue
             current += newRecord(file, ext, digest(canonicalPathOf(file)), current, origin = "folder", folderPath = directory.absolutePath)
             added++
@@ -389,6 +411,7 @@ object LocalScriptSourceStore {
                     old?.copy(sourceId = sourceId) ?: newRecord(target, ext, sourceId, merged, origin = "managed")
                 } finally { temp.delete() }
             }.getOrNull() ?: continue
+            if (record.path.isNotBlank()) clearExclusions { it == canonicalPathOf(File(record.path)) }
             val index = merged.indexOfFirst { it.id == record.id }
             if (index >= 0) merged[index] = record else merged.add(record)
             imported++
@@ -458,8 +481,9 @@ object LocalScriptSourceStore {
     fun deleteRecord(id: String, directory: File = managedDirectory()): Boolean {
         val current = records()
         val target = current.firstOrNull { it.id == id } ?: return false
+        // 只清除列表记录，永不删除原文件；记下路径免得同步自动加回来
+        if (target.path.isNotBlank()) excludePath(target.path)
         val merged = current.filterNot { it.id == id }
-        deleteManagedScriptFile(target, merged, directory)
         if (merged.isEmpty()) {
             Hawk.put(STORAGE_KEY, "[]"); Hawk.delete(LEGACY_STORAGE_KEY)
             rebuildAggregate(emptyList(), directory)
@@ -474,6 +498,92 @@ object LocalScriptSourceStore {
     fun deleteRecordByKey(key: String, directory: File = managedDirectory()): Boolean {
         val target = records().firstOrNull { it.key == key } ?: return false
         return deleteRecord(target.id, directory)
+    }
+
+    /** 按 key 删源：只清列表记录，不删原文件。 */
+    @Synchronized
+    fun deleteRecordByKeyOnly(key: String, deleteFile: Boolean = false): Boolean {
+        val target = records().firstOrNull { it.key == key } ?: return false
+        return deleteRecordOnly(target.id, deleteFile) >= 0
+    }
+
+    /** 删除「自定义站源」接口：只清托管/HTTP 记录，不动文件夹和单源，不删原文件。返回剩余源总数。 */
+    @Synchronized
+    fun deleteCustomRecordsOnly(deleteFiles: Boolean = false): Int {
+        val current = records()
+        current.filter { (it.origin == "managed" || it.origin == "http") && it.path.isNotBlank() }
+            .forEach {
+                if (deleteFiles) {
+                    runCatching { File(it.path).delete() }
+                    clearExclusions { p -> p == canonicalPathOf(File(it.path)) }
+                } else excludePath(it.path)
+            }
+        val kept = current.filterNot { it.origin == "managed" || it.origin == "http" }
+        if (kept.isEmpty()) {
+            Hawk.put(STORAGE_KEY, "[]"); Hawk.delete(LEGACY_STORAGE_KEY)
+            rebuildAggregate(emptyList())
+        } else {
+            saveRecords(kept)
+            rebuildAggregate(kept)
+        }
+        return kept.size
+    }
+
+    /** 修改源名字：renameFile=false 只改列表显示名；true 连同源文件一起改名并同步记录路径。 */
+    @Synchronized
+    fun renameRecordByKey(key: String, name: String, renameFile: Boolean = false): Boolean {
+        val clean = name.trim()
+        if (clean.isBlank()) return false
+        val merged = records().toMutableList()
+        val index = merged.indexOfFirst { it.key == key }
+        if (index < 0) return false
+        val record = merged[index]
+        if (renameFile && record.path.isNotBlank()) {
+            val oldFile = File(record.path)
+            if (oldFile.isFile) {
+                val base = clean.replace(Regex("[/\\\\:*?\"<>|]"), "_").trim().trim('.')
+                if (base.isBlank()) return false
+                val ext = oldFile.extension
+                val newFile = File(oldFile.parentFile, if (ext.isBlank()) base else "$base.$ext")
+                if (canonicalPathOf(newFile) != canonicalPathOf(oldFile)) {
+                    if (newFile.exists()) return false
+                    val moved = runCatching {
+                        Files.move(oldFile.toPath(), newFile.toPath())
+                        true
+                    }.getOrDefault(false)
+                    if (!moved) return false
+                    clearExclusions { it == canonicalPathOf(oldFile) || it == canonicalPathOf(newFile) }
+                    merged[index] = record.copy(
+                        name = clean,
+                        path = newFile.absolutePath,
+                        type = extension(newFile.name) ?: record.type,
+                        sourceId = digest(canonicalPathOf(newFile)),
+                    )
+                    saveRecords(merged)
+                    rebuildAggregate(merged)
+                    return true
+                }
+            }
+        }
+        merged[index] = record.copy(name = clean)
+        saveRecords(merged)
+        rebuildAggregate(merged)
+        return true
+    }
+
+    private fun excludedPaths(): Set<String> =
+        (Hawk.get(EXCLUDED_KEY, "") ?: "").split('\n').filter { it.isNotBlank() }.toSet()
+
+    private fun excludePath(path: String) {
+        val paths = excludedPaths().toMutableSet()
+        paths += canonicalPathOf(File(path))
+        Hawk.put(EXCLUDED_KEY, paths.joinToString("\n"))
+    }
+
+    private fun clearExclusions(match: (String) -> Boolean) {
+        val paths = excludedPaths()
+        val kept = paths.filterNot(match)
+        if (kept.size != paths.size) Hawk.put(EXCLUDED_KEY, kept.joinToString("\n"))
     }
 
     fun recordByKey(key: String): Record? = records().firstOrNull { it.key == key }
@@ -549,6 +659,7 @@ object LocalScriptSourceStore {
         // 文件夹登记一并清掉，否则下次同步又把已清除的文件夹源加回来
         Hawk.put(FOLDER_KEY, "")
         Hawk.put(FOLDER_ALIAS_KEY, "")
+        Hawk.put(EXCLUDED_KEY, "")
         managedDirectory().deleteRecursively()
         return changed
     }
@@ -657,15 +768,6 @@ object LocalScriptSourceStore {
             directory.parentFile?.listFiles() != null
         }
         return if (storageReadable) emptyList() else null
-    }
-
-    private fun deleteManagedScriptFile(target: Record, remaining: List<Record>, directory: File) {
-        if (target.path.isBlank()) return
-        val file = File(target.path)
-        val canonical = canonicalPathOf(file)
-        if (!isInside(canonical, canonicalPathOf(directory))) return
-        if (remaining.any { it.path.isNotBlank() && canonicalPathOf(File(it.path)) == canonical }) return
-        runCatching { file.delete() }
     }
 
     private fun canonicalPathOf(file: File): String = runCatching { file.canonicalPath }.getOrElse { file.absolutePath }

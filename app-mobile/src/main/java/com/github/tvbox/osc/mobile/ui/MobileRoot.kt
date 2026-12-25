@@ -906,13 +906,17 @@ fun MobileRoot() {
                                 },
                                 onReorderSites = homeVm::reorderCustomSites,
                                 onPinSite = homeVm::pinCustomSite,
-                                onDeleteSite = { key, onEmptied ->
+                                onDeleteSite = { key, deleteFile, onEmptied ->
                                     activity?.let { act ->
-                                        homeVm.deleteCustomSite(act, key) {
+                                        homeVm.deleteCustomSite(act, key, deleteFile) {
                                             apiVm.refresh()
                                             onEmptied()
                                         }
                                     }
+                                },
+                                onRenameSite = { key, name, renameFile ->
+                                    homeVm.renameCustomSite(key, name, renameFile)
+                                    apiVm.refreshCatalogLines()
                                 },
                                 onPush = { showPush = true },
                                 onSearch = {
@@ -1414,6 +1418,15 @@ fun MobileRoot() {
                     apiVm.apply(line, act) {
                         homeVm.load(act)
                         Toast.makeText(context, "已切换到\"${line.name}\"", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
+            onDelete = { line, deleteFile ->
+                activity?.let { act ->
+                    val wasActive = line.url == activeApiUrl
+                    apiVm.deleteLine(line, act, deleteFile) {
+                        if (wasActive) homeVm.load(act, force = true)
+                        Toast.makeText(context, if (deleteFile) "已删除「${line.name}」和源文件" else "已删除「${line.name}」，原文件未动", Toast.LENGTH_SHORT).show()
                     }
                 }
             },

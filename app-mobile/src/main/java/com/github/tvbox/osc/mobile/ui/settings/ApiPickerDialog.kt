@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.Api
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Api
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -30,6 +31,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.github.tvbox.osc.mobile.data.ApiLine
+import com.github.tvbox.osc.mobile.ui.component.ChoiceOptionsDialog
 
 /** 切换接口弹窗，对应 _ApiConfigSelectorDialog */
 @Composable
@@ -49,11 +55,13 @@ fun ApiPickerDialog(
     onDismiss: () -> Unit,
     onManage: () -> Unit,
     onSwitch: (ApiLine) -> Unit,
+    onDelete: (ApiLine, Boolean) -> Unit = { _, _ -> },
 ) {
     if (com.github.tvbox.osc.mobile.ui.theme.isModernUi()) {
-        com.github.tvbox.osc.mobile.ui.modern.ModernApiSheet(lines, activeUrl, onDismiss, onManage, onSwitch)
+        com.github.tvbox.osc.mobile.ui.modern.ModernApiSheet(lines, activeUrl, onDismiss, onManage, onSwitch, onDelete)
         return
     }
+    var deleting by remember { mutableStateOf<ApiLine?>(null) }
     val scheme = MaterialTheme.colorScheme
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -129,6 +137,7 @@ fun ApiPickerDialog(
                                 name = line.name,
                                 selected = line.url == activeUrl,
                                 onClick = { onSwitch(line) },
+                                onDelete = { deleting = line },
                             )
                         }
                     }
@@ -136,10 +145,19 @@ fun ApiPickerDialog(
             }
         }
     }
+    deleting?.let { line ->
+        ChoiceOptionsDialog(
+            firstLabel = "只删列表接口",
+            secondLabel = "连同源文件一起删",
+            onFirst = { deleting = null; onDelete(line, false) },
+            onSecond = { deleting = null; onDelete(line, true) },
+            onDismiss = { deleting = null },
+        )
+    }
 }
 
 @Composable
-private fun ApiPickerRow(name: String, selected: Boolean, onClick: () -> Unit) {
+private fun ApiPickerRow(name: String, selected: Boolean, onClick: () -> Unit, onDelete: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Row(
         Modifier
@@ -183,5 +201,13 @@ private fun ApiPickerRow(name: String, selected: Boolean, onClick: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+            Icon(
+                Icons.Rounded.DeleteOutline,
+                contentDescription = "删除接口",
+                tint = scheme.error,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }

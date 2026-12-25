@@ -33,11 +33,11 @@ import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -68,9 +68,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
-import com.github.tvbox.osc.mobile.data.LocalScriptSourceStore
 import com.github.tvbox.osc.mobile.data.SiteFilter
 import com.github.tvbox.osc.mobile.data.SiteItem
+import com.github.tvbox.osc.mobile.ui.component.ChoiceOptionsDialog
 import com.github.tvbox.osc.mobile.ui.component.rememberReorderableLazyListState
 import com.github.tvbox.osc.mobile.ui.component.reorderDragHandle
 import com.github.tvbox.osc.mobile.ui.wallpaper.BaseThemeOverlay
@@ -88,7 +88,8 @@ fun SitePickerDialog(
     onPick: (String) -> Unit,
     onReorder: (List<String>) -> Unit = {},
     onPin: (String) -> Unit = {},
-    onDelete: (String) -> Unit = {},
+    onDelete: (String, Boolean) -> Unit = { _, _ -> },
+    onRename: (String, String, Boolean) -> Unit = { _, _, _ -> },
     onDismiss: () -> Unit,
 ) {
     var keyword by remember { mutableStateOf("") }
@@ -96,6 +97,9 @@ fun SitePickerDialog(
     var manageMode by remember(canManage) { mutableStateOf(false) }
     var actionSite by remember { mutableStateOf<SiteItem?>(null) }
     var deletingSite by remember { mutableStateOf<SiteItem?>(null) }
+    var renamingSite by remember { mutableStateOf<SiteItem?>(null) }
+    var renameChoiceSite by remember { mutableStateOf<SiteItem?>(null) }
+    var renameFile by remember { mutableStateOf(false) }
 
     val tags = remember(sites) { SiteFilter.tags(sites) }
     // 标签记忆只在它存在于当前接口时才沿用；换接口后旧标签不在新接口里会过滤出
@@ -106,7 +110,6 @@ fun SitePickerDialog(
     }
     val shown = remember(sites, tag, keyword) { SiteFilter.apply(sites, tag, keyword) }
     val canDrag = manageMode && keyword.isBlank() && tag.isEmpty()
-    val firstSiteKey = sites.firstOrNull()?.key.orEmpty()
 
     BaseThemeOverlay {
         val scheme = MaterialTheme.colorScheme
@@ -255,9 +258,9 @@ fun SitePickerDialog(
                         ) {
                             Text(
                                 text = if (canDrag) {
-                                    "按住右侧手柄拖动排序，点图标置顶或删除"
+                                    "按住右侧手柄拖动排序，点铅笔改名字，点垃圾桶删除"
                                 } else {
-                                    "筛选中暂不支持拖动，仍可置顶或删除"
+                                    "筛选中暂不支持拖动，仍可改名字或删除"
                                 },
                                 fontSize = 11.5.sp,
                                 color = scheme.onSurfaceVariant,
@@ -281,7 +284,7 @@ fun SitePickerDialog(
                     } else if (canManage && shown.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "长按站源可快捷置顶或删除，点右上角进入排序管理",
+                            text = "长按站源可改名字或删除，点右上角进入排序管理",
                             fontSize = 11.sp,
                             color = scheme.onSurfaceVariant.copy(alpha = 0.8f),
                             modifier = Modifier.padding(horizontal = 2.dp),
@@ -301,10 +304,9 @@ fun SitePickerDialog(
                         manageMode -> ManageableSiteList(
                             sites = shown,
                             activeKey = activeKey,
-                            firstSiteKey = firstSiteKey,
                             canDrag = canDrag,
                             onReorder = onReorder,
-                            onPin = onPin,
+                            onRequestRename = { renameChoiceSite = it },
                             onRequestDelete = { deletingSite = it },
                         )
 
@@ -329,7 +331,6 @@ fun SitePickerDialog(
         }
 
         actionSite?.let { site ->
-            val isFirst = site.key == firstSiteKey
             AlertDialog(
                 onDismissRequest = { actionSite = null },
                 containerColor = scheme.surface,
@@ -345,17 +346,15 @@ fun SitePickerDialog(
                 },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        if (!isFirst) {
-                            SiteQuickActionRow(
-                                icon = Icons.Rounded.VerticalAlignTop,
-                                label = "置顶到首位",
-                                tint = scheme.primary,
-                                onClick = {
-                                    actionSite = null
-                                    onPin(site.key)
-                                },
-                            )
-                        }
+                        SiteQuickActionRow(
+                            icon = Icons.Rounded.Edit,
+                            label = "修改源名字",
+                            tint = scheme.primary,
+                            onClick = {
+                                actionSite = null
+                                renameChoiceSite = site
+                            },
+                        )
                         SiteQuickActionRow(
                             icon = Icons.Rounded.Tune,
                             label = "进入排序与管理",
@@ -390,38 +389,62 @@ fun SitePickerDialog(
             )
         }
 
-        deletingSite?.let { target ->
-            val isLocalScript = remember(target.key) { LocalScriptSourceStore.isLocalScriptByKey(target.key) }
-            val isActive = target.key == activeKey
-            val detail = buildString {
-                append("确定删除「${target.name}」吗？")
-                if (isLocalScript) {
-                    append("\n本地托管的脚本文件也会一并移除，此操作不可恢复。")
-                } else {
-                    append("\n此操作不可恢复。")
-                }
-                if (isActive && sites.size > 1) {
-                    append("\n删除当前站源后，将自动切换到相邻站源。")
-                }
-            }
+        renameChoiceSite?.let { target ->
+            ChoiceOptionsDialog(
+                firstLabel = "只改列表名字",
+                secondLabel = "连同源文件一起改",
+                onFirst = { renameChoiceSite = null; renameFile = false; renamingSite = target },
+                onSecond = { renameChoiceSite = null; renameFile = true; renamingSite = target },
+                onDismiss = { renameChoiceSite = null },
+            )
+        }
+
+        renamingSite?.let { target ->
+            var name by remember(target.key) { mutableStateOf(target.name) }
             AlertDialog(
-                onDismissRequest = { deletingSite = null },
+                onDismissRequest = { renamingSite = null },
                 containerColor = scheme.surface,
-                title = { Text("删除自定义站源", color = scheme.onSurface) },
-                text = { Text(detail, color = scheme.onSurfaceVariant, fontSize = 13.5.sp) },
+                title = { Text("修改源名字", color = scheme.onSurface) },
+                text = {
+                    TextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        singleLine = true,
+                        placeholder = { Text("源名字", color = scheme.onSurfaceVariant) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = scheme.surfaceVariant,
+                            unfocusedContainerColor = scheme.surfaceVariant,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            cursorColor = scheme.primary,
+                            focusedTextColor = scheme.onSurface,
+                            unfocusedTextColor = scheme.onSurface,
+                        ),
+                    )
+                },
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            deletingSite = null
-                            onDelete(target.key)
+                            val clean = name.trim()
+                            renamingSite = null
+                            if (clean.isNotBlank()) onRename(target.key, clean, renameFile)
                         },
-                    ) {
-                        Text("删除", color = scheme.error)
-                    }
+                    ) { Text("保存") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { deletingSite = null }) { Text("取消") }
+                    TextButton(onClick = { renamingSite = null }) { Text("取消") }
                 },
+            )
+        }
+
+        deletingSite?.let { target ->
+            ChoiceOptionsDialog(
+                firstLabel = "只删列表源",
+                secondLabel = "连同源文件一起删",
+                onFirst = { deletingSite = null; onDelete(target.key, false) },
+                onSecond = { deletingSite = null; onDelete(target.key, true) },
+                onDismiss = { deletingSite = null },
             )
         }
     }
@@ -614,10 +637,9 @@ private fun SiteGrid(
 private fun ManageableSiteList(
     sites: List<SiteItem>,
     activeKey: String,
-    firstSiteKey: String,
     canDrag: Boolean,
     onReorder: (List<String>) -> Unit,
-    onPin: (String) -> Unit,
+    onRequestRename: (SiteItem) -> Unit,
     onRequestDelete: (SiteItem) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -641,7 +663,6 @@ private fun ManageableSiteList(
         items(reorderState.workingItems, key = { it.key }) { site ->
             val selected = site.key == activeKey
             val dragging = reorderState.isDragging(site.key)
-            val isFirst = site.key == firstSiteKey
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -702,14 +723,13 @@ private fun ManageableSiteList(
                     }
                 }
                 IconButton(
-                    onClick = { onPin(site.key) },
-                    enabled = !isFirst,
+                    onClick = { onRequestRename(site) },
                     modifier = Modifier.size(34.dp),
                 ) {
                     Icon(
-                        Icons.Rounded.VerticalAlignTop,
-                        contentDescription = "置顶",
-                        tint = if (isFirst) scheme.outline.copy(alpha = 0.35f) else scheme.primary,
+                        Icons.Rounded.Edit,
+                        contentDescription = "修改源名字",
+                        tint = scheme.primary,
                         modifier = Modifier.size(18.dp),
                     )
                 }

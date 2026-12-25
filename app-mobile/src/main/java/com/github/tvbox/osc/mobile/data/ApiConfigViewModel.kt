@@ -8,6 +8,7 @@ import com.github.tvbox.osc.api.ApiConfig
 import com.github.tvbox.osc.mobile.data.live.LiveConfigStore
 import com.github.tvbox.osc.mobile.node.NodeJsApiStore
 import com.github.tvbox.osc.mobile.node.NodeJsSpiderService
+import com.github.tvbox.osc.mobile.ui.local.LocalConfig
 import com.github.tvbox.osc.util.HawkConfig
 import com.github.tvbox.osc.util.HistoryHelper
 import com.orhanobut.hawk.Hawk
@@ -202,17 +203,17 @@ class ApiConfigViewModel : ViewModel() {
     }
 
     /** 删除一个文件夹接口，只删登记和源记录，不动原文件夹。 */
-    fun removeFolderInterface(activity: Activity, folder: java.io.File, onDone: () -> Unit = {}) {
+    fun removeFolderInterface(activity: Activity, folder: java.io.File, deleteFiles: Boolean = false, onDone: () -> Unit = {}) {
         viewModelScope.launch {
-            val remaining = withContext(Dispatchers.IO) { LocalScriptSourceStore.removeFolder(folder) }
+            val remaining = withContext(Dispatchers.IO) { LocalScriptSourceStore.removeFolder(folder, deleteFiles) }
             afterAggregateShrink(activity, remaining, onDone)
         }
     }
 
     /** 删除一条单源，只删记录，不动原文件。 */
-    fun deleteSingleRecord(activity: Activity, id: String, onDone: (Boolean) -> Unit = {}) {
+    fun deleteSingleRecord(activity: Activity, id: String, deleteFile: Boolean = false, onDone: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
-            val remaining = withContext(Dispatchers.IO) { LocalScriptSourceStore.deleteRecordOnly(id) }
+            val remaining = withContext(Dispatchers.IO) { LocalScriptSourceStore.deleteRecordOnly(id, deleteFile) }
             if (remaining < 0) {
                 onDone(false)
                 return@launch
@@ -295,10 +296,11 @@ class ApiConfigViewModel : ViewModel() {
     fun deleteCustomSource(
         activity: Activity,
         id: String,
+        deleteFile: Boolean = false,
         onDone: (Boolean) -> Unit = {},
     ) {
         viewModelScope.launch {
-            val deleted = withContext(Dispatchers.IO) { LocalScriptSourceStore.deleteRecord(id) }
+            val deleted = withContext(Dispatchers.IO) { LocalScriptSourceStore.deleteRecordOnly(id, deleteFile) >= 0 }
             if (!deleted) {
                 onDone(false)
                 return@launch
@@ -450,7 +452,57 @@ class ApiConfigViewModel : ViewModel() {
         activate(activity, line.url, onDone)
     }
 
-    fun remove(line: ApiLine, activity: Activity, onDone: () -> Unit) {
+    /** 源改名后让单源接口线名字跟着变。 */
+    fun refreshCatalogLines() {
+        ensureCustomSourceLine(preservePosition = true)
+        refresh()
+    }
+
+    /**
+     * 从切换接口列表删除一条接口：只清除列表记录，永不删除原文件。
+     * 文件夹/单源/自定义站源删的是登记记录（同步不会再加回来），
+     * 在线/本地包删的是接口线本身。删的是当前接口就切到下一条。
+     */
+    fun deleteLine(line: ApiLine, activity: Activity, deleteFile: Boolean = false, onDone: () -> Unit = {}) {
+        val url = line.url
+        when {
+            url.contains("/folder-") -> {
+                val folder = LocalScriptSourceStore.importedFolders()
+                    .firstOrNull { LocalScriptSourceStore.folderApi(it) == url }
+                if (folder != null) removeFolderInterface(activity, folder, deleteFile, onDone)
+                else remove(line, activity, deleteFile, onDone)
+            }
+            url.contains("/single-") -> {
+                val id = url.substringAfterLast("/single-").removeSuffix(".json")
+                deleteSingleRecord(activity, id, deleteFile) { ok ->
+                    if (!ok) remove(line, activity, deleteFile, onDone) else onDone()
+                }
+            }
+            LocalScriptSourceStore.isCatalog(url) -> {
+                // 自定义站源聚合：只清托管/HTTP 记录，文件夹和单源不动
+                val wasActive = url == _activeUrl.value
+                viewModelScope.launch {
+                    withContext(Dispatchers.IO) { LocalScriptSourceStore.deleteCustomRecordsOnly(deleteFile) }
+                    ensureCustomSourceLine(preservePosition = true)
+                    if (!wasActive) {
+                        refresh(); onDone(); return@launch
+                    }
+                    val next = readLines().firstOrNull()?.let { HistoryHelper.getApiLineUrl(it) }
+                    if (next.isNullOrBlank()) {
+                        Hawk.put(HawkConfig.API_URL, "")
+                        ApiConfig.get().clearNodeSites()
+                        refresh(); onDone()
+                    } else activate(activity, next, onDone)
+                }
+            }
+            else -> remove(line, activity, deleteFile, onDone)
+        }
+    }
+
+    fun remove(line: ApiLine, activity: Activity, deleteFile: Boolean = false, onDone: () -> Unit) {
+        if (deleteFile && !LocalScriptSourceStore.isCatalog(line.url)) {
+            runCatching { LocalConfig.fromApi(line.url)?.takeIf { it.isFile }?.delete() }
+        }
         setKindTag(line.url, null)
         val remaining = mutableListOf<String>()
         writeLines { list ->

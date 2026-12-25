@@ -9,10 +9,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.github.tvbox.osc.mobile.data.ApiLine
+import com.github.tvbox.osc.mobile.ui.component.ChoiceOptionsDialog
 
 /** 切换接口：分组列表，当前接口打勾，副标题是域名；右上角进接口管理 */
 @Composable
@@ -22,7 +27,9 @@ fun ModernApiSheet(
     onDismiss: () -> Unit,
     onManage: () -> Unit,
     onSwitch: (ApiLine) -> Unit,
+    onDelete: (ApiLine, Boolean) -> Unit = { _, _ -> },
 ) {
+    var deleting by remember { mutableStateOf<ApiLine?>(null) }
     ModernSheet(
         onDismiss = onDismiss,
         title = "切换接口",
@@ -61,10 +68,30 @@ fun ModernApiSheet(
                         titleColor = if (selected) palette.accent else null,
                         divider = index != lines.lastIndex,
                         onClick = { onSwitch(line) },
+                        trailing = {
+                            ModernIconButton(
+                                icon = ModernIcons.Trash,
+                                contentDescription = "删除接口",
+                                onClick = { deleting = line },
+                                filled = false,
+                                size = 34.dp,
+                                iconSize = 17.dp,
+                                tint = androidx.compose.ui.graphics.Color(0xFFFF3B30),
+                            )
+                        },
                     )
                 }
             }
         }
+    }
+    deleting?.let { line ->
+        ChoiceOptionsDialog(
+            firstLabel = "只删列表接口",
+            secondLabel = "连同源文件一起删",
+            onFirst = { deleting = null; onDelete(line, false) },
+            onSecond = { deleting = null; onDelete(line, true) },
+            onDismiss = { deleting = null },
+        )
     }
 }
 

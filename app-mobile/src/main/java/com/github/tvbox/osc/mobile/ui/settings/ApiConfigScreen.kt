@@ -101,6 +101,7 @@ import com.github.tvbox.osc.mobile.data.ApiStatus
 import kotlin.math.roundToInt
 import com.github.tvbox.osc.mobile.node.NodeJsApiStore
 import com.github.tvbox.osc.mobile.data.LocalScriptSourceStore
+import com.github.tvbox.osc.mobile.ui.component.ChoiceOptionsDialog
 import com.github.tvbox.osc.mobile.ui.component.rememberReorderableLazyListState
 import com.github.tvbox.osc.mobile.ui.component.reorderDragHandle
 import com.github.tvbox.osc.mobile.ui.local.LocalConfig
@@ -636,8 +637,8 @@ fun ApiConfigScreen(
                     done(ok)
                 }
             },
-            onDelete = { record, done ->
-                vm.deleteCustomSource(activity, record.id) { ok ->
+            onDelete = { record, deleteFile, done ->
+                vm.deleteCustomSource(activity, record.id, deleteFile) { ok ->
                     if (ok) onApplied()
                     done(ok)
                 }
@@ -706,29 +707,25 @@ fun ApiConfigScreen(
 
     deleting?.let { line ->
         BaseThemeOverlay {
-        val scheme = MaterialTheme.colorScheme
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            containerColor = scheme.surface,
-            title = { Text("删除接口", color = scheme.onSurface) },
-            text = { Text("确定要删除接口\"${line.name}\"吗？只删接口记录，不删原文件。", color = scheme.onSurfaceVariant) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        deleting = null
-                        vm.remove(line, activity) {
-                            onApplied()
-                            Toast.makeText(context, "已删除接口", Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                ) {
-                    Text("删除", color = scheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleting = null }) { Text("取消") }
-            },
-        )
+            ChoiceOptionsDialog(
+                firstLabel = "只删列表接口",
+                secondLabel = "连同源文件一起删",
+                onFirst = {
+                    deleting = null
+                    vm.remove(line, activity, false) {
+                        onApplied()
+                        Toast.makeText(context, "已删除接口，原文件未动", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onSecond = {
+                    deleting = null
+                    vm.remove(line, activity, true) {
+                        onApplied()
+                        Toast.makeText(context, "已删除接口和源文件", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onDismiss = { deleting = null },
+            )
         }
     }
 
@@ -814,62 +811,50 @@ fun ApiConfigScreen(
 
     deletingFolder?.let { folder ->
         BaseThemeOverlay {
-            val dialogScheme = MaterialTheme.colorScheme
-            AlertDialog(
-                onDismissRequest = { deletingFolder = null },
-                containerColor = dialogScheme.surface,
-                title = { Text("删除文件夹接口", color = dialogScheme.onSurface) },
-                text = {
-                    Text(
-                        "确定要删除文件夹接口\"${LocalScriptSourceStore.folderDisplayName(folder)}\"吗？只删接口记录，原文件夹和原文件不动。",
-                        color = dialogScheme.onSurfaceVariant,
-                    )
+            ChoiceOptionsDialog(
+                firstLabel = "只删列表接口",
+                secondLabel = "连同源文件一起删",
+                onFirst = {
+                    deletingFolder = null
+                    vm.removeFolderInterface(activity, folder, false) {
+                        localRevision++
+                        onApplied()
+                        Toast.makeText(context, "已删除接口，原文件还在", Toast.LENGTH_SHORT).show()
+                    }
                 },
-                confirmButton = {
-                    TextButton(onClick = {
-                        deletingFolder = null
-                        vm.removeFolderInterface(activity, folder) {
-                            localRevision++
-                            onApplied()
-                            Toast.makeText(context, "已删除接口，原文件还在", Toast.LENGTH_SHORT).show()
-                        }
-                    }) { Text("删除", color = dialogScheme.error) }
+                onSecond = {
+                    deletingFolder = null
+                    vm.removeFolderInterface(activity, folder, true) {
+                        localRevision++
+                        onApplied()
+                        Toast.makeText(context, "已删除接口和源文件", Toast.LENGTH_SHORT).show()
+                    }
                 },
-                dismissButton = {
-                    TextButton(onClick = { deletingFolder = null }) { Text("取消") }
-                },
+                onDismiss = { deletingFolder = null },
             )
         }
     }
 
     deletingRecord?.let { record ->
         BaseThemeOverlay {
-            val dialogScheme = MaterialTheme.colorScheme
-            AlertDialog(
-                onDismissRequest = { deletingRecord = null },
-                containerColor = dialogScheme.surface,
-                title = { Text("删除单源接口", color = dialogScheme.onSurface) },
-                text = {
-                    Text(
-                        "确定要删除单源\"${record.name}\"吗？只删接口记录，原文件不动。",
-                        color = dialogScheme.onSurfaceVariant,
-                    )
+            ChoiceOptionsDialog(
+                firstLabel = "只删列表接口",
+                secondLabel = "连同源文件一起删",
+                onFirst = {
+                    deletingRecord = null
+                    vm.deleteSingleRecord(activity, record.id, false) { ok ->
+                        if (ok) { localRevision++; onApplied() }
+                        Toast.makeText(context, if (ok) "已删除接口，原文件还在" else "删除失败", Toast.LENGTH_SHORT).show()
+                    }
                 },
-                confirmButton = {
-                    TextButton(onClick = {
-                        deletingRecord = null
-                        vm.deleteSingleRecord(activity, record.id) { ok ->
-                            if (ok) {
-                                localRevision++
-                                onApplied()
-                            }
-                            Toast.makeText(context, if (ok) "已删除接口，原文件还在" else "删除失败", Toast.LENGTH_SHORT).show()
-                        }
-                    }) { Text("删除", color = dialogScheme.error) }
+                onSecond = {
+                    deletingRecord = null
+                    vm.deleteSingleRecord(activity, record.id, true) { ok ->
+                        if (ok) { localRevision++; onApplied() }
+                        Toast.makeText(context, if (ok) "已删除接口和源文件" else "删除失败", Toast.LENGTH_SHORT).show()
+                    }
                 },
-                dismissButton = {
-                    TextButton(onClick = { deletingRecord = null }) { Text("取消") }
-                },
+                onDismiss = { deletingRecord = null },
             )
         }
     }
@@ -1388,7 +1373,7 @@ private fun CustomSourcesManagerDialog(
     onDismiss: () -> Unit,
     onRefresh: (Boolean, (LocalScriptSourceStore.SyncResult) -> Unit) -> Unit,
     onUpdate: (LocalScriptSourceStore.Record, (Boolean) -> Unit) -> Unit,
-    onDelete: (LocalScriptSourceStore.Record, (Boolean) -> Unit) -> Unit,
+    onDelete: (LocalScriptSourceStore.Record, Boolean, (Boolean) -> Unit) -> Unit,
     onReorder: (List<String>, (Boolean) -> Unit) -> Unit,
 ) {
     var records by remember { mutableStateOf(LocalScriptSourceStore.records()) }
@@ -1558,23 +1543,28 @@ private fun CustomSourcesManagerDialog(
         }
 
         deleting?.let { record ->
-            AlertDialog(
-                onDismissRequest = { deleting = null },
-                containerColor = scheme.surface,
-                title = { Text("删除自定义站源", color = scheme.onSurface) },
-                text = { Text("确定删除“${record.name}”吗？", color = scheme.onSurfaceVariant) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        onDelete(record) { ok ->
-                            deleting = null
-                            if (ok) {
-                                records = LocalScriptSourceStore.records()
-                                Toast.makeText(context, "已删除自定义站源", Toast.LENGTH_SHORT).show()
-                            }
+            ChoiceOptionsDialog(
+                firstLabel = "只删列表源",
+                secondLabel = "连同源文件一起删",
+                onFirst = {
+                    onDelete(record, false) { ok ->
+                        deleting = null
+                        if (ok) {
+                            records = LocalScriptSourceStore.records()
+                            Toast.makeText(context, "已删除自定义站源，原文件未动", Toast.LENGTH_SHORT).show()
                         }
-                    }) { Text("删除", color = scheme.error) }
+                    }
                 },
-                dismissButton = { TextButton(onClick = { deleting = null }) { Text("取消") } },
+                onSecond = {
+                    onDelete(record, true) { ok ->
+                        deleting = null
+                        if (ok) {
+                            records = LocalScriptSourceStore.records()
+                            Toast.makeText(context, "已删除自定义站源和源文件", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                },
+                onDismiss = { deleting = null },
             )
         }
     }

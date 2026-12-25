@@ -50,9 +50,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import com.github.tvbox.osc.mobile.data.CategoryItem
-import com.github.tvbox.osc.mobile.data.LocalScriptSourceStore
 import com.github.tvbox.osc.mobile.data.SiteFilter
 import com.github.tvbox.osc.mobile.data.SiteItem
+import com.github.tvbox.osc.mobile.ui.component.ChoiceOptionsDialog
 import com.github.tvbox.osc.mobile.ui.component.rememberReorderableLazyListState
 import com.github.tvbox.osc.mobile.ui.component.reorderDragHandle
 import com.github.tvbox.osc.mobile.ui.wallpaper.BaseThemeOverlay
@@ -71,7 +71,8 @@ internal fun ModernSiteSheet(
     onPick: (String) -> Unit,
     onReorder: (List<String>) -> Unit = {},
     onPin: (String) -> Unit = {},
-    onDelete: (String) -> Unit = {},
+    onDelete: (String, Boolean) -> Unit = { _, _ -> },
+    onRename: (String, String, Boolean) -> Unit = { _, _, _ -> },
     onDismiss: () -> Unit,
 ) {
     var keyword by remember { mutableStateOf("") }
@@ -79,6 +80,9 @@ internal fun ModernSiteSheet(
     var manageMode by remember(canManage) { mutableStateOf(false) }
     var actionSite by remember { mutableStateOf<SiteItem?>(null) }
     var deletingSite by remember { mutableStateOf<SiteItem?>(null) }
+    var renamingSite by remember { mutableStateOf<SiteItem?>(null) }
+    var renameChoiceSite by remember { mutableStateOf<SiteItem?>(null) }
+    var renameFile by remember { mutableStateOf(false) }
 
     val tags = remember(sites) { SiteFilter.tags(sites) }
     // 旧接口记下的标签在新接口里不存在时回退「全部」，免得过滤成空白
@@ -88,16 +92,15 @@ internal fun ModernSiteSheet(
     }
     val shown = remember(sites, tag, keyword) { SiteFilter.apply(sites, tag, keyword) }
     val canDrag = manageMode && keyword.isBlank() && tag.isEmpty()
-    val firstSiteKey = sites.firstOrNull()?.key.orEmpty()
     val listHeight = com.github.tvbox.osc.mobile.ui.adaptive.adaptiveSheetHeight(0.58f, 0.62f)
 
     ModernSheet(
         onDismiss = onDismiss,
         title = if (manageMode) "管理自定义站源" else "选择站源",
         subtitle = when {
-            manageMode && canDrag -> "按住右侧手柄拖动排序，点图标置顶或删除"
-            manageMode -> "筛选中暂不支持拖动，仍可置顶或删除"
-            canManage -> "共 ${sites.size} 个 · 长按可置顶或删除"
+            manageMode && canDrag -> "按住右侧手柄拖动排序，点铅笔改名字，点垃圾桶删除"
+            manageMode -> "筛选中暂不支持拖动，仍可改名字或删除"
+            canManage -> "共 ${sites.size} 个 · 长按可改名字或删除"
             else -> "共 ${sites.size} 个"
         },
         actions = {
@@ -189,10 +192,9 @@ internal fun ModernSiteSheet(
                 manageMode -> ManageableModernSiteList(
                     sites = shown,
                     activeKey = activeKey,
-                    firstSiteKey = firstSiteKey,
                     canDrag = canDrag,
                     onReorder = onReorder,
-                    onPin = onPin,
+                    onRequestRename = { renameChoiceSite = it },
                     onRequestDelete = { deletingSite = it },
                 )
 
@@ -216,13 +218,11 @@ internal fun ModernSiteSheet(
     }
 
     actionSite?.let { site ->
-        val isFirst = site.key == firstSiteKey
         ModernSiteActionDialog(
             siteName = site.name,
-            canPin = !isFirst,
-            onPin = {
+            onRename = {
                 actionSite = null
-                onPin(site.key)
+                renameChoiceSite = site
             },
             onEnterManage = {
                 actionSite = null
@@ -239,31 +239,62 @@ internal fun ModernSiteSheet(
         )
     }
 
-    deletingSite?.let { target ->
-        val isLocalScript = remember(target.key) { LocalScriptSourceStore.isLocalScriptByKey(target.key) }
-        val isActive = target.key == activeKey
-        val message = buildString {
-            append("确定删除「${target.name}」吗？")
-            if (isLocalScript) {
-                append("\n本地托管的脚本文件也会一并移除，此操作不可恢复。")
-            } else {
-                append("\n此操作不可恢复。")
-            }
-            if (isActive && sites.size > 1) {
-                append("\n删除当前站源后，将自动切换到相邻站源。")
+    renameChoiceSite?.let { target ->
+        ChoiceOptionsDialog(
+            firstLabel = "只改列表名字",
+            secondLabel = "连同源文件一起改",
+            onFirst = { renameChoiceSite = null; renameFile = false; renamingSite = target },
+            onSecond = { renameChoiceSite = null; renameFile = true; renamingSite = target },
+            onDismiss = { renameChoiceSite = null },
+        )
+    }
+
+    renamingSite?.let { target ->
+        var name by remember(target.key) { mutableStateOf(target.name) }
+        val palette = modernPalette()
+        Dialog(onDismissRequest = { renamingSite = null }) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(18.dp),
+            ) {
+                Text("修改源名字", color = palette.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(12.dp))
+                ModernSearchField(name, { name = it }, "源名字", Modifier.fillMaxWidth())
+                Spacer(Modifier.height(14.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Box(
+                        Modifier.height(38.dp).rowClick { renamingSite = null }.padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("取消", color = palette.secondary, fontSize = 14.sp) }
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier
+                            .height(38.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(palette.accent)
+                            .rowClick {
+                                val clean = name.trim()
+                                renamingSite = null
+                                if (clean.isNotBlank()) onRename(target.key, clean, renameFile)
+                            }
+                            .padding(horizontal = 18.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("保存", color = palette.onAccent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                }
             }
         }
-        ModernAlert(
-            title = "删除自定义站源",
-            message = message,
-            confirmLabel = "删除",
-            dismissLabel = "取消",
-            destructive = true,
+    }
+
+    deletingSite?.let { target ->
+        ChoiceOptionsDialog(
+            firstLabel = "只删列表源",
+            secondLabel = "连同源文件一起删",
+            onFirst = { deletingSite = null; onDelete(target.key, false) },
+            onSecond = { deletingSite = null; onDelete(target.key, true) },
             onDismiss = { deletingSite = null },
-            onConfirm = {
-                deletingSite = null
-                onDelete(target.key)
-            },
         )
     }
 }
@@ -271,8 +302,7 @@ internal fun ModernSiteSheet(
 @Composable
 private fun ModernSiteActionDialog(
     siteName: String,
-    canPin: Boolean,
-    onPin: () -> Unit,
+    onRename: () -> Unit,
     onEnterManage: () -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
@@ -296,10 +326,8 @@ private fun ModernSiteActionDialog(
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
                 )
                 Hairline()
-                if (canPin) {
-                    ModernActionRow(ModernIcons.PinTop, "置顶到首位", palette.accent, onPin)
-                    Hairline(start = 46.dp)
-                }
+                ModernActionRow(ModernIcons.Pencil, "修改源名字", palette.accent, onRename)
+                Hairline(start = 46.dp)
                 ModernActionRow(ModernIcons.Sort, "进入排序与管理", palette.label, onEnterManage)
                 Hairline(start = 46.dp)
                 ModernActionRow(ModernIcons.Trash, "删除该站源", DestructiveRed, onDelete)
@@ -463,10 +491,9 @@ private fun SiteGrid(
 private fun ManageableModernSiteList(
     sites: List<SiteItem>,
     activeKey: String,
-    firstSiteKey: String,
     canDrag: Boolean,
     onReorder: (List<String>) -> Unit,
-    onPin: (String) -> Unit,
+    onRequestRename: (SiteItem) -> Unit,
     onRequestDelete: (SiteItem) -> Unit,
 ) {
     val palette = modernPalette()
@@ -490,7 +517,6 @@ private fun ManageableModernSiteList(
         listItems(reorderState.workingItems, key = { it.key }) { site ->
             val selected = site.key == activeKey
             val dragging = reorderState.isDragging(site.key)
-            val isFirst = site.key == firstSiteKey
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -546,10 +572,9 @@ private fun ManageableModernSiteList(
                     }
                 }
                 ModernIconButton(
-                    icon = ModernIcons.PinTop,
-                    contentDescription = "置顶",
-                    onClick = { onPin(site.key) },
-                    enabled = !isFirst,
+                    icon = ModernIcons.Pencil,
+                    contentDescription = "修改源名字",
+                    onClick = { onRequestRename(site) },
                     filled = false,
                     size = 34.dp,
                     iconSize = 17.dp,

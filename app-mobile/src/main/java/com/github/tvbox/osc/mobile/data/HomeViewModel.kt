@@ -344,8 +344,28 @@ class HomeViewModel : ViewModel() {
         if (name.isNotBlank()) _actionMessage.value = "已置顶「$name」"
     }
 
-    /** 仅自定义站源：删除指定站源及托管脚本；删掉当前源自动切到相邻源，删空自动切往其他接口。 */
-    fun deleteCustomSite(activity: Activity, key: String, onEmptied: () -> Unit = {}) {
+    /** 修改源名字：只改显示名，不动原文件。 */
+    fun renameCustomSite(key: String, name: String, renameFile: Boolean = false) {
+        val clean = name.trim()
+        if (!canManageCustomSites() || key.isBlank() || clean.isBlank()) return
+        viewModelScope.launch {
+            val ok = customSitePersistMutex.withLock {
+                withContext(Dispatchers.IO) { LocalScriptSourceStore.renameRecordByKey(key, clean, renameFile) }
+            }
+            if (!ok) { _actionMessage.value = "改名失败，同名源文件可能已存在"; return@launch }
+            ApiConfig.get().getSource(key)?.name = clean
+            _state.update {
+                it.copy(
+                    sites = sitesOf(),
+                    sourceName = if (it.sourceKey == key) clean else it.sourceName,
+                )
+            }
+            _actionMessage.value = "已改名为「$clean」"
+        }
+    }
+
+    /** 仅自定义站源：删除指定站源，只清列表不删原文件；删掉当前源自动切到相邻源，删空自动切往其他接口。 */
+    fun deleteCustomSite(activity: Activity, key: String, deleteFile: Boolean = false, onEmptied: () -> Unit = {}) {
         if (!canManageCustomSites() || key.isBlank()) return
         val currentSites = _state.value.sites
         val removedIndex = currentSites.indexOfFirst { it.key == key }
@@ -361,18 +381,15 @@ class HomeViewModel : ViewModel() {
         }
 
         viewModelScope.launch {
-            val (deleted, remainingCount) = customSitePersistMutex.withLock {
-                withContext(Dispatchers.IO) {
-                    val ok = LocalScriptSourceStore.deleteRecordByKey(key)
-                    ok to LocalScriptSourceStore.records().size
-                }
+            val deleted = customSitePersistMutex.withLock {
+                withContext(Dispatchers.IO) { LocalScriptSourceStore.deleteRecordByKeyOnly(key, deleteFile) }
             }
             if (!deleted) return@launch
 
-            if (remainingCount == 0) {
-                val aggregateUrl = LocalScriptSourceStore.aggregateApi()
+            if (currentSites.size <= 1) {
+                val currentUrl = Hawk.get(HawkConfig.API_URL, "")
                 val remainingLines = Hawk.get(HawkConfig.API_LINE_LIST, ArrayList<String>())
-                    .filter { it.isNotBlank() && HistoryHelper.getApiLineUrl(it) != aggregateUrl }
+                    .filter { it.isNotBlank() && HistoryHelper.getApiLineUrl(it) != currentUrl }
                 Hawk.put(HawkConfig.API_LINE_LIST, ArrayList(remainingLines))
                 ApiConfig.get().clearAllSources()
                 onEmptied()
@@ -397,7 +414,7 @@ class HomeViewModel : ViewModel() {
                             sections = emptyMap(),
                         )
                     }
-                    _actionMessage.value = "已删除「$removedName」，自定义站源已清空"
+                    _actionMessage.value = "已删除「$removedName」，该接口已清空"
                 } else {
                     Hawk.put(HawkConfig.API_URL, nextUrl)
                     Hawk.put(
