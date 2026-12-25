@@ -84,7 +84,7 @@ jobs:
           find app-mobile/build/outputs/apk -name '*.apk' -print
           APK="$(find app-mobile/build/outputs/apk -name '*.apk' | head -n1)"
           test -n "$APK"
-          cp "$APK" dist/CM-Video-0.0.12-debug.apk
+          cp "$APK" dist/CM-Video-0.0.13-debug.apk
           ls -lh dist
           sha256sum dist/*.apk | tee dist/SHA256SUMS.txt
       - name: Upload artifact
@@ -97,10 +97,10 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: video-0.0.12
-          name: CM Video 0.0.12
+          tag_name: video-0.0.13
+          name: CM Video 0.0.13
           body: |
-            CM Video 0.0.12 全内置最小可用版（debug 签名）。
+            CM Video 0.0.13 全内置最小可用版（debug 签名）。
             手机版与电视版共用同一套视频源与播放内核，零配置开箱即用。
           files: |
             dist/*.apk
