@@ -830,6 +830,9 @@ public class ApiConfig {
         sourceBeanList.clear();
         liveChannelGroupList.clear();
         parseBeanList.clear();
+        // 换接口后默认解析不能还指着上个接口的旧解析器
+        mDefaultParse = null;
+        vipParseFlags = new ArrayList<>();
         searchSourceBeanList = new ArrayList<>();
         configLives = null;
         Hawk.put(HawkConfig.LIVE_GROUP_LIST,new JsonArray());
@@ -938,19 +941,13 @@ public class ApiConfig {
                 pb.setType(DefaultConfig.safeJsonInt(obj, "type", 0));
                 parseBeanList.add(pb);
             }
-            if(!parseBeanList.isEmpty())addSuperParse();
         }
-        // 获取默认解析
-        if (parseBeanList != null && parseBeanList.size() > 0) {
-            String defaultParse = Hawk.get(HawkConfig.DEFAULT_PARSE, "");
-            if (!TextUtils.isEmpty(defaultParse))
-                for (ParseBean pb : parseBeanList) {
-                    if (pb.getName().equals(defaultParse))
-                        setDefaultParse(pb);
-                }
-            if (mDefaultParse == null)
-                setDefaultParse(parseBeanList.get(0));
-        }
+        // 内置解析播种 + 超级解析：配置没带 parses 也要有，jx 场景才能竞速
+        addBuiltinParse();
+        addSuperParse();
+        // 默认解析恒为超级解析（全部并行竞速）；旧备份钉住的单个解析器不再绕过竞速，
+        // 想单用某个解析器在播放器「解析线路」里选。
+        setDefaultParse(parseBeanList.get(0));
 
         // 直播源
         String live_api_url=Hawk.get(HawkConfig.LIVE_API_URL,"");
@@ -2277,6 +2274,25 @@ public class ApiConfig {
     public void clearJarLoader()
     {
         if (jarLoader != null) jarLoader.clear();
+    }
+
+    /** 内置解析：jx.77flv.cc 网页型（Pro 同款、实测活着），带全部官源平台 flag。
+     *  配置里已有同址解析器（如「真帅」）就跳过，不重复进竞速。 */
+    private void addBuiltinParse()
+    {
+        for (ParseBean pb : parseBeanList) {
+            String url = pb.getUrl();
+            if (url != null && url.contains("77flv.cc")) return;
+        }
+        ParseBean builtin = new ParseBean();
+        builtin.setName("内置解析·77flv");
+        builtin.setUrl("https://jx.77flv.cc/?url=");
+        builtin.setExt("{\"flag\":[\"youku\",\"qq\",\"iqiyi\",\"mgtv\",\"bilibili\",\"sohu\","
+                + "\"ixigua\",\"pptv\",\"migu\",\"le\",\"1905\",\"fun\"],"
+                + "\"header\":{\"user-agent\":\"Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36\"}}");
+        builtin.setType(0);
+        parseBeanList.add(builtin);
     }
 
     private void addSuperParse()

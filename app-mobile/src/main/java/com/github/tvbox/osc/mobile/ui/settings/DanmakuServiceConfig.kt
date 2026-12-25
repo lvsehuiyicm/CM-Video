@@ -17,8 +17,11 @@ object DanmakuServiceConfig {
     /** CM Video 弹幕服务地址（弹幕搜索 /detail /dm） */
     var danmakuShellBase: String
         get() {
-            val current = Hawk.get(KEY_DANMAKU_SHELL_BASE, "").trim()
-            if (current.isNotEmpty()) return current
+            // 键存在即用户定过：存空串 = 主动清空关掉，不回落默认；键不存在才用默认
+            if (Hawk.contains(KEY_DANMAKU_SHELL_BASE)) {
+                Hawk.delete(LEGACY_KEY_DANMAKU_SHELL_BASE)
+                return Hawk.get(KEY_DANMAKU_SHELL_BASE, "").trim()
+            }
             val legacy = Hawk.get(LEGACY_KEY_DANMAKU_SHELL_BASE, "").trim()
             if (legacy.isNotEmpty()) {
                 Hawk.put(KEY_DANMAKU_SHELL_BASE, legacy)
@@ -30,7 +33,8 @@ object DanmakuServiceConfig {
         set(value) {
             val normalized = value.trim().trimEnd('/')
             Hawk.delete(LEGACY_KEY_DANMAKU_SHELL_BASE)
-            if (normalized.isEmpty()) Hawk.delete(KEY_DANMAKU_SHELL_BASE) else Hawk.put(KEY_DANMAKU_SHELL_BASE, normalized)
+            // 清空存空串留标记，和「从没设置过」分开，关得掉
+            Hawk.put(KEY_DANMAKU_SHELL_BASE, normalized)
         }
 
     val danmakuShellAvailable: Boolean get() = danmakuShellBase.isNotEmpty()

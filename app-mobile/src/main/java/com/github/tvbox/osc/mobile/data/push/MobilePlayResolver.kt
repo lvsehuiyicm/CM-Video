@@ -10,6 +10,7 @@ import java.util.Base64
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -21,6 +22,9 @@ import org.json.JSONObject
 
 /** 点播共用的播放结果解析；每次请求独立取消，不取消其他播放器的任务。 */
 object MobilePlayResolver {
+    /** 竞速首中后的宽限窗：窗内到的解析结果按清晰度挑最清（测试可调小） */
+    internal var raceGraceMs = 2_000L
+
     data class Result(
         val url: String,
         val headers: Map<String, String>,
@@ -80,6 +84,35 @@ object MobilePlayResolver {
         ): Result = sniff(url, headers, timeoutMs, sourceKey, click)
         suspend fun json(url: String, headers: Map<String, String>): JSONObject
         suspend fun extension(parser: Parser, parsers: List<Parser>, flag: String, url: String): JSONObject?
+        /** 清晰度打分（越大越清）；探测失败退回按地址猜，不淘汰结果 */
+        suspend fun probeQuality(result: Result): Long = urlQualityScore(result.url)
+    }
+
+    /** 地址里能看出的清晰度：2160/4K、1080、720…，看不出为 0 */
+    internal fun urlQualityScore(url: String): Long {
+        val text = url.lowercase()
+        val height = when {
+            "2160" in text || "4k" in text || "uhd" in text -> 2160
+            "1440" in text || "2k" in text -> 1440
+            "1080" in text || "fhd" in text -> 1080
+            "720" in text -> 720
+            "480" in text -> 480
+            "360" in text -> 360
+            else -> 0
+        }
+        return height * 100_000L
+    }
+
+    /** m3u8 master playlist 打分：最高档 RESOLUTION 高度为主、BANDWIDTH 为辅 */
+    internal fun playlistQualityScore(body: String): Long {
+        var best = 0L
+        body.lineSequence().forEach { line ->
+            if (!line.startsWith("#EXT-X-STREAM-INF")) return@forEach
+            val height = Regex("RESOLUTION=\\d+x(\\d+)").find(line)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+            val bandwidth = Regex("BANDWIDTH=(\\d+)").find(line)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+            best = maxOf(best, height * 100_000L + minOf(bandwidth / 1_000L, 99_999L))
+        }
+        return best
     }
 
     suspend fun resolve(
@@ -211,6 +244,10 @@ object MobilePlayResolver {
         return response.value
     }
 
+    /**
+     * 超级解析竞速（Pro 套）：全部解析器并行（网页/JSON/插件，本机地址不进池），
+     * 首个成功后再等约 2 秒，窗内到的按清晰度挑最清；预加载不等、首中即用。
+     */
     private suspend fun superParse(
         input: String,
         flag: String,
@@ -219,11 +256,14 @@ object MobilePlayResolver {
         backend: Backend,
         allowInteractiveChallenge: Boolean = true,
     ): Result = coroutineScope {
-        val candidates = listOf(0, 1).flatMap { type ->
-            val all = configuration.parsers.filter { it.type == type }
-            all.filter { it.matchesFlag(flag) }.ifEmpty { all }
-        }
-        if (candidates.isEmpty()) throw IOException("没有可用的网页或 JSON 解析器")
+        val candidates = configuration.parsers
+            .filter { it.type in 0..3 }
+            .filter { parser ->
+                val host = runCatching { java.net.URI(parser.url).host.orEmpty() }.getOrDefault("")
+                host != "127.0.0.1" && !host.equals("localhost", true)
+            }
+            .distinctBy { Triple(it.type, it.url, it.name) }
+        if (candidates.isEmpty()) throw IOException("没有可用的解析器")
         val results = Channel<kotlin.Result<Result>>(Channel.UNLIMITED)
         val jobs = candidates.map { parser -> launch {
             try {
@@ -235,13 +275,46 @@ object MobilePlayResolver {
             }
         } }
         try {
+            val successes = mutableListOf<Result>()
+            val probes = mutableListOf<kotlinx.coroutines.Deferred<Long>>()
             var failure: Throwable? = null
-            repeat(candidates.size) {
-                val result = results.receive()
-                result.getOrNull()?.let { return@coroutineScope it }
-                failure = result.exceptionOrNull()
+            var received = 0
+            var deadline = Long.MAX_VALUE
+            while (received < candidates.size) {
+                val waitMs = if (deadline == Long.MAX_VALUE) null
+                    else deadline - System.currentTimeMillis()
+                if (waitMs != null && waitMs <= 0) break
+                val result = if (waitMs == null) results.receive()
+                    else withTimeoutOrNull(waitMs) { results.receive() } ?: break
+                received++
+                val success = result.getOrNull()
+                if (success == null) {
+                    failure = result.exceptionOrNull()
+                    continue
+                }
+                successes += success
+                probes += async {
+                    runCatching { backend.probeQuality(success) }.getOrDefault(urlQualityScore(success.url))
+                }
+                if (successes.size == 1) {
+                    // 单候选/预加载首中即用；正常播放开 2 秒宽限窗挑最清
+                    if (candidates.size == 1 || !allowInteractiveChallenge) break
+                    deadline = System.currentTimeMillis() + raceGraceMs
+                }
             }
-            throw IOException("所有解析器均未找到播放地址", failure)
+            if (successes.isEmpty()) throw IOException("所有解析器均未找到播放地址", failure)
+            if (successes.size == 1) return@coroutineScope successes.single()
+            var best = successes.first()
+            var bestScore = Long.MIN_VALUE
+            successes.forEachIndexed { index, success ->
+                val score = withTimeoutOrNull(600) { probes[index].await() } ?: urlQualityScore(success.url)
+                // 同分先到者胜（index 小的先到）
+                if (score > bestScore) {
+                    bestScore = score
+                    best = success
+                }
+            }
+            best
         } finally {
             jobs.forEach { it.cancel() }
             results.close()
@@ -351,6 +424,22 @@ object MobilePlayResolver {
             val response = (OkGoHelper.getDefaultClient() ?: fallbackClient).newCall(request.build()).awaitTextResponse()
             if (!response.isSuccessful) throw IOException("解析器请求失败：HTTP ${response.code}")
             return jsonObject(response.body) ?: throw IOException("解析器没有返回有效 JSON")
+        }
+
+        override suspend fun probeQuality(result: Result): Long {
+            val fallback = urlQualityScore(result.url)
+            if (!result.url.contains(".m3u8", true)) return fallback
+            return runCatching {
+                withTimeoutOrNull(1_500) {
+                    val request = Request.Builder().url(result.url)
+                    MobileWebSniffRules.safeHeaders(result.headers).forEach { (name, value) ->
+                        if (!isFormatHeader(name)) request.header(name, value)
+                    }
+                    val response = (OkGoHelper.getDefaultClient() ?: fallbackClient)
+                        .newCall(request.build()).awaitTextResponse()
+                    if (response.isSuccessful) maxOf(fallback, playlistQualityScore(response.body)) else fallback
+                } ?: fallback
+            }.getOrDefault(fallback)
         }
 
         override suspend fun extension(parser: Parser, parsers: List<Parser>, flag: String, url: String): JSONObject? =

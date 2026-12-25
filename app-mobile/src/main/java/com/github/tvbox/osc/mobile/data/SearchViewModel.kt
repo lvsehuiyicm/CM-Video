@@ -48,6 +48,8 @@ data class SourceSearchEntry(
     val name: String,
     val loading: Boolean = true,
     val items: List<VodItem> = emptyList(),
+    /** 真失败（异常/超时），和「搜了没结果」分开：重试只重搜失败的 */
+    val failed: Boolean = false,
 ) {
     val hasResults: Boolean get() = items.isNotEmpty()
 }
@@ -372,6 +374,39 @@ class SearchViewModel : ViewModel() {
         startBatch(token)
     }
 
+    /** 只重试失败的源：已搜到/真没结果的源不动，结果接着往后排 */
+    fun retryFailed() {
+        val current = _state.value
+        if (current.keyword.isEmpty() || current.searching) return
+        val failed = current.results.values.filter { it.failed && !it.loading }
+        if (failed.isEmpty()) {
+            search()
+            return
+        }
+        stopSearchRuntime()
+        cancelNetwork()
+        synchronized(waitingTasks) { waitingTasks.clear() }
+        pendingKeys.clear()
+        startedKeys.clear()
+        releasedKeys.clear()
+        runningJobs.clear()
+        startedTasks.clear()
+        searchPaused = false
+        val token = nextToken()
+        val tasks = failed.map { SearchTask(it.key, it.name, current.keyword, token) }
+        pendingKeys.addAll(tasks.map { it.sourceKey })
+        synchronized(waitingTasks) { waitingTasks.addAll(tasks) }
+        _state.update { st ->
+            val results = st.results.toMutableMap()
+            failed.forEach { entry ->
+                results[entry.key] = entry.copy(loading = true, failed = false)
+            }
+            st.copy(searching = true, results = results)
+        }
+        ensureSearchRuntime()
+        startBatch(token)
+    }
+
     /** 窗口从 6 个源起步，之后逐个补位 */
     private fun startBatch(token: String) {
         for (i in 0 until SEARCH_BATCH_SIZE) {
@@ -421,18 +456,18 @@ class SearchViewModel : ViewModel() {
     /** 单源跑完：丢迟到回包 → 记账 → 出结果 → 补下一个 */
     private suspend fun runSource(task: SearchTask) {
         if (task.token != currentToken || !pendingKeys.contains(task.sourceKey)) return
-        val items = fetchSourceItems(task.sourceKey, task.word, task.token)
+        val (items, failed) = fetchSourceItems(task.sourceKey, task.word, task.token)
         if (task.token != currentToken) return
         if (!markFinished(task.sourceKey, task.token)) return
         runningJobs.remove(task.sourceKey)
         startedTasks.remove(task)
-        publishResult(task, items)
+        publishResult(task, items, failed)
         startNextTask(task.token)
         finishIfDone(task.token)
     }
 
     /** 单站源搜索：core 的 getSearch，失败静默按空结果处理 */
-    private suspend fun fetchSourceItems(sourceKey: String, word: String, token: String): List<VodItem> = try {
+    private suspend fun fetchSourceItems(sourceKey: String, word: String, token: String): Pair<List<VodItem>, Boolean> = try {
         val source = SourceViewModel()
         // 爬虫调用放搜索专用线程池，不占 Dispatchers.IO（详情要用那条）
         val crawler = searchDispatcher ?: Dispatchers.IO
@@ -441,7 +476,7 @@ class SearchViewModel : ViewModel() {
         val xml = source.detailFallbackSearchResult.request {
             withContext(crawler) { source.getDetailFallbackSearch(sourceKey, word, token) }
         }
-        xml?.movie?.videoList.orEmpty()
+        val items = xml?.movie?.videoList.orEmpty()
             .filter { !it.id.isNullOrBlank() }
             .distinctBy { it.id }
             .map { video ->
@@ -458,19 +493,21 @@ class SearchViewModel : ViewModel() {
                     action = video.action,
                 )
             }
+        // 回包为空（源没回话）算失败；回了空列表是真没结果，不算
+        items to (xml == null)
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
-        emptyList()
+        emptyList<VodItem>() to true
     }
 
-    private fun publishResult(task: SearchTask, items: List<VodItem>) {
+    private fun publishResult(task: SearchTask, items: List<VodItem>, failed: Boolean = false) {
         synchronized(resultOrder) {
             resultOrder[task.sourceKey] = orderCounter.getAndIncrement()
         }
         _state.update { st ->
             val results = st.results.toMutableMap()
-            results[task.sourceKey] = SourceSearchEntry(task.sourceKey, task.sourceName, loading = false, items = items)
+            results[task.sourceKey] = SourceSearchEntry(task.sourceKey, task.sourceName, loading = false, items = items, failed = failed)
             val tabs = st.tabs.toMutableList()
             // 先返回且有结果的站源先追加，「全部」始终第一位
             if (items.isNotEmpty() && tabs.none { it.first == task.sourceKey }) {
@@ -515,7 +552,7 @@ class SearchViewModel : ViewModel() {
                         if (markFinished(task.sourceKey, task.token)) {
                             runningJobs.remove(task.sourceKey)?.cancel()
                             startedTasks.remove(task)
-                            publishResult(task, emptyList())
+                            publishResult(task, emptyList(), failed = true)
                             startNextTask(task.token)
                             finishIfDone(task.token)
                         }

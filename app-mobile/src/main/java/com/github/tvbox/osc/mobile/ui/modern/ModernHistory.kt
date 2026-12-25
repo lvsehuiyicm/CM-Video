@@ -44,12 +44,12 @@ import java.util.Calendar
 
 /** 播放历史：大标题 + 按「今天/昨天/本周…」分组的列表，海报底边带进度条 */
 @Composable
-fun ModernHistoryScreen(vm: LibraryViewModel, onBack: () -> Unit, onOpenHistory: (HistoryItem) -> Unit) {
+fun ModernHistoryScreen(vm: LibraryViewModel, onBack: () -> Unit, onOpenHistory: (HistoryItem) -> Unit, historyApi: String = com.github.tvbox.osc.cache.RoomDataManger.currentHistoryApi()) {
     val state by vm.state.collectAsState()
     val palette = modernPalette()
     var confirmClear by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<HistoryItem?>(null) }
-    LaunchedEffect(Unit) { vm.loadHistory() }
+    LaunchedEffect(historyApi) { vm.loadHistory(historyApi) }
     val listState = rememberLazyListState()
     val collapsed by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 60 } }
     val sections = remember(state.history) { groupByDay(state.history) }
@@ -57,11 +57,15 @@ fun ModernHistoryScreen(vm: LibraryViewModel, onBack: () -> Unit, onOpenHistory:
     val width = LocalConfiguration.current.screenWidthDp
     val side = if (width > 720) ((width - 680) / 2).dp else ModernTokens.PagePadding
 
-    Column(Modifier.fillMaxSize().horizontalSafePadding()) {
+    Column(Modifier.fillMaxSize().background(palette.canvas).horizontalSafePadding()) {
         ModernNavBar("播放历史", onBack = onBack, collapsed = collapsed) {
             if (state.history.isNotEmpty()) {
                 Text("清空", color = palette.accent, fontSize = 16.sp, modifier = Modifier.modernClick { confirmClear = true }.padding(8.dp))
             }
+        }
+        if (state.historyApi != historyApi || state.historyLoading) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ModernSpinner() }
+            return@Column
         }
         if (state.history.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

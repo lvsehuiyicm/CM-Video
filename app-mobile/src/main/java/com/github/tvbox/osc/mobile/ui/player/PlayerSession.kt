@@ -166,6 +166,14 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         private set
     var message by mutableStateOf("")
         private set
+    /** 播放失败（提示消失后仍在）：失败时自动出「换解析」按钮用 */
+    var playbackFailed by mutableStateOf(false)
+        private set
+
+    private fun showPlaybackError() {
+        playbackFailed = true
+        message = PLAYBACK_ERROR_HINT
+    }
 
     /** 出错后过一会儿还在错才提示：本地代理冷启动那次失败通常会被播放器自己重试掉 */
     private val errorWatchdog = Runnable {
@@ -175,7 +183,7 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
                 liveRecoveryAttempted = true
                 if (refreshLivePlayback()) return@Runnable
             }
-            message = PLAYBACK_ERROR_HINT
+            showPlaybackError()
         }
     }
     private var liveRecoveryAttempted = false
@@ -434,7 +442,10 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
                 updateWatchTime(playing = shouldCountWatchTime(state))
                 playState = state
                 // 本地代理冷启动时首包可能失败一次，播放器随后自己就播起来了；别把错误留在画面上
-                if (state != VideoView.STATE_ERROR && message == PLAYBACK_ERROR_HINT) message = ""
+                if (state != VideoView.STATE_ERROR) {
+                    if (message == PLAYBACK_ERROR_HINT) message = ""
+                    playbackFailed = false
+                }
                 // doikki 的 Exo 封装在 seek 完成后只发 BUFFERED 不再发 PLAYING，
                 // 这里用底层真实状态兜底，否则拖动快进后播放按钮会永远停在暂停
                 playing = state == VideoView.STATE_PLAYING ||
@@ -476,8 +487,8 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
                             // A live connection ending is not the end of an episode/quality.
                             if (!liveRecoveryAttempted) {
                                 liveRecoveryAttempted = true
-                                if (!refreshLivePlayback()) message = PLAYBACK_ERROR_HINT
-                            } else message = PLAYBACK_ERROR_HINT
+                                if (!refreshLivePlayback()) showPlaybackError()
+                            } else showPlaybackError()
                         }
                         repeat == RepeatMode.One -> videoView.replay(true)
                         PlaybackPrefs.autoNext -> onCompleted?.invoke()
@@ -544,6 +555,7 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         this.request = request
         parseFrom = request.parseFrom.trim()
         canReparse = request.origin != null
+        playbackFailed = false
         if (request.autoplay && previous?.title != request.title) playToken++
         pauseOnPrepared = !request.autoplay
         title = request.title
@@ -1393,7 +1405,7 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
                 preloadRecoveryAttempted = true
                 main.post {
                     if (onRecoverPreload?.invoke(failedReq) != true) {
-                        message = PLAYBACK_ERROR_HINT
+                        showPlaybackError()
                     }
                 }
                 return true
@@ -1832,7 +1844,7 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         val pending = pendingLiveRefresh ?: return
         if (!resolving && resolved?.requestId == pending.requestId && resolved.url == pending.url) {
             pendingLiveRefresh = null
-            message = PLAYBACK_ERROR_HINT
+            showPlaybackError()
         }
     }
 

@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,7 @@ import com.github.tvbox.osc.mobile.ui.danmaku.DanmakuStyleEditor
 import com.github.tvbox.osc.mobile.ui.danmaku.DanmakuEffectsSettings
 import com.github.tvbox.osc.mobile.ui.danmaku.rememberDanmakuStyleState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
@@ -83,15 +85,23 @@ private fun DanmakuShellGroup() {
         return true
     }
     DisposableEffect(Unit) { onDispose { save() } }
+    // 改动即存（防抖）：清空后不离页杀进程也不会回落默认
+    LaunchedEffect(value) {
+        delay(600)
+        val text = value.trim()
+        if (text.isEmpty() || text.startsWith("http://") || text.startsWith("https://")) {
+            DanmakuServiceConfig.danmakuShellBase = text
+        }
+    }
 
-    SettingsGroup("CM Video 弹幕（作者非公开版）", footer = "仅适用于作者非公开版的弹幕服务，不兼容 LogVar。LogVar 地址请在下方「LogVar 弹幕地址」中添加。留空表示不启用此服务。") {
+    SettingsGroup("弹幕接口", footer = "播放器弹幕搜索面板用这个接口。LogVar 地址请在下方「LogVar 弹幕地址」中添加。清空表示不启用此接口。") {
         SettingsRow(
-            title = "CM Video 弹幕地址",
-            subtitle = "作者非公开版专用，此处不填写 LogVar 地址",
+            title = "弹幕接口地址",
+            subtitle = "此处不填写 LogVar 地址",
             icon = Icons.Rounded.Subtitles,
             iconColor = SettingsTint.Pink,
             trailing = {
-                if (value.isNotBlank()) SettingsBadge("已填写") else SettingsBadge("未配置", color = scheme.onSurfaceVariant)
+                if (value.isNotBlank()) SettingsBadge("已填写") else SettingsBadge("未启用", color = scheme.onSurfaceVariant)
             },
         )
         SettingsBlock(divider = false) {

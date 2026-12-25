@@ -66,10 +66,8 @@ public final class LocalConfigSources {
     private static <T> void migrateKey(String legacy, String current, Class<T> type) {
         if (!Hawk.contains(legacy)) return;
         T value = Hawk.get(legacy, null);
-        Object existing = Hawk.contains(current) ? Hawk.get(current, null) : null;
-        boolean empty = existing == null || (existing instanceof String
-                && (((String) existing).trim().isEmpty() || "[]".equals(((String) existing).trim())));
-        if (value != null && type.isInstance(value) && empty) Hawk.put(current, value);
+        // 新键存在即用户定过（空串也算，如弹幕地址主动清空），不拿旧键覆盖
+        if (value != null && type.isInstance(value) && !Hawk.contains(current)) Hawk.put(current, value);
         Hawk.delete(legacy);
     }
 

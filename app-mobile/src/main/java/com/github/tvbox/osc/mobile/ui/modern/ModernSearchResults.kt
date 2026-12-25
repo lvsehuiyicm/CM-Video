@@ -155,7 +155,7 @@ private fun ResultsPane(state: SearchUiState, vm: SearchViewModel, onOpenItem: (
                 icon = ModernIcons.Search,
                 title = "未找到相关视频",
                 message = "换个关键词，或在右上角调整搜索的站源",
-                actions = { ModernButton("重试", onClick = { vm.search() }, prominent = false, height = 38.dp) },
+                actions = { ModernButton("重试", onClick = { vm.retryFailed() }, prominent = false, height = 38.dp) },
             )
         }
         state.resultViewMode == 1 -> LazyColumn(contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 108.dp)) {

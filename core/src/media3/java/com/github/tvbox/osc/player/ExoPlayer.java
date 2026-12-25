@@ -118,16 +118,27 @@ public class ExoPlayer extends ExoMediaPlayer {
         defaultSubtitleTrackSelectionClosed = false;
     }
 
-    /** 缓冲策略（EXO_BUFFER_MODE）：0 标准，1 快速起播，2 流畅优先 */
+    /** 缓冲策略（EXO_BUFFER_MODE）：0 标准，1 快速起播，2 流畅优先。下次起播建播放器时读。 */
     private static DefaultLoadControl buildLoadControl() {
         int mode = Hawk.get(HawkConfig.EXO_BUFFER_MODE, 0);
         DefaultLoadControl.Builder builder = new DefaultLoadControl.Builder();
         if (mode == 1) {
+            // 快速起播：攒够 1 秒开播、卡住攒 2 秒续播
             builder.setBufferDurationsMs(15_000, DefaultLoadControl.DEFAULT_MAX_BUFFER_MS, 1_000, 2_000);
         } else if (mode == 2) {
+            // 流畅优先：预读最多 3 分钟 / 64MB，起播攒 3 秒、续播攒 6 秒
             builder.setBufferDurationsMs(60_000, 180_000, 3_000, 6_000)
-                    .setTargetBufferBytes(64 * 1024 * 1024);
+                    .setTargetBufferBytes(64 * 1024 * 1024)
+                    .setPrioritizeTimeOverSizeThresholds(true);
+        } else {
+            // 标准：Exo 默认参数，写显式免得和「没接上」混淆
+            builder.setBufferDurationsMs(
+                    DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+                    DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
+                    DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
+                    DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS);
         }
+        LOG.i("echo-exo-buffer-mode=" + mode);
         return builder.build();
     }
 

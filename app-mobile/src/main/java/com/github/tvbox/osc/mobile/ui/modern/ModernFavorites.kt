@@ -1,6 +1,7 @@
 package com.github.tvbox.osc.mobile.ui.modern
 
 import com.github.tvbox.osc.mobile.ui.adaptive.horizontalSafePadding
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,11 +56,15 @@ fun ModernFavoriteScreen(vm: LibraryViewModel, onBack: () -> Unit, onOpenItem: (
     val width = LocalConfiguration.current.screenWidthDp
     val columns = ((width - 24) / 128).coerceIn(3, 8)
 
-    Column(Modifier.fillMaxSize().horizontalSafePadding()) {
+    Column(Modifier.fillMaxSize().background(palette.canvas).horizontalSafePadding()) {
         ModernNavBar("我的收藏", onBack = onBack, collapsed = collapsed) {
             if (state.favorites.isNotEmpty()) {
                 Text("清空", color = palette.accent, fontSize = 16.sp, modifier = Modifier.modernClick { confirmClear = true }.padding(8.dp))
             }
+        }
+        if (state.favoritesLoading) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ModernSpinner() }
+            return@Column
         }
         if (state.favorites.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

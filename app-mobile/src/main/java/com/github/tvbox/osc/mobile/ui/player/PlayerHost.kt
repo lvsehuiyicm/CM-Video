@@ -591,6 +591,21 @@ fun PlayerHost(
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
+
+        // 播放失败自动出解析按钮：不用唤控件找图标，点开选解析线路重解析
+        if (session.playbackFailed && session.canReparse && !pip) {
+            Text(
+                text = "换解析",
+                color = Color.White,
+                fontSize = 14.sp,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Color.Black.copy(alpha = 0.65f))
+                    .clickable { onOpenSheet(PlayerSheet.Parse) }
+                    .padding(horizontal = 22.dp, vertical = 10.dp),
+            )
+        }
     }
 
     // 弹层要压在全屏播放器之上；两段式关闭：先收动画（统一 320ms）再卸载，

@@ -1339,27 +1339,50 @@ fun MobileRoot() {
             }
 
             Page.Favorite -> WallpaperBackground(Modifier.fillMaxSize()) {
-                com.github.tvbox.osc.mobile.ui.library.FavoriteScreen(
-                    vm = libraryVm,
-                    onBack = {
-                        navForward = false
-                        page = Page.Tabs
-                    },
-                    onOpenItem = { openLibraryItem(it) },
-                )
-            }
-
-            Page.History -> androidx.compose.runtime.key(activeApiUrl) {
-                WallpaperBackground(Modifier.fillMaxSize()) {
-                    com.github.tvbox.osc.mobile.ui.library.HistoryScreen(
+                if (LocalThemeConfig.current.uiStyle == UiStyle.MODERN) {
+                    com.github.tvbox.osc.mobile.ui.modern.ModernFavoriteScreen(
                         vm = libraryVm,
-                        historyApi = activeApiUrl.trim(),
                         onBack = {
                             navForward = false
                             page = Page.Tabs
                         },
-                        onOpenHistory = { openLibraryItem(it.vodItem, it) },
+                        onOpenItem = { openLibraryItem(it) },
                     )
+                } else {
+                    com.github.tvbox.osc.mobile.ui.library.FavoriteScreen(
+                        vm = libraryVm,
+                        onBack = {
+                            navForward = false
+                            page = Page.Tabs
+                        },
+                        onOpenItem = { openLibraryItem(it) },
+                    )
+                }
+            }
+
+            Page.History -> androidx.compose.runtime.key(activeApiUrl) {
+                WallpaperBackground(Modifier.fillMaxSize()) {
+                    if (LocalThemeConfig.current.uiStyle == UiStyle.MODERN) {
+                        com.github.tvbox.osc.mobile.ui.modern.ModernHistoryScreen(
+                            vm = libraryVm,
+                            historyApi = activeApiUrl.trim(),
+                            onBack = {
+                                navForward = false
+                                page = Page.Tabs
+                            },
+                            onOpenHistory = { openLibraryItem(it.vodItem, it) },
+                        )
+                    } else {
+                        com.github.tvbox.osc.mobile.ui.library.HistoryScreen(
+                            vm = libraryVm,
+                            historyApi = activeApiUrl.trim(),
+                            onBack = {
+                                navForward = false
+                                page = Page.Tabs
+                            },
+                            onOpenHistory = { openLibraryItem(it.vodItem, it) },
+                        )
+                    }
                     if (libraryRequest != null) {
                         LinearProgressIndicator(Modifier.fillMaxWidth().statusBarsPadding().align(Alignment.TopCenter))
                     }

@@ -1299,7 +1299,7 @@ private fun ResultsContent(
                 Spacer(Modifier.height(16.dp))
                 Text("未找到相关视频", style = MaterialTheme.typography.titleMedium, color = scheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
-                FilledTonalButton(onClick = { vm.search() }) { Text("重试") }
+                FilledTonalButton(onClick = { vm.retryFailed() }) { Text("重试") }
             }
         }
         state.resultViewMode == 1 -> LazyColumn(

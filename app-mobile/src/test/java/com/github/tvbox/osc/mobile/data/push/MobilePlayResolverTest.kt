@@ -38,6 +38,8 @@ class MobilePlayResolverTest {
             extensions += Extension(parser, parsers, flag, url)
             return extensionResult
         }
+        var quality: suspend (MobilePlayResolver.Result) -> Long = { MobilePlayResolver.urlQualityScore(it.url) }
+        override suspend fun probeQuality(result: MobilePlayResolver.Result): Long = quality(result)
     }
 
     private data class Sniff(val url: String, val headers: Map<String, String>, val sourceKey: String, val click: String)
@@ -170,28 +172,59 @@ class MobilePlayResolverTest {
         }
     }
 
-    @Test fun superParserRacesMatchingJsonAndWebAndCancelsTheLoser() = runBlocking {
-        val started = CompletableDeferred<Unit>()
-        var webCancelled = false
-        val backend = Backend().apply {
-            config = MobilePlayResolver.Configuration(defaultParser = MobilePlayResolver.Parser(type = 4), parsers = listOf(
-                MobilePlayResolver.Parser("网页", "https://web.example/?url=", 0, """{"flag":["vip"]}""", "play()"),
-                MobilePlayResolver.Parser("json", "https://json.example/?url=", 1, """{"flag":["vip"]}"""),
-                MobilePlayResolver.Parser("other", "https://unused.example/?url=", 1, """{"flag":["other"]}"""),
-            ))
-            sniff = {
-                started.complete(Unit)
-                try { delay(60_000); error("must be cancelled") } finally { webCancelled = true }
+    @Test fun superParserRacesAllAndCancelsTheLoserAfterGrace() = runBlocking {
+        MobilePlayResolver.raceGraceMs = 100
+        try {
+            val started = CompletableDeferred<Unit>()
+            var webCancelled = false
+            val backend = Backend().apply {
+                config = MobilePlayResolver.Configuration(defaultParser = MobilePlayResolver.Parser(type = 4), parsers = listOf(
+                    MobilePlayResolver.Parser("网页", "https://web.example/?url=", 0, """{"flag":["vip"]}""", "play()"),
+                    MobilePlayResolver.Parser("json", "https://json.example/?url=", 1, """{"flag":["vip"]}"""),
+                    MobilePlayResolver.Parser("other", "https://other.example/?url=", 1, """{"flag":["other"]}"""),
+                    MobilePlayResolver.Parser("本机", "http://127.0.0.1:9978/?url=", 1),
+                ))
+                sniff = {
+                    started.complete(Unit)
+                    try { delay(60_000); error("must be cancelled") } finally { webCancelled = true }
+                }
+                jsonResult = { started.await(); JSONObject().put("url", "https://cdn.example/winner.mp4") }
             }
-            jsonResult = { started.await(); JSONObject().put("url", "https://cdn.example/winner.mp4") }
+            val result = resolve(JSONObject("""{"jx":1,"flag":"vip","url":"https://video.example/watch"}"""), backend)
+            assertEquals("https://cdn.example/winner.mp4", result.url)
+            assertTrue(webCancelled)
+            // 全部并行：flag 不匹配的也参与，本机地址不进池
+            assertEquals(2, backend.fetched.size)
+            assertEquals("", backend.sniffed.single().sourceKey)
+            assertEquals("play()", backend.sniffed.single().click)
+        } finally {
+            MobilePlayResolver.raceGraceMs = 2_000
         }
-        val result = resolve(JSONObject("""{"jx":1,"flag":"vip","url":"https://video.example/watch"}"""), backend)
-        assertEquals("https://cdn.example/winner.mp4", result.url)
-        assertTrue(webCancelled)
-        assertEquals(1, backend.fetched.size)
-        assertTrue(backend.fetched.single().first.startsWith("https://json.example/"))
-        assertEquals("", backend.sniffed.single().sourceKey)
-        assertEquals("play()", backend.sniffed.single().click)
+    }
+
+    @Test fun superParserPicksClearestWithinGraceWindow() = runBlocking {
+        MobilePlayResolver.raceGraceMs = 500
+        try {
+            val backend = Backend().apply {
+                config = MobilePlayResolver.Configuration(defaultParser = MobilePlayResolver.Parser(type = 4), parsers = listOf(
+                    MobilePlayResolver.Parser("快但糊", "https://fast.example/?url=", 1),
+                    MobilePlayResolver.Parser("慢但清", "https://clear.example/?url=", 1),
+                ))
+                jsonResult = { url ->
+                    if (url.startsWith("https://clear.example/")) {
+                        delay(50)
+                        JSONObject().put("url", "https://cdn.example/movie-1080.m3u8")
+                    } else {
+                        JSONObject().put("url", "https://cdn.example/movie-480.m3u8")
+                    }
+                }
+            }
+            val result = resolve(JSONObject("""{"jx":1,"flag":"vip","url":"https://video.example/watch"}"""), backend)
+            assertEquals("https://cdn.example/movie-1080.m3u8", result.url)
+            assertEquals("慢但清", result.from)
+        } finally {
+            MobilePlayResolver.raceGraceMs = 2_000
+        }
     }
 
     @Test fun superParserFallsBackPerTypeAndWaitsPastIndividualFailures() = runBlocking {
