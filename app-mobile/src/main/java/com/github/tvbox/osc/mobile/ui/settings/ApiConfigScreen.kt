@@ -41,7 +41,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Api
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreVert
@@ -143,8 +142,6 @@ fun ApiConfigScreen(
     var deletingRecord by remember { mutableStateOf<LocalScriptSourceStore.Record?>(null) }
     var showValidatePicker by remember { mutableStateOf(false) }
     var validatingApi by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var deletingFolderFiles by remember { mutableStateOf<java.io.File?>(null) }
-    var deletingRecordFile by remember { mutableStateOf<LocalScriptSourceStore.Record?>(null) }
     var renameText by remember { mutableStateOf("") }
 
     fun openAdd(kind: ApiEditKind) {
@@ -387,7 +384,7 @@ fun ApiConfigScreen(
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = { showValidatePicker = true }) {
-                    Text("源校验", fontSize = 13.sp)
+                    Text("源校验", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 }
                 if (selectedKind == ApiKindTab.ONLINE) {
                     TextButton(onClick = { showCustomSourceDialog = true }) {
@@ -447,7 +444,7 @@ fun ApiConfigScreen(
                     .navigationBarsPadding()
                     .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
             ) {
-                SettingsIntro("点一下切换接口，眼睛闭上不记历史，编辑、刷新、删除、源文件删除在 ⋮ 菜单里。")
+                SettingsIntro("点一下切换接口，眼睛闭上不记历史，编辑、刷新、删除在 ⋮ 菜单里。")
                 Spacer(Modifier.height(12.dp))
                 if (selectedKind == ApiKindTab.FOLDER) {
                     folders.forEach { folder ->
@@ -470,7 +467,6 @@ fun ApiConfigScreen(
                             },
                             onRefresh = { syncLocalScripts() },
                             onDelete = { deletingFolder = folder },
-                            onDeleteFiles = { deletingFolderFiles = folder },
                             incognito = folderUrl in incognitoApis,
                             onToggleIncognito = { toggleIncognito(folderUrl) },
                         )
@@ -496,7 +492,6 @@ fun ApiConfigScreen(
                             },
                             onRefresh = { syncLocalScripts() },
                             onDelete = { deletingRecord = record },
-                            onDeleteFiles = if (record.path.isNotBlank()) ({ deletingRecordFile = record }) else null,
                             incognito = singleUrl in incognitoApis,
                             onToggleIncognito = { toggleIncognito(singleUrl) },
                         )
@@ -871,81 +866,6 @@ fun ApiConfigScreen(
     }
 
 
-    deletingFolderFiles?.let { folder ->
-        BaseThemeOverlay {
-            val dialogScheme = MaterialTheme.colorScheme
-            val count = LocalScriptSourceStore.folderRecords(folder).size
-            AlertDialog(
-                onDismissRequest = { deletingFolderFiles = null },
-                containerColor = dialogScheme.surface,
-                title = { Text("源文件删除", color = dialogScheme.onSurface) },
-                text = {
-                    Text(
-                        "将真删「${LocalScriptSourceStore.folderDisplayName(folder)}」里已登记的 $count 个源文件，并删除这个文件夹接口。文件夹里的其他文件不动。删了不能恢复，确定吗？",
-                        color = dialogScheme.onSurfaceVariant,
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        val paths = LocalScriptSourceStore.folderRecords(folder).map { it.path }.filter { it.isNotBlank() }
-                        deletingFolderFiles = null
-                        vm.removeFolderInterface(activity, folder, true) {
-                            localRevision++
-                            onApplied()
-                            val left = paths.count { java.io.File(it).exists() }
-                            Toast.makeText(
-                                context,
-                                if (left == 0) "已删除接口和源文件" else "接口已删，$left 个源文件没删掉（可能没权限）",
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        }
-                    }) { Text("删除源文件", color = dialogScheme.error) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { deletingFolderFiles = null }) { Text("取消") }
-                },
-            )
-        }
-    }
-
-    deletingRecordFile?.let { record ->
-        BaseThemeOverlay {
-            val dialogScheme = MaterialTheme.colorScheme
-            AlertDialog(
-                onDismissRequest = { deletingRecordFile = null },
-                containerColor = dialogScheme.surface,
-                title = { Text("源文件删除", color = dialogScheme.onSurface) },
-                text = {
-                    Text(
-                        "将真删源文件「${java.io.File(record.path).name}」，并删除这个单源接口。删了不能恢复，确定吗？\n${record.path}",
-                        color = dialogScheme.onSurfaceVariant,
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        deletingRecordFile = null
-                        vm.deleteSingleRecord(activity, record.id, true) { ok ->
-                            if (ok) { localRevision++; onApplied() }
-                            val gone = !java.io.File(record.path).exists()
-                            Toast.makeText(
-                                context,
-                                when {
-                                    !ok -> "删除失败"
-                                    gone -> "已删除接口和源文件"
-                                    else -> "接口已删，源文件没删掉（可能没权限）"
-                                },
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        }
-                    }) { Text("删除源文件", color = dialogScheme.error) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { deletingRecordFile = null }) { Text("取消") }
-                },
-            )
-        }
-    }
-
     if (showValidatePicker) {
         BaseThemeOverlay {
             val dialogScheme = MaterialTheme.colorScheme
@@ -1278,7 +1198,7 @@ private fun StorageBoxIcon(glyphColor: Color, holeColor: Color) {
     }
 }
 
-/** 文件夹 / 单源行：编辑、刷新、删除、源文件删除都在 ⋮ 菜单里 */
+/** 文件夹 / 单源行：编辑、刷新、删除都在 ⋮ 菜单里 */
 @Composable
 private fun LocalInterfaceCard(
     name: String,
@@ -1289,7 +1209,6 @@ private fun LocalInterfaceCard(
     onRename: () -> Unit,
     onRefresh: () -> Unit,
     onDelete: () -> Unit,
-    onDeleteFiles: (() -> Unit)? = null,
     incognito: Boolean,
     onToggleIncognito: () -> Unit,
 ) {
@@ -1369,11 +1288,6 @@ private fun LocalInterfaceCard(
                             text = { Text("删除", color = menuScheme.error) },
                             leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null, tint = menuScheme.error) },
                             onClick = { menu = false; onDelete() },
-                        )
-                        if (onDeleteFiles != null) DropdownMenuItem(
-                            text = { Text("源文件删除", color = menuScheme.error) },
-                            leadingIcon = { Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = menuScheme.error) },
-                            onClick = { menu = false; onDeleteFiles() },
                         )
                     }
                 }
