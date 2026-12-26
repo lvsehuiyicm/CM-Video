@@ -53,8 +53,6 @@ object CacheCenter {
     private val spiderCacheDirs = setOf("jar", "py", "catvod_jsapi", "jsfile")
     private val networkCacheDirs = setOf("dohcache", "WebView", "org.chromium.android_webview")
     private const val COIL_DIR = "coil3_disk_cache"
-    /** 主题缩略图：会重新生成，但生成要时间，智能清理不动它 */
-    private const val THUMBS_DIR = "rfw_thumbs"
 
     @Volatile private var installed = false
 
@@ -101,7 +99,7 @@ object CacheCenter {
                     val size = sizeOf(file)
                     temp += size
                     tempItems++
-                    if (file.name != THUMBS_DIR) tempReclaimable += size
+                    tempReclaimable += size
                 }
             }
         }
@@ -172,7 +170,7 @@ object CacheCenter {
                             .forEach { bytes += deleteChildren(File(context.cacheDir, it)) }
                         bytes
                     }
-                    CacheKind.Temp -> clearTemp(context, keepThumbs = false)
+                    CacheKind.Temp -> clearTemp(context)
                     CacheKind.NodeData, CacheKind.Wallpaper -> 0L
                 }
             }
@@ -190,7 +188,7 @@ object CacheCenter {
     suspend fun smartClean(context: Context): Long = withContext(Dispatchers.IO) {
         var freed = 0L
         freed += runCatching { HomeSnapshotStore.trim(SNAPSHOT_STALE_MS) }.getOrDefault(0L)
-        freed += runCatching { clearTemp(context, keepThumbs = true) }.getOrDefault(0L)
+        freed += runCatching { clearTemp(context) }.getOrDefault(0L)
         freed
     }
 
@@ -214,7 +212,7 @@ object CacheCenter {
         return before
     }
 
-    private fun clearTemp(context: Context, keepThumbs: Boolean): Long {
+    private fun clearTemp(context: Context): Long {
         var freed = 0L
         context.cacheDir.listFiles().orEmpty().forEach { file ->
             val name = file.name
@@ -223,7 +221,6 @@ object CacheCenter {
                 freed += NextEpisodePrecacheBridge.clear(context)
                 return@forEach
             }
-            if (keepThumbs && name == THUMBS_DIR) return@forEach
             freed += deleteTree(file)
         }
         context.externalCacheDir?.listFiles().orEmpty().forEach { file ->

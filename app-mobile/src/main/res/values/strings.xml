@@ -1,10 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CM Video</string>
-    <string name="mobile_title">CM Video</string>
-    <string name="mobile_hint">占位界面，用于验证 core 层可独立复用</string>
-    <string name="mobile_api_hint">接口地址</string>
-    <string name="mobile_save">保存</string>
-    <string name="mobile_load">加载数据源</string>
-    <string name="mobile_idle">未加载</string>
 </resources>
