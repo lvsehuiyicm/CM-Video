@@ -1827,6 +1827,11 @@ private fun ProSlider(
 ) {
     val total = duration.coerceAtLeast(1L)
     var localFraction by remember { mutableFloatStateOf(-1f) }
+    // 相对拖动：按下从当前进度起算，不跳到手指位置；手指离轨道越远越精细
+    var dragAccum by remember { mutableFloatStateOf(0f) }
+    var lastDragX by remember { mutableFloatStateOf(0f) }
+    var dragStartY by remember { mutableFloatStateOf(0f) }
+    val currentPosition by rememberUpdatedState(position)
     val fraction = if (localFraction >= 0f) localFraction else (position.toFloat() / total).coerceIn(0f, 1f)
     val showSkip = duration > 0 && (introSec > 0 || outroSec > 0)
     // 有片头片尾标记时，轨道上方留 26dp 给时间胶囊，避免压住进度条
@@ -1882,18 +1887,28 @@ private fun ProSlider(
                         .pointerInput(total) {
                             detectDragGestures(
                                 onDragStart = { offset ->
-                                    localFraction = (offset.x / size.width).coerceIn(0f, 1f)
+                                    dragAccum = (currentPosition.toFloat() / total).coerceIn(0f, 1f)
+                                    localFraction = dragAccum
+                                    lastDragX = offset.x
+                                    dragStartY = offset.y
                                     onDrag(total * localFraction)
                                 },
                                 onDragEnd = {
                                     if (localFraction >= 0f) onCommit((total * localFraction).toLong())
                                     localFraction = -1f
+                                    onDrag(-1f)
                                 },
-                                onDragCancel = { localFraction = -1f },
+                                onDragCancel = {
+                                    localFraction = -1f
+                                    onDrag(-1f)
+                                },
                                 onDrag = { change, _ ->
-                                    val f = (change.position.x / size.width).coerceIn(0f, 1f)
-                                    localFraction = f
-                                    onDrag(total * f)
+                                    val dx = change.position.x - lastDragX
+                                    lastDragX = change.position.x
+                                    val fine = scrubFineFactor(abs(change.position.y - dragStartY) / density)
+                                    dragAccum = (dragAccum + dx / size.width * fine).coerceIn(0f, 1f)
+                                    localFraction = dragAccum
+                                    onDrag(total * dragAccum)
                                 },
                             )
                         },
@@ -1950,18 +1965,28 @@ private fun ProSlider(
                     .pointerInput(total) {
                         detectDragGestures(
                             onDragStart = { offset ->
-                                localFraction = (offset.x / size.width).coerceIn(0f, 1f)
+                                dragAccum = (currentPosition.toFloat() / total).coerceIn(0f, 1f)
+                                localFraction = dragAccum
+                                lastDragX = offset.x
+                                dragStartY = offset.y
                                 onDrag(total * localFraction)
                             },
                             onDragEnd = {
                                 if (localFraction >= 0f) onCommit((total * localFraction).toLong())
                                 localFraction = -1f
+                                onDrag(-1f)
                             },
-                            onDragCancel = { localFraction = -1f },
+                            onDragCancel = {
+                                localFraction = -1f
+                                onDrag(-1f)
+                            },
                             onDrag = { change, _ ->
-                                val f = (change.position.x / size.width).coerceIn(0f, 1f)
-                                localFraction = f
-                                onDrag(total * f)
+                                val dx = change.position.x - lastDragX
+                                lastDragX = change.position.x
+                                val fine = scrubFineFactor(abs(change.position.y - dragStartY) / density)
+                                dragAccum = (dragAccum + dx / size.width * fine).coerceIn(0f, 1f)
+                                localFraction = dragAccum
+                                onDrag(total * dragAccum)
                             },
                         )
                     },
@@ -2231,18 +2256,17 @@ private fun GestureLayer(
                         when (mode) {
                             1 -> {
                                 val total = session.duration.coerceAtLeast(1L)
-                                level = totalDrag.x / size.width
-                                level = level.coerceIn(
-                                    -startPosition.toFloat() / total,
-                                    1f - startPosition.toFloat() / total,
-                                )
-                                seekTarget = (startPosition + level * total).toLong()
+                                // 非线性+封顶：小幅滑动只跳几秒，滑满屏最多跳 3 分钟
+                                val delta = gestureSeekDeltaMs(totalDrag.x, size.width, total)
+                                seekTarget = (startPosition + delta).coerceIn(0L, total)
+                                level = seekTarget.toFloat() / total
                                 onSeekPreview(seekTarget)
+                                val signed = if (delta >= 0) "+${formatTime(delta)}" else "-${formatTime(-delta)}"
                                 onHud(
                                     GestureHud(
                                         Icons.Rounded.PlayArrow,
-                                        "${formatTime(startPosition)} → ${formatTime(seekTarget)}",
-                                        (startPosition + level * total) / total,
+                                        "${formatTime(startPosition)} → ${formatTime(seekTarget)}  $signed",
+                                        level,
                                     ),
                                 )
                             }

@@ -968,7 +968,7 @@ private fun BoxScope.ChromeMenu(
 }
 
 /**
- * 进度条：平时细条，按住弹性长粗并浮出时间气泡；按下即定位、拖动实时预览、松手提交，被打断时撤销预览。
+ * 进度条：平时细条，按住弹性长粗并浮出时间气泡；点按定位、拖动从当前进度相对移动实时预览、松手提交，被打断时撤销预览。
  */
 @Composable
 private fun Scrubber(
@@ -985,6 +985,7 @@ private fun Scrubber(
 ) {
     val total = duration.coerceAtLeast(1L)
     var touch by remember { mutableFloatStateOf(-1f) }
+    val currentPosition by rememberUpdatedState(position)
     val active = touch >= 0f
     val fraction = if (active) touch else (position.toFloat() / total).coerceIn(0f, 1f)
     val track by animateDpAsState(
@@ -1033,8 +1034,12 @@ private fun Scrubber(
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         down.consume()
-                        touch = (down.position.x / size.width).coerceIn(0f, 1f)
+                        // 相对拖动：按下从当前进度起算不跳手指位置；没拖动松手按点按定位
+                        var accum = (currentPosition.toFloat() / total).coerceIn(0f, 1f)
+                        touch = accum
                         onDrag(total * touch)
+                        var lastX = down.position.x
+                        var moved = false
                         var released = false
                         while (true) {
                             val event = awaitPointerEvent()
@@ -1044,10 +1049,23 @@ private fun Scrubber(
                                 break
                             }
                             change.consume()
-                            touch = (change.position.x / size.width).coerceIn(0f, 1f)
-                            onDrag(total * touch)
+                            if (abs(change.position.x - down.position.x) > viewConfiguration.touchSlop) moved = true
+                            if (moved) {
+                                val dx = change.position.x - lastX
+                                val fine = scrubFineFactor(
+                                    abs(change.position.y - down.position.y) / density.density,
+                                )
+                                accum = (accum + dx / size.width * fine).coerceIn(0f, 1f)
+                                touch = accum
+                                onDrag(total * touch)
+                            }
+                            lastX = change.position.x
                         }
-                        if (released) onCommit((total * touch).toLong()) else onDrag(-1f)
+                        when {
+                            !released -> onDrag(-1f)
+                            moved -> onCommit((total * touch).toLong())
+                            else -> onCommit((total * (down.position.x / size.width).coerceIn(0f, 1f)).toLong())
+                        }
                         touch = -1f
                     }
                 },

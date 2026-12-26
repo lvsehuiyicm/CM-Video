@@ -70,8 +70,6 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -104,7 +102,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.github.tvbox.osc.mobile.data.live.LiveEpgProgram
 import com.github.tvbox.osc.mobile.data.live.LiveNotice
 import com.github.tvbox.osc.mobile.data.live.LiveUiState
+import com.github.tvbox.osc.mobile.ui.player.gestureSeekDeltaMs
 import com.github.tvbox.osc.mobile.ui.player.rememberPlayerBrightness
+import com.github.tvbox.osc.mobile.ui.player.scrubFineFactor
 import kotlinx.coroutines.delay
 import xyz.doikki.videoplayer.player.VideoView
 import java.text.SimpleDateFormat
@@ -508,20 +508,51 @@ private fun TimelineRow(
 ) {
     val duration = player.duration.toFloat().coerceAtLeast(1f)
     val value = if (seekPreview >= 0f) seekPreview else player.position.toFloat()
+    val fraction = (value / duration).coerceIn(0f, 1f)
+    var dragAccum by remember { mutableFloatStateOf(0f) }
+    var lastDragX by remember { mutableFloatStateOf(0f) }
+    var dragStartY by remember { mutableFloatStateOf(0f) }
+    val currentValue by rememberUpdatedState(value)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(formatClock(value.toLong()), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-        Slider(
-            value = value.coerceIn(0f, duration),
-            onValueChange = onSeekPreview,
-            onValueChangeFinished = { onSeekCommit(if (seekPreview >= 0f) seekPreview else value) },
-            valueRange = 0f..duration,
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = LiveRed,
-                inactiveTrackColor = Color.White.copy(alpha = 0.22f),
-            ),
-            modifier = Modifier.weight(1f).padding(horizontal = 10.dp).height(28.dp),
-        )
+        androidx.compose.foundation.Canvas(
+            Modifier
+                .weight(1f)
+                .padding(horizontal = 10.dp)
+                .height(28.dp)
+                .pointerInput(duration) {
+                    detectTapGestures { offset ->
+                        onSeekCommit(duration * (offset.x / size.width).coerceIn(0f, 1f))
+                    }
+                }
+                .pointerInput(duration) {
+                    detectDragGestures(
+                        onDragStart = { offset ->
+                            dragAccum = (currentValue / duration).coerceIn(0f, 1f)
+                            lastDragX = offset.x
+                            dragStartY = offset.y
+                            onSeekPreview(duration * dragAccum)
+                        },
+                        onDragEnd = {
+                            onSeekCommit(duration * dragAccum)
+                        },
+                        onDragCancel = { onSeekPreview(-1f) },
+                        onDrag = { change, _ ->
+                            val dx = change.position.x - lastDragX
+                            lastDragX = change.position.x
+                            val fine = scrubFineFactor(abs(change.position.y - dragStartY) / density)
+                            dragAccum = (dragAccum + dx / size.width * fine).coerceIn(0f, 1f)
+                            onSeekPreview(duration * dragAccum)
+                        },
+                    )
+                },
+        ) {
+            val cy = size.height / 2f
+            val track = 4.dp.toPx()
+            drawLine(Color.White.copy(alpha = 0.22f), Offset(0f, cy), Offset(size.width, cy), track, StrokeCap.Round)
+            drawLine(LiveRed, Offset(0f, cy), Offset(size.width * fraction, cy), track, StrokeCap.Round)
+            drawCircle(Color.White, 7.dp.toPx(), Offset((size.width * fraction).coerceIn(7.dp.toPx(), size.width - 7.dp.toPx()), cy))
+        }
         Text(formatClock(player.duration), color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
         if (state.replay != null) {
             Spacer(Modifier.width(10.dp))
@@ -825,8 +856,8 @@ private fun GestureLayer(
                         }
                         3 -> {
                             val duration = player.duration
-                            val range = (duration / 4).coerceIn(90_000L, 900_000L)
-                            target = (startPos + (total.x / size.width * range).toLong()).coerceIn(0L, duration)
+                            target = (startPos + gestureSeekDeltaMs(total.x, size.width, duration))
+                                .coerceIn(0L, duration)
                             onSeekPreview(target.toFloat())
                             val delta = (target - startPos) / 1000
                             onHud(
