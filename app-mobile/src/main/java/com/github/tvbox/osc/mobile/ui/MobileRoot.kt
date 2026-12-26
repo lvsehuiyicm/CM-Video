@@ -187,7 +187,7 @@ private class Tab private constructor(
     }
 }
 
-private enum class Page { Tabs, Detail, ApiList, LiveConfig, Extension, ThemeSetting, RfwTheme, NavigationSetting, DanmakuStyleSetting, PlaybackSetting, EpisodeRuleSetting, WallpaperSetting, CacheManage, LogSettings, BackupSync, WallpaperLibrary, NodeWebview, Search, Favorite, History, SourceFolder }
+private enum class Page { Tabs, Detail, ApiList, LiveConfig, Extension, ThemeSetting, NavigationSetting, DanmakuStyleSetting, PlaybackSetting, EpisodeRuleSetting, WallpaperSetting, CacheManage, LogSettings, BackupSync, WallpaperLibrary, NodeWebview, Search, Favorite, History, SourceFolder }
 
 @Composable
 fun MobileRoot() {
@@ -724,7 +724,7 @@ fun MobileRoot() {
             page == Page.ApiList ||
                 page == Page.LiveConfig ||
                 page == Page.Extension ||
-                page == Page.WallpaperSetting || page == Page.ThemeSetting || page == Page.RfwTheme || page == Page.DanmakuStyleSetting || page == Page.PlaybackSetting ||
+                page == Page.WallpaperSetting || page == Page.ThemeSetting || page == Page.DanmakuStyleSetting || page == Page.PlaybackSetting ||
                 page == Page.CacheManage || page == Page.LogSettings || page == Page.BackupSync ||
                 page == Page.Search || page == Page.Favorite || page == Page.History -> {
                 navForward = false
@@ -842,7 +842,6 @@ fun MobileRoot() {
                 }
                 androidx.compose.runtime.CompositionLocalProvider(
                     com.github.tvbox.osc.mobile.ui.adaptive.LocalNavRailInset provides railInset,
-                    com.github.tvbox.osc.mobile.ui.home.rfw.LocalRfwHomeVisible provides (page == Page.Tabs && tab == Tab.Home),
                     LocalNavRailEndInset provides railEndInset,
                     LocalBottomNavigationInset provides bottomInset,
                     LocalSetAppNavigationHidden provides setAppNavigationHidden,
@@ -968,10 +967,6 @@ fun MobileRoot() {
                                 onThemeSetting = {
                                     navForward = true
                                     page = Page.ThemeSetting
-                                },
-                                onRfwTheme = {
-                                    navForward = true
-                                    page = Page.RfwTheme
                                 },
                                 onNavigationSetting = {
                                     navForward = true
@@ -1203,16 +1198,6 @@ fun MobileRoot() {
                 })
             }
 
-            Page.RfwTheme -> Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background),
-            ) {
-                com.github.tvbox.osc.mobile.ui.home.RfwThemeScreen(onBack = {
-                    navForward = false
-                    page = Page.Tabs
-                })
-            }
 
             Page.NavigationSetting -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                 com.github.tvbox.osc.mobile.ui.settings.NavigationSettingScreen(

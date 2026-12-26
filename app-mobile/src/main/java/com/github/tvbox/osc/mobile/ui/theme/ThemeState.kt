@@ -59,8 +59,8 @@ data class ThemeConfig(
     /** Android 12+ 跟随系统壁纸取色，开启时忽略 [accent] */
     val dynamicColor: Boolean = false,
     val darkStyle: DarkStyle = DarkStyle.STANDARD,
-    /** 背景随强调色染色的强度 0..1 */
-    val tint: Float = 0f,
+    /** 背景随强调色染色的强度 0..1；默认带一点轻染色，换强调色立刻看得见 */
+    val tint: Float = 0.35f,
     val fontScale: FontScale = FontScale.NORMAL,
     /** null 保留各布局原有字号；手动设置后所有详情文字片名使用同一字号。 */
     val detailTitleSizeSp: Int? = null,
@@ -73,7 +73,7 @@ data class ThemeConfig(
     val navigation: NavigationConfig = NavigationConfig(),
     val navigationPresets: List<SavedNavigationPreset> = emptyList(),
     /** 直播全屏面板（蓝）等保留各自品牌色；关闭后统一用强调色 */
-    val brandColors: Boolean = true,
+    val brandColors: Boolean = false,
     /** 最近用过的自定义颜色，新的在前 */
     val customColors: List<Int> = emptyList(),
 ) {
@@ -151,6 +151,9 @@ object ThemeState {
         it.copy(
             accent = argb,
             dynamicColor = false,
+            // 换色要立刻全应用看得见：背景至少轻染色，设置图标统一跟随强调色
+            tint = maxOf(it.tint, 0.35f),
+            brandColors = false,
             customColors = if (remember) {
                 (listOf(argb) + it.customColors).distinct().take(MAX_CUSTOM_COLORS)
             } else it.customColors,
