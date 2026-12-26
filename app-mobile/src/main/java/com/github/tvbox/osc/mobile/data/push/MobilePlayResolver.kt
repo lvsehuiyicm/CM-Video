@@ -138,40 +138,71 @@ object MobilePlayResolver {
         require(timeoutMs > 0)
         val configuration = backend.configuration()
         val input = normalizeUrl(url, backend)
-        if (input.isBlank()) throw IOException(response.optString("msg").ifBlank { "没有拿到播放地址" })
+        if (input.isBlank()) throw IOException(response.optString("msg").trim().ifBlank { "没有拿到播放地址" })
         val playUrl = response.optString("playUrl").trim()
-        val parse = response.optInt("parse", if (playUrl.isEmpty() && (MobileWebSniffRules.hasMediaExtension(input) || url.startsWith("proxy://"))) 0 else 1) == 1
-        val jx = response.optInt("jx", 0) == 1
-        val playbackHeaders = mergeHeaders(resultHeaders(response), headers)
-        val effectiveFlag = response.optString("flag").ifBlank { flag }
-        // 接口要的是解析列表（jx / VIP flag）；只有这种才给播放器换解析，和 TV 端解析条一致
-        val userJxList = jx || (playUrl.isEmpty() && effectiveFlag in configuration.vipFlags)
-        val resolved = if (!parse && !jx && !url.startsWith("video://") && !playUrl.startsWith("json:") && !playUrl.startsWith("parse:")) {
-            Result(normalizeUrl(playUrl + input, backend), playbackHeaders, false)
+        val allHeaders = mergeHeaders(resultHeaders(response), headers)
+        val format = allHeaders.filterKeys { isFormatHeader(it) }.mapKeys { "X-CMVideo-Format" }
+        // 源 format 只对直连生效，不带进解析/嗅探，也不覆盖解析结果自带的 format
+        val playbackHeaders = allHeaders.filterKeys { !isFormatHeader(it) }
+        val definiteInput = isDefiniteMedia(input, format) ||
+            (!hasPrefix(playUrl, "json:") && !hasPrefix(playUrl, "parse:") &&
+                isDefiniteMedia(joinPlayUrl(playUrl, input, backend), format))
+        val parse = if (response.has("parse")) truthyFlag(response, "parse")
+            else !definiteInput
+        val jx = truthyFlag(response, "jx")
+        val effectiveFlag = response.optString("flag").trim().ifBlank { flag.trim() }
+        val vipFlag = effectiveFlag in configuration.vipFlags
+        // VIP flag + 网页地址即使 parse=0 也要进解析；媒体直链不强行解析
+        val vipWeb = vipFlag && isHttpUrl(input) && !definiteInput
+        // 接口要的是解析列表（jx / VIP flag）；这种给播放器换解析，和 TV 端解析条一致
+        val userJxList = jx || vipFlag
+        val click = response.optString("click")
+        val resolved = if (!parse && !jx && !vipWeb && !hasPrefix(playUrl, "json:") && !hasPrefix(playUrl, "parse:")) {
+            // playUrl 只拼相对地址，绝对地址不拼；出口门：网页直连先嗅探
+            ensureMedia(
+                Result(joinPlayUrl(playUrl, input, backend), playbackHeaders, false),
+                format, sourceKey, click, timeoutMs, backend, allowInteractiveChallenge,
+            )
         } else {
-            val parser = when {
-                playUrl.startsWith("json:") -> Parser(url = playUrl.removePrefix("json:"), type = 1)
-                playUrl.startsWith("parse:") -> configuration.parsers.firstOrNull { it.name == playUrl.removePrefix("parse:") }
-                    ?: throw IOException("未找到指定解析器：${playUrl.removePrefix("parse:")}")
-                userJxList -> configuration.defaultParser ?: Parser()
-                else -> Parser(url = playUrl)
-            }
-            try {
-                resolveParser(parser, input, playbackHeaders, sourceKey, effectiveFlag,
-                    response.optString("click").ifBlank { parser.click }, timeoutMs, configuration, backend, allowInteractiveChallenge).copy(switchable = userJxList)
-            } catch (error: Exception) {
-                // 解析全失败时嗅探原始页面兜底（旧壳子行为）：哔哩等源只给网页地址，
-                // 解析站解不了时直接在页面里抓流。原始地址已是媒体直链则不嗅探。
-                if (error is kotlinx.coroutines.CancellationException) throw error
-                if (!input.startsWith("http") || MobileWebSniffRules.hasMediaExtension(input)) throw error
-                backend.sniff(input, playbackHeaders, timeoutMs, sourceKey,
-                    response.optString("click"), allowInteractiveChallenge)
-                    .copy(parsed = true, switchable = userJxList)
+            val namedParser = if (hasPrefix(playUrl, "parse:")) {
+                configuration.parsers.firstOrNull { it.name == playUrl.substring(6).trim() }
+            } else null
+            if (hasPrefix(playUrl, "parse:") && namedParser == null) {
+                // 指定解析器找不到：嗅探原始页兜底，不直接报错
+                ensureMedia(
+                    Result(input, playbackHeaders, false, switchable = true),
+                    format, sourceKey, click, timeoutMs, backend, allowInteractiveChallenge,
+                )
+            } else {
+                val parser = when {
+                    hasPrefix(playUrl, "json:") -> Parser(url = playUrl.substring(5).trim(), type = 1)
+                    namedParser != null -> namedParser
+                    jx || vipWeb -> configuration.defaultParser ?: Parser()
+                    else -> Parser(url = playUrl)
+                }
+                try {
+                    resolveParser(parser, input, playbackHeaders, sourceKey, effectiveFlag,
+                        click.ifBlank { parser.click }, timeoutMs, configuration, backend, allowInteractiveChallenge)
+                        .let { it.copy(switchable = it.switchable || userJxList) }
+                } catch (error: Exception) {
+                    // 解析全失败时嗅探原始页面兜底（旧壳子行为）：哔哩等源只给网页地址，
+                    // 解析站解不了时直接在页面里抓流。原始地址已是媒体直链则直接直连。
+                    if (error is CancellationException) throw error
+                    if (isDefiniteMedia(input, format)) {
+                        Result(input, playbackHeaders, false, switchable = true)
+                    } else if (isHttpUrl(input)) {
+                        ensureMedia(
+                            Result(input, playbackHeaders, false, switchable = true),
+                            format, sourceKey, click, timeoutMs, backend, allowInteractiveChallenge,
+                        )
+                    } else throw error
+                }
             }
         }
-        val format = mergeHeaders(resultHeaders(response), headers).filterKeys { isFormatHeader(it) }
-            .mapKeys { "X-CMVideo-Format" }
-        return applyProxyPlay(resolved.copy(headers = mergeHeaders(format, resolved.headers)))
+        // format 只补给直连结果；parsed 结果保留解析器/嗅探自带的 format
+        val withFormat = if (resolved.parsed) resolved
+            else resolved.copy(headers = mergeHeaders(format, resolved.headers))
+        return applyProxyPlay(withFormat)
     }
 
     /**
@@ -234,14 +265,38 @@ object MobilePlayResolver {
         val configuration = backend.configuration()
         val input = normalizeUrl(pageUrl, backend)
         if (input.isBlank()) throw IOException("没有可解析的地址")
-        if (target == ParseTarget.Direct) return Result(input, headers, false, switchable = true)
+        val cleanHeaders = mergeHeaders(headers).filterKeys { !isFormatHeader(it) }
+        val format = mergeHeaders(headers).filterKeys { isFormatHeader(it) }.mapKeys { "X-CMVideo-Format" }
+        if (target == ParseTarget.Direct) {
+            val direct = ensureMedia(
+                Result(input, cleanHeaders, false, switchable = true),
+                format, sourceKey, click, timeoutMs, backend,
+            )
+            return if (direct.parsed) direct
+                else direct.copy(headers = mergeHeaders(format, direct.headers))
+        }
         val parser = when (target) {
             is ParseTarget.Named -> configuration.parsers.firstOrNull { it.name == target.name }
-                ?: throw IOException("未找到指定解析器：${target.name}")
             else -> configuration.defaultParser ?: Parser()
         }
-        return resolveParser(parser, input, headers, sourceKey, flag, click.ifBlank { parser.click },
-            timeoutMs, configuration, backend).copy(switchable = true)
+        // 指定解析器不存在 / 解析失败：嗅探原始页兜底，媒体直链直接直连
+        if (parser == null) {
+            return ensureMedia(
+                Result(input, cleanHeaders, false, switchable = true),
+                format, sourceKey, click, timeoutMs, backend,
+            )
+        }
+        return try {
+            resolveParser(parser, input, cleanHeaders, sourceKey, flag, click.ifBlank { parser.click },
+                timeoutMs, configuration, backend).copy(switchable = true)
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            if (isDefiniteMedia(input, format)) Result(input, mergeHeaders(format, cleanHeaders), false, switchable = true)
+            else if (isHttpUrl(input)) ensureMedia(
+                Result(input, cleanHeaders, false, switchable = true),
+                format, sourceKey, click, timeoutMs, backend,
+            ) else throw error
+        }
     }
 
     /** 换解析面板的选项：默认解析 → 接口配置的解析器 → 直连 */
@@ -253,7 +308,7 @@ object MobilePlayResolver {
             if (!seen.add(name)) return@forEach
             add(ParseOption(name, ParseTarget.Named(name), parser.typeLabel()))
         }
-        add(ParseOption("直连", ParseTarget.Direct, "不解析，直接播原始地址"))
+        add(ParseOption("直连", ParseTarget.Direct, "播原始地址，网页先嗅探媒体"))
     }
 
     private suspend fun resolveParser(
@@ -267,17 +322,101 @@ object MobilePlayResolver {
         configuration: Configuration,
         backend: Backend,
         allowInteractiveChallenge: Boolean = true,
+        race: Boolean = false,
     ): Result {
         val parserHeaders = headersOrFallback(parser.headers(), headers)
+        val sniffTarget = normalizeUrl(parser.url.trim() + input, backend)
         val result = when (parser.type) {
-            0 -> backend.sniff(normalizeUrl(parser.url + input, backend), parserHeaders, timeoutMs, sourceKey, click, allowInteractiveChallenge).copy(parsed = true)
-            1 -> resolveJson(request(timeoutMs) { backend.json(parser.url + input, parserHeaders) }, parserHeaders, sourceKey, click, timeoutMs, backend, allowInteractiveChallenge)
+            0 -> backend.sniff(sniffTarget, parserHeaders, timeoutMs, sourceKey, click, allowInteractiveChallenge).copy(parsed = true)
+            1 -> resolveJson(request(timeoutMs) { backend.json(parser.url.trim() + input, parserHeaders) }, parserHeaders, sourceKey, click, timeoutMs, backend, allowInteractiveChallenge)
             2, 3 -> resolveJson(request(timeoutMs) { backend.extension(parser, configuration.parsers, flag, input) }
                 ?: throw IOException("解析器未返回播放地址"), parserHeaders, sourceKey, click, timeoutMs, backend, allowInteractiveChallenge)
-            4 -> superParse(input, flag, timeoutMs, configuration, backend, allowInteractiveChallenge)
+            4 -> superParse(input, parserHeaders, sourceKey, flag, click, timeoutMs, configuration, backend, allowInteractiveChallenge)
             else -> throw IOException("不支持的解析器类型：${parser.type}")
         }
-        return result.copy(from = result.from.ifBlank { parser.name })
+        val named = result.copy(from = result.from.ifBlank { parser.name })
+        // 出口校验门：竞速里非媒体结果算候选失败继续等；普通路径先嗅探，
+        // 嗅探失败回退原地址且给换解析。type 0 本身就是嗅探，不重复嗅。
+        return when {
+            isDefiniteMedia(named.url, named.headers) -> named
+            race -> throw IOException("解析结果不是媒体地址：${named.url}")
+            parser.type == 0 -> named.copy(switchable = true)
+            else -> ensureMedia(named, emptyMap(), sourceKey, click, timeoutMs, backend, allowInteractiveChallenge)
+        }
+    }
+
+    /**
+     * 出口门：http 地址不是确定媒体（媒体扩展名 / format hls·dash·audio / 非 http scheme）
+     * 就先嗅探；嗅探失败回退原直链并标 switchable，让用户还能换解析。
+     */
+    private suspend fun ensureMedia(
+        result: Result,
+        formatHint: Map<String, String>,
+        sourceKey: String,
+        click: String,
+        timeoutMs: Long,
+        backend: Backend,
+        allowInteractiveChallenge: Boolean = true,
+    ): Result {
+        val url = result.url.trim()
+        if (url.isBlank() || isDefiniteMedia(url, mergeHeaders(formatHint, result.headers))) {
+            return result.copy(url = url)
+        }
+        if (!isHttpUrl(url)) return result.copy(url = url)
+        return try {
+            backend.sniff(url, result.headers, timeoutMs, sourceKey, click, allowInteractiveChallenge)
+                .copy(parsed = true, switchable = true, from = result.from)
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            result.copy(url = url, switchable = true)
+        }
+    }
+
+    internal fun isDefiniteMedia(url: String, headers: Map<String, String> = emptyMap()): Boolean {
+        val text = url.trim()
+        if (text.isBlank()) return false
+        val scheme = text.substringBefore(':', "").lowercase()
+        // 非 http scheme（rtsp/file/content/magnet 等）按确定媒体处理，不嗅探
+        if (scheme.isNotEmpty() && scheme != "http" && scheme != "https" &&
+            text.getOrNull(scheme.length) == ':'
+        ) return true
+        if (!isHttpUrl(text)) return false
+        // 本机代理地址是壳子自己的流出口，不嗅探
+        val host = runCatching { java.net.URI(text).host.orEmpty() }.getOrDefault("")
+        if (host == "127.0.0.1" || host.equals("localhost", true) || "unified-proxy" in text) return true
+        val format = headers.entries.firstOrNull { isFormatHeader(it.key) }?.value
+            ?.trim()?.lowercase().orEmpty()
+        if (format in setOf("hls", "dash", "audio", "m3u8", "mpd") ||
+            format.startsWith("audio/") || format == "application/vnd.apple.mpegurl" ||
+            format == "application/x-mpegurl" || format == "application/dash+xml"
+        ) return true
+        return MobileWebSniffRules.hasMediaExtension(text)
+    }
+
+    private fun isHttpUrl(url: String): Boolean =
+        url.startsWith("http://", true) || url.startsWith("https://", true)
+
+    private fun hasPrefix(text: String, prefix: String): Boolean =
+        text.trimStart().startsWith(prefix, true)
+
+    /** parse/jx 认 1 / "1" / true / "true"（含 1.0） */
+    internal fun truthyFlag(json: JSONObject, key: String): Boolean = when (val value = json.opt(key)) {
+        is Boolean -> value
+        is Number -> value.toDouble() == 1.0
+        is String -> value.trim().lowercase() in setOf("1", "true")
+        else -> false
+    }
+
+    private fun isAbsoluteUrl(url: String): Boolean {
+        val text = url.trim()
+        return text.startsWith("//") || Regex("^[A-Za-z][A-Za-z0-9+.-]*:").containsMatchIn(text)
+    }
+
+    /** playUrl 只拼相对地址；绝对地址（带 scheme 或 //）原样用 */
+    private fun joinPlayUrl(playUrl: String, input: String, backend: Backend): String {
+        val base = playUrl.trim()
+        if (base.isEmpty() || isAbsoluteUrl(input)) return normalizeUrl(input, backend)
+        return normalizeUrl(base + input.trim(), backend)
     }
 
     private data class ResponseValue<T>(val value: T)
@@ -295,7 +434,10 @@ object MobilePlayResolver {
      */
     private suspend fun superParse(
         input: String,
+        headers: Map<String, String>,
+        sourceKey: String,
         flag: String,
+        click: String,
         timeoutMs: Long,
         configuration: Configuration,
         backend: Backend,
@@ -312,7 +454,7 @@ object MobilePlayResolver {
         val results = Channel<kotlin.Result<Result>>(Channel.UNLIMITED)
         val jobs = candidates.map { parser -> launch {
             try {
-                results.send(kotlin.Result.success(resolveParser(parser, input, emptyMap(), "", flag, parser.click, timeoutMs, configuration, backend, allowInteractiveChallenge)))
+                results.send(kotlin.Result.success(resolveParser(parser, input, headers, sourceKey, flag, click.ifBlank { parser.click }, timeoutMs, configuration, backend, allowInteractiveChallenge, race = true)))
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -376,13 +518,41 @@ object MobilePlayResolver {
         allowInteractiveChallenge: Boolean = true,
     ): Result {
         val data = response.optJSONObject("data") ?: jsonObject(response.optString("data")) ?: response
-        val payload = if (response.optString("url").isNotBlank()) response else data
-        val rawUrl = payload.optString("url")
-        if (rawUrl.isBlank()) throw IOException(data.optString("msg").ifBlank { response.optString("msg").ifBlank { "解析器未返回播放地址" } })
-        val url = normalizeUrl(payload.optString("playUrl", response.optString("playUrl")) + normalizeUrl(rawUrl, backend), backend)
-        val headers = headersOrFallback(mergeHeaders(resultHeaders(response), resultHeaders(payload)), fallbackHeaders)
-        return if (rawUrl.startsWith("video://") || payload.optInt("parse", response.optInt("parse", 0)) == 1 ||
-            payload.optInt("jx", response.optInt("jx", 0)) == 1) {
+        val extra = response.optJSONObject("extra") ?: jsonObject(response.optString("extra"))
+        val payload = when {
+            response.optString("url").isNotBlank() -> response
+            data.optString("url").isNotBlank() -> data
+            extra != null && extra.optString("url").isNotBlank() -> extra
+            else -> data
+        }
+        val rawUrl = payload.optString("url").trim()
+        if (rawUrl.isBlank()) throw IOException(
+            payload.optString("msg").trim().ifBlank {
+                data.optString("msg").trim().ifBlank {
+                    response.optString("msg").trim().ifBlank { "解析器未返回播放地址" }
+                }
+            }
+        )
+        val playUrl = payload.optString("playUrl").trim()
+            .ifBlank { response.optString("playUrl").trim() }
+        // playUrl 只拼相对地址，绝对地址不拼；json:/parse: 前缀不是基址
+        val url = if (hasPrefix(playUrl, "json:") || hasPrefix(playUrl, "parse:")) {
+            normalizeUrl(rawUrl, backend)
+        } else {
+            joinPlayUrl(playUrl, normalizeUrl(rawUrl, backend), backend)
+        }
+        val headers = headersOrFallback(
+            mergeHeaders(resultHeaders(response), extra?.let(::resultHeaders).orEmpty(), resultHeaders(payload)),
+            fallbackHeaders,
+        )
+        val needSniff = hasPrefix(rawUrl, "video://") ||
+            (payload.has("parse") && truthyFlag(payload, "parse")) ||
+            (!payload.has("parse") && truthyFlag(response, "parse")) ||
+            (payload.has("jx") && truthyFlag(payload, "jx")) ||
+            (!payload.has("jx") && truthyFlag(response, "jx"))
+        // 显式 parse/jx/video:// 时只有真媒体扩展名才免嗅探；
+        // 本机代理地址（proxy:// 换算）仍按源要求嗅探。
+        return if (needSniff && isHttpUrl(url) && !MobileWebSniffRules.hasMediaExtension(url)) {
             val click = payload.optString("click").ifBlank { response.optString("click") }.ifBlank { fallbackClick }
             backend.sniff(url, headers, timeoutMs, sourceKey, click, allowInteractiveChallenge).copy(parsed = true)
         } else Result(url, headers, true)
@@ -391,20 +561,21 @@ object MobilePlayResolver {
     private fun isFormatHeader(name: String): Boolean =
         name.equals("X-CMVideo-Format", true) || name.equals("TVBox-Format", true)
 
-    /** Internal media format metadata is not a replacement for configured HTTP headers. */
+    /** 逐键合并：preferred 的键覆盖 fallback，其余键保留；format 键名统一。 */
     private fun headersOrFallback(preferred: Map<String, String>, fallback: Map<String, String>): Map<String, String> {
-        val httpHeaders = preferred.filterKeys { !isFormatHeader(it) }
-        val format = mergeHeaders(fallback, preferred).filterKeys { isFormatHeader(it) }
-            .mapKeys { "X-CMVideo-Format" }
-        return mergeHeaders(httpHeaders.ifEmpty { fallback }, format)
+        val merged = mergeHeaders(fallback, preferred)
+        val format = merged.filterKeys { isFormatHeader(it) }.mapKeys { "X-CMVideo-Format" }
+        return mergeHeaders(merged.filterKeys { !isFormatHeader(it) }, format)
     }
 
     internal fun resultHeaders(response: JSONObject): Map<String, String> {
         val headers = linkedMapOf<String, String>()
         fun put(name: String, value: String) {
-            if (value.isBlank()) return
+            val clean = value.trim()
+            if (clean.isBlank() || clean.equals("null", true)) return
+            if (clean.any { it == '\r' || it == '\n' || it.code == 0 }) return
             headers.keys.firstOrNull { it.equals(name, true) }?.let(headers::remove)
-            headers[name] = value.trim()
+            headers[name] = clean
         }
         playHeaders(response).forEach(::put)
         response.keys().asSequence().forEach { key ->
@@ -419,17 +590,35 @@ object MobilePlayResolver {
     }
 
     internal fun mergeHeaders(vararg maps: Map<String, String>): Map<String, String> = linkedMapOf<String, String>().apply {
-        maps.forEach { map -> map.forEach { (name, value) ->
+        maps.forEach { map -> map.forEach { (rawName, rawValue) ->
+            val name = rawName.trim()
+            val value = rawValue.trim()
+            if (name.isEmpty() || value.isEmpty() || value.equals("null", true)) return@forEach
+            if (name.any { it == '\r' || it == '\n' || it.code == 0 } ||
+                value.any { it == '\r' || it == '\n' || it.code == 0 }
+            ) return@forEach
             keys.firstOrNull { it.equals(name, true) }?.let(::remove)
             put(name, value)
         } }
     }
 
     private fun normalizeUrl(raw: String, backend: Backend): String {
-        var url = raw.trim().removePrefix("video://")
-        if (url.startsWith("//")) url = "https:$url"
-        if (url.startsWith("proxy://")) url = backend.proxyUrl(url)
-        return url
+        var url = raw.trim()
+        // video:// / proxy:// 前缀大小写不敏感，可叠加（video://proxy://…）
+        var stripped = true
+        while (stripped) {
+            stripped = false
+            if (url.startsWith("video://", true)) {
+                url = url.substring(8).trim()
+                stripped = true
+            }
+            if (url.startsWith("//")) url = "https:$url"
+            if (url.startsWith("proxy://", true)) {
+                url = backend.proxyUrl("proxy://" + url.substring(8))
+                stripped = true
+            }
+        }
+        return url.trim()
     }
 
     private fun jsonObject(value: String): JSONObject? = runCatching { JSONObject(value) }.getOrNull()

@@ -17,9 +17,10 @@ object NodeSpiderRegistry {
 
     fun spiderFor(sourceBean: SourceBean): NodeSpider {
         val owner = NodeJsApiStore.activeUrl()
-        val key = "$owner|${sourceBean.key}|${sourceBean.api}|${sourceBean.type}"
+        val ext = sourceBean.ext.orEmpty()
+        val key = "$owner|${sourceBean.key}|${sourceBean.api}|${sourceBean.type}|$ext"
         return spiders.getOrPut(key) {
-            NodeSpider(sourceBean.key, sourceBean.api, sourceBean.type, owner)
+            NodeSpider(sourceBean.key, sourceBean.api, sourceBean.type, owner, ext)
         }
     }
 

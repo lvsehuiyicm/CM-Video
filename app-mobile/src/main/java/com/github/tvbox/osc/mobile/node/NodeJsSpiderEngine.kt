@@ -742,17 +742,24 @@ object NodeJsSpiderEngine : NodePlugin {
         val cleanKey = key.removePrefix("nodejs_")
         val apiPath = api?.takeIf { it.startsWith("/spider/") }
             ?: "/spider/$cleanKey/$type"
-        val sourceId = apiPath
+        val ext = args["ext"]?.toString().orEmpty()
+        // ext 变了要重新 init；init 入参带 ext 下发
+        val sourceId = if (ext.isEmpty()) apiPath else "$apiPath|ext=${ext.hashCode()}"
         instance.sourceInitLocks.getOrPut(sourceId) { Mutex() }.withLock {
             if (!instance.initializedSources.contains(sourceId)) {
                 try {
-                    postJson("$base$apiPath/init", "{}", initClient)
+                    val initBody = if (ext.isEmpty()) "{}"
+                        else gson.toJson(mapOf("ext" to ext))
+                    postJson("$base$apiPath/init", initBody, initClient)
                     instance.initializedSources.add(sourceId)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    // A missing init endpoint is allowed; cancellation is not a completed init.
-                    instance.initializedSources.add(sourceId)
+                    // 只有 init 端点不存在（404）才永久跳过；其它失败
+                    // （超时/500/服务未就绪）不标记，下次调用重试 init。
+                    if (error.message.orEmpty().contains("HTTP 404")) {
+                        instance.initializedSources.add(sourceId)
+                    }
                     Log.i(TAG, "init $sourceId skipped: ${error.message}")
                 }
             }

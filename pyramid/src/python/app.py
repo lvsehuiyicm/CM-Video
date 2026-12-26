@@ -194,25 +194,26 @@ def init(ru,extend):
     setExtendInfo(ru, extend)
     ru.init(spoList if len(spoList) > 0 else extend)
 
+def to_json(result):
+    # str 原样返回（源已拼好 JSON 时不二次编码），None 给空对象，
+    # dict/list 里的不可序列化值用 str 兜底，不整包失败。
+    if result is None:
+        return "{}"
+    if isinstance(result, str):
+        return result
+    return json.dumps(result, ensure_ascii=False, default=str)
+
 def homeContent(ru,filter):
-    result = ru.homeContent(filter)
-    formatJo = json.dumps(result,ensure_ascii=False)
-    return formatJo
+    return to_json(ru.homeContent(filter))
 
 def homeVideoContent(ru):
-    result = ru.homeVideoContent()
-    formatJo = json.dumps(result,ensure_ascii=False)
-    return formatJo
+    return to_json(ru.homeVideoContent())
 
 def categoryContent(ru,tid, pg, filter, extend):
-    result = ru.categoryContent(tid, pg, filter, str2json(extend))
-    formatJo = json.dumps(result,ensure_ascii=False)
-    return formatJo
+    return to_json(ru.categoryContent(tid, pg, filter, str2json(extend)))
 
 def detailContent(ru,array):
-    result = ru.detailContent(str2json(array))
-    formatJo = json.dumps(result,ensure_ascii=False)
-    return formatJo
+    return to_json(ru.detailContent(str2json(array)))
 
 def callExtension(ru, method, args):
     payload = json.loads(args)
@@ -221,21 +222,17 @@ def callExtension(ru, method, args):
         result = target(payload.get('ids', []), str(payload.get('pg', 1)))
     else:
         result = target(payload)
-    return result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
+    return to_json(result)
 
 def playerContent(ru,flag,id,vipFlags):
-    result = ru.playerContent(flag,id,str2json(vipFlags))
-    formatJo = json.dumps(result,ensure_ascii=False)
-    return formatJo
+    return to_json(ru.playerContent(flag,id,str2json(vipFlags)))
 
 def liveContent(ru,url):
     result = ru.liveContent(url)
     return result
 
 def searchContent(ru,key,quick):
-    result = ru.searchContent(key,quick)
-    formatJo = json.dumps(result,ensure_ascii=False)
-    return formatJo
+    return to_json(ru.searchContent(key,quick))
 
 def localProxy(ru,param):
     result = ru.localProxy(str2json(param))

@@ -178,6 +178,17 @@ public class JsSpider extends Spider {
         }
     }
 
+    /** JS 返回对象/数组时 stringify，不强转 String 丢弃。 */
+    private String stringResult(Object result) throws Exception {
+        if (result == null) return null;
+        if (result instanceof String) return (String) result;
+        if (result instanceof JSObject) {
+            JSObject object = (JSObject) result;
+            return submit(object::stringify).get();
+        }
+        return result.toString();
+    }
+
     /** 源脚本是否加载成功 */
     public boolean isLoaded() {
         return loaded && jsObject != null;
@@ -213,7 +224,7 @@ public class JsSpider extends Spider {
     @Override
     public String homeContent(boolean filter) {
         try {
-            return (String) call("home", filter);
+            return stringResult(call("home", filter));
         }catch (Exception e){
            return null;
         }
@@ -222,7 +233,7 @@ public class JsSpider extends Spider {
     @Override
     public String homeVideoContent() {
         try {
-            return (String) call("homeVod");
+            return stringResult(call("homeVod"));
         }catch (Exception e){
             return null;
         }
@@ -232,7 +243,7 @@ public class JsSpider extends Spider {
     public String categoryContent(String tid, String pg, boolean filter, HashMap<String, String> extend)  {
         try {
             JSObject obj = submit(() -> new JSUtils<String>().toObj(ctx, extend)).get();
-            String result = (String) call("category", tid, pg, filter, obj);
+            String result = stringResult(call("category", tid, pg, filter, obj));
             return Json.categoryPage(result, pg);
         }catch (Exception e){
             return null;
@@ -242,7 +253,7 @@ public class JsSpider extends Spider {
     @Override
     public String detailContent(List<String> ids)  {
         try {
-            return (String) call("detail", ids.get(0));
+            return stringResult(call("detail", ids.get(0)));
         }catch (Exception e){
             return null;
         }
@@ -251,7 +262,7 @@ public class JsSpider extends Spider {
     @Override
     public String searchContent(String key, boolean quick)  {
         try {
-            return (String) call("search", key, quick);
+            return stringResult(call("search", key, quick));
         }catch (Exception e){
             return null;
         }
@@ -262,7 +273,7 @@ public class JsSpider extends Spider {
     public String playerContent(String flag, String id, List<String> vipFlags) {
         try {
             JSArray array = submit(() -> new JSUtils<String>().toArray(ctx, vipFlags)).get();
-            return (String) call("play", flag, id, array);
+            return stringResult(call("play", flag, id, array));
         }catch (Exception e){
             return null;
         }
@@ -271,7 +282,7 @@ public class JsSpider extends Spider {
     @Override
     public String liveContent(String url) {
         try {
-            return (String) call("live", url);
+            return stringResult(call("live", url));
         } catch (Exception e) {
             return null;
         }
@@ -309,7 +320,7 @@ public class JsSpider extends Spider {
     @Override
     public String action(String action) {
         try {
-            return (String) call("action", action);
+            return stringResult(call("action", action));
         } catch (Exception e) {
             return null;
         }

@@ -221,6 +221,8 @@ fun DetailScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onSelectSource: (Int) -> Unit,
+    /** 切线路带当前进度：同集直接播并续播到当前位置 */
+    onSelectSourceWithProgress: ((Int, Long) -> Unit)? = null,
     onSelectQuality: (Int) -> Unit = {},
     onSelectEpisode: (Int) -> Unit,
     onPlay: (Int) -> Unit,
@@ -308,6 +310,11 @@ fun DetailScreen(
     var playerSheet by remember { mutableStateOf(PlayerSheet.None) }
 
     val session = remember(context) { PlayerSession(context) }
+    val selectSourceWithProgress: (Int) -> Unit = { index ->
+        val handler = onSelectSourceWithProgress
+        if (handler != null) handler(index, session.position.coerceAtLeast(0L))
+        else onSelectSource(index)
+    }
     val currentState by rememberUpdatedState(state)
     val currentOnPlay by rememberUpdatedState(onPlay)
     val currentOnRefreshLive by rememberUpdatedState(onRefreshLive)
@@ -544,7 +551,7 @@ fun DetailScreen(
                 onNext = {},
                 onToggleFullscreen = { fullscreen = !fullscreen },
                 onToggleOrientation = rotateFullscreen,
-                onSelectSource = onSelectSource,
+                onSelectSource = selectSourceWithProgress,
                 onSelectEpisode = { index -> onPlay(index) },
                 qualities = state.qualities,
                 qualityIndex = state.qualityIndex,
@@ -693,7 +700,7 @@ fun DetailScreen(
                             state = state,
                             immersive = immersive,
                             playing = { session.playing },
-                            onSelectSource = onSelectSource,
+                            onSelectSource = selectSourceWithProgress,
                             onSelectQuality = onSelectQuality,
                             onSelectEpisode = onSelectEpisode,
                             onPlay = ::playEpisode,
@@ -758,7 +765,7 @@ fun DetailScreen(
                                     sourceIndex = state.sourceIndex,
                                     episodes = state.visibleEpisodes,
                                     episodeIndex = state.episodeIndex,
-                                    onSelectSource = onSelectSource,
+                                    onSelectSource = selectSourceWithProgress,
                                     onSelectEpisode = { index -> playEpisode(index) },
                                     qualities = state.qualities,
                                     qualityIndex = state.qualityIndex,
@@ -817,7 +824,7 @@ fun DetailScreen(
             onNext = { playAdjacentEpisode(1) },
             onToggleFullscreen = { fullscreen = !fullscreen },
             onToggleOrientation = rotateFullscreen,
-            onSelectSource = onSelectSource,
+            onSelectSource = selectSourceWithProgress,
             onSelectEpisode = { index -> playEpisode(index) },
             qualities = state.qualities,
             qualityIndex = state.qualityIndex,

@@ -23,6 +23,8 @@ public class NodeSpider extends Spider {
     private final String nodeApi;
     private final int nodeType;
     private final String configUrl;
+    /** 站点 ext，下发给 node 端 init 与每次调用 */
+    private volatile String ext;
 
     /**
      * Node source calls must not share the single script lane. Search can fan out across many sources, and
@@ -37,6 +39,10 @@ public class NodeSpider extends Spider {
     });
 
     public NodeSpider(String siteKey, String nodeApi, int nodeType, String configUrl) {
+        this(siteKey, nodeApi, nodeType, configUrl, "");
+    }
+
+    public NodeSpider(String siteKey, String nodeApi, int nodeType, String configUrl, String ext) {
         super();
         this.siteKey = siteKey;
         this.nodeApi = nodeApi == null || nodeApi.isEmpty()
@@ -44,9 +50,14 @@ public class NodeSpider extends Spider {
                 : nodeApi;
         this.nodeType = nodeType;
         this.configUrl = configUrl;
+        this.ext = ext == null ? "" : ext;
     }
 
     private String call(String method, Map<String, Object> args) {
+        // ext 随每次调用下发，引擎层取它做 init 入参
+        if (ext != null && !ext.isEmpty() && !args.containsKey("ext")) {
+            args.put("ext", ext);
+        }
         Future<String> future = null;
         try {
             future = EXECUTOR.submit(
@@ -67,7 +78,8 @@ public class NodeSpider extends Spider {
 
     @Override
     public void init(android.content.Context context, String extend) {
-        // node 源的 init 在首次数据调用时由 callBlocking 统一触发
+        // node 源的 init 在首次数据调用时由 callBlocking 统一触发；ext 先存下
+        if (extend != null && !extend.isEmpty()) ext = extend;
     }
 
     @Override
@@ -126,6 +138,7 @@ public class NodeSpider extends Spider {
         Map<String, Object> args = new HashMap<>();
         args.put("flag", flag);
         args.put("id", id);
+        args.put("vipFlags", vipFlags == null ? java.util.Collections.emptyList() : vipFlags);
         return call("play", args);
     }
 

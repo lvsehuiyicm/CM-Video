@@ -76,7 +76,11 @@ class MobilePlayResolverTest {
         val backend = Backend().apply { config = MobilePlayResolver.Configuration(parsers = listOf(parser)) }
         resolve(JSONObject("""{"parse":1,"playUrl":"parse:网页","url":"https://video.example/watch","click":"playClick()","header":{"Cookie":"source=secret","User-Agent":"Source UA"}}"""), backend)
         val request = backend.sniffed.single()
-        assertEquals(mapOf("User-Agent" to "Parser UA", "X-Parser" to "yes"), request.headers)
+        // 逐键合并：解析器头覆盖同名源头，源的 Cookie 保留
+        assertEquals(
+            mapOf("Cookie" to "source=secret", "User-Agent" to "Parser UA", "X-Parser" to "yes"),
+            request.headers,
+        )
         assertEquals("site", request.sourceKey)
         assertEquals("playClick()", request.click)
     }
@@ -195,7 +199,8 @@ class MobilePlayResolverTest {
             assertTrue(webCancelled)
             // 全部并行：flag 不匹配的也参与，本机地址不进池
             assertEquals(2, backend.fetched.size)
-            assertEquals("", backend.sniffed.single().sourceKey)
+            // 竞速透传 sourceKey / click
+            assertEquals("site", backend.sniffed.single().sourceKey)
             assertEquals("play()", backend.sniffed.single().click)
         } finally {
             MobilePlayResolver.raceGraceMs = 2_000
@@ -242,15 +247,16 @@ class MobilePlayResolverTest {
         assertEquals(1, backend.sniffed.size)
     }
 
-    @Test fun timeoutIsAPlaybackFailureAndCallerCancellationStillPropagates() = runBlocking {
+    @Test fun parserTimeoutSniffsOriginalPageAndCallerCancellationStillPropagates() = runBlocking {
         val backend = Backend().apply { jsonResult = { delay(60_000); error("unreachable") } }
         val json = JSONObject("""{"parse":1,"url":"https://video.example/watch"}""")
-        try {
-            resolve(JSONObject(json.toString()).put("playUrl", "json:https://parse.example/?url="), backend, 30)
-            error("expected timeout")
-        } catch (error: IOException) {
-            assertTrue(error.message.orEmpty().contains("超时"))
-        }
+        // 解析超时后嗅探原始页兜底，不直接报错
+        val result = resolve(
+            JSONObject(json.toString()).put("playUrl", "json:https://parse.example/?url="), backend, 30,
+        )
+        assertEquals("https://cdn.example/movie.m3u8", result.url)
+        assertTrue(result.switchable)
+        assertEquals("https://video.example/watch", backend.sniffed.last().url)
         val entered = CompletableDeferred<Unit>()
         var cancelled = false
         backend.sniff = { entered.complete(Unit); delay(60_000); error("unreachable") }
@@ -325,7 +331,7 @@ class MobilePlayResolverTest {
         assertFalse(resolve(JSONObject("""{"parse":0,"playUrl":"https://cdn.example/","url":"movie.mp4"}"""), backend).switchable)
     }
 
-    @Test fun reparseDirectSkipsParsersAndKeepsThePageAddress() = runBlocking {
+    @Test fun reparseDirectGatesWebPageThroughSniff() = runBlocking {
         val web = MobilePlayResolver.Parser("网页", "https://web.example/?url=", 0)
         val backend = Backend().apply { config = MobilePlayResolver.Configuration(defaultParser = web) }
         val result = MobilePlayResolver.reparse(
@@ -333,25 +339,37 @@ class MobilePlayResolverTest {
             headers = emptyMap(), click = "", target = MobilePlayResolver.ParseTarget.Direct,
             timeoutMs = 1_000, backend = backend,
         )
-        assertEquals("https://video.example/watch", result.url)
-        assertFalse(result.parsed)
-        assertEquals("", result.from)
+        // 直连出口门：网页先嗅探，拿到媒体才播
+        assertEquals("https://cdn.example/movie.m3u8", result.url)
+        assertTrue(result.parsed)
         assertTrue(result.switchable)
-        assertTrue(backend.sniffed.isEmpty())
+        assertEquals("https://video.example/watch", backend.sniffed.single().url)
         assertTrue(backend.fetched.isEmpty())
     }
 
-    @Test fun reparseWithoutANamedParserFails() = runBlocking {
+    @Test fun reparseDirectMediaStaysDirect() = runBlocking {
+        val backend = Backend()
+        val result = MobilePlayResolver.reparse(
+            pageUrl = "https://cdn.example/movie.mp4", sourceKey = "site", flag = "",
+            headers = emptyMap(), click = "", target = MobilePlayResolver.ParseTarget.Direct,
+            timeoutMs = 1_000, backend = backend,
+        )
+        assertEquals("https://cdn.example/movie.mp4", result.url)
+        assertFalse(result.parsed)
+        assertTrue(result.switchable)
+        assertTrue(backend.sniffed.isEmpty())
+    }
+
+    @Test fun reparseWithoutANamedParserSniffsOriginalPage() = runBlocking {
         val backend = Backend().apply { config = MobilePlayResolver.Configuration(parsers = listOf(MobilePlayResolver.Parser("网页", "https://web.example/?url=", 0))) }
-        val error = runCatching {
-            MobilePlayResolver.reparse(
-                pageUrl = "https://video.example/watch", sourceKey = "site", flag = "",
-                headers = emptyMap(), click = "", target = MobilePlayResolver.ParseTarget.Named("不存在"),
-                timeoutMs = 1_000, backend = backend,
-            )
-        }.exceptionOrNull()
-        assertTrue(error is IOException)
-        assertTrue(error?.message.orEmpty().contains("不存在"))
+        val result = MobilePlayResolver.reparse(
+            pageUrl = "https://video.example/watch", sourceKey = "site", flag = "",
+            headers = emptyMap(), click = "", target = MobilePlayResolver.ParseTarget.Named("不存在"),
+            timeoutMs = 1_000, backend = backend,
+        )
+        assertEquals("https://cdn.example/movie.m3u8", result.url)
+        assertTrue(result.switchable)
+        assertEquals("https://video.example/watch", backend.sniffed.single().url)
     }
 
     @Test fun optionsListDefaultThenConfiguredParsersThenDirect() {
@@ -368,7 +386,167 @@ class MobilePlayResolverTest {
         }
         val options = MobilePlayResolver.options(backend.config)
         assertEquals(listOf("默认解析", "JSON", "网页", "直连"), options.map { it.label })
-        assertEquals(listOf("默认", "JSON", "网页", "不解析，直接播原始地址"), options.map { it.detail })
+        assertEquals(listOf("默认", "JSON", "网页", "播原始地址，网页先嗅探媒体"), options.map { it.detail })
         assertEquals(MobilePlayResolver.ParseTarget.Direct, options.last().target)
+    }
+
+    @Test fun directWebPageParseZeroSniffsAndFallsBackSwitchable() = runBlocking {
+        val backend = Backend()
+        val result = resolve(JSONObject("""{"parse":0,"jx":0,"url":"https://video.example/watch"}"""), backend)
+        assertEquals("https://cdn.example/movie.m3u8", result.url)
+        assertTrue(result.parsed)
+        assertTrue(result.switchable)
+        assertEquals("https://video.example/watch", backend.sniffed.single().url)
+
+        val failing = Backend().apply { sniff = { throw IOException("no media") } }
+        val fallback = resolve(JSONObject("""{"parse":0,"url":"https://video.example/watch"}"""), failing)
+        assertEquals("https://video.example/watch", fallback.url)
+        assertFalse(fallback.parsed)
+        assertTrue(fallback.switchable)
+    }
+
+    @Test fun vipFlagWebPageParseZeroGoesToParserButMediaStaysDirect() = runBlocking {
+        val parser = MobilePlayResolver.Parser("默认", "https://parse.example/?url=", 0)
+        val backend = Backend().apply {
+            config = MobilePlayResolver.Configuration(defaultParser = parser, vipFlags = listOf("vip"))
+        }
+        val web = resolve(JSONObject("""{"parse":0,"jx":0,"flag":"vip","url":"https://video.example/watch"}"""), backend)
+        assertTrue(web.switchable)
+        assertEquals("https://parse.example/?url=https://video.example/watch", backend.sniffed.single().url)
+        val media = resolve(JSONObject("""{"parse":0,"flag":"vip","url":"https://cdn.example/movie.mp4"}"""), backend)
+        assertEquals("https://cdn.example/movie.mp4", media.url)
+        assertFalse(media.parsed)
+        assertEquals(1, backend.sniffed.size)
+    }
+
+    @Test fun parseAndJxAcceptStringAndBooleanForms() = runBlocking {
+        val parser = MobilePlayResolver.Parser("默认", "https://parse.example/?url=", 0)
+        val backend = Backend().apply { config = MobilePlayResolver.Configuration(defaultParser = parser) }
+        resolve(JSONObject("""{"parse":"1","url":"https://video.example/watch"}"""), backend)
+        resolve(JSONObject("""{"parse":true,"url":"https://video.example/watch"}"""), backend)
+        resolve(JSONObject("""{"parse":"true","url":"https://video.example/watch"}"""), backend)
+        resolve(JSONObject("""{"parse":0,"jx":"1","url":"https://video.example/watch"}"""), backend)
+        assertEquals(4, backend.sniffed.size)
+        val direct = resolve(JSONObject("""{"parse":"0","jx":false,"url":"https://cdn.example/movie.mp4"}"""), backend)
+        assertFalse(direct.parsed)
+        assertEquals(4, backend.sniffed.size)
+    }
+
+    @Test fun prefixesAreCaseInsensitiveAndPlayUrlOnlyJoinsRelative() = runBlocking {
+        val backend = Backend()
+        val absolute = resolve(
+            JSONObject("""{"parse":0,"playUrl":"https://cdn.example/base/","url":" VIDEO://https://media.example/movie.mp4 "}"""),
+            backend,
+        )
+        assertEquals("https://media.example/movie.mp4", absolute.url)
+        val relative = resolve(
+            JSONObject("""{"parse":0,"playUrl":"https://cdn.example/base/","url":"movie.mp4"}"""),
+            backend,
+        )
+        assertEquals("https://cdn.example/base/movie.mp4", relative.url)
+        val proxy = resolve(
+            JSONObject("""{"parse":0,"url":"PROXY://do=play"}"""),
+            backend,
+        )
+        assertEquals("http://127.0.0.1:9978/proxy?do=play", proxy.url)
+        assertTrue(backend.sniffed.isEmpty())
+    }
+
+    @Test fun unknownNamedParserSniffsOriginalPage() = runBlocking {
+        val backend = Backend()
+        val result = resolve(
+            JSONObject("""{"parse":1,"playUrl":"PARSE:不存在","url":"https://video.example/watch"}"""),
+            backend,
+        )
+        assertEquals("https://cdn.example/movie.m3u8", result.url)
+        assertTrue(result.switchable)
+        assertEquals("https://video.example/watch", backend.sniffed.single().url)
+    }
+
+    @Test fun jsonParserWebPageResultIsGatedThroughSniff() = runBlocking {
+        val backend = Backend().apply {
+            jsonResult = { JSONObject("""{"parse":0,"url":"https://embed.example/watch"}""") }
+        }
+        val result = resolve(
+            JSONObject("""{"parse":1,"playUrl":"JSON:https://parse.example/?url=","url":"https://video.example/watch"}"""),
+            backend,
+        )
+        assertEquals("https://cdn.example/movie.m3u8", result.url)
+        assertTrue(result.switchable)
+        assertEquals("https://embed.example/watch", backend.sniffed.single().url)
+    }
+
+    @Test fun raceNonMediaCandidateFailsAndNextWinsWithHeaders() = runBlocking {
+        MobilePlayResolver.raceGraceMs = 100
+        try {
+            val backend = Backend().apply {
+                config = MobilePlayResolver.Configuration(
+                    defaultParser = MobilePlayResolver.Parser(type = 4),
+                    parsers = listOf(
+                        MobilePlayResolver.Parser("网页结果", "https://bad.example/?url=", 1),
+                        MobilePlayResolver.Parser("媒体结果", "https://good.example/?url=", 1),
+                    ),
+                )
+                jsonResult = { url ->
+                    if (url.startsWith("https://bad.example/")) {
+                        JSONObject().put("url", "https://embed.example/watch")
+                    } else {
+                        delay(30)
+                        JSONObject().put("url", "https://cdn.example/winner.mp4")
+                    }
+                }
+            }
+            val result = resolve(
+                JSONObject("""{"jx":1,"url":"https://video.example/watch","header":{"Referer":"https://video.example/"}}"""),
+                backend,
+            )
+            assertEquals("https://cdn.example/winner.mp4", result.url)
+            assertEquals("媒体结果", result.from)
+            // 竞速透传 headers
+            assertTrue(backend.fetched.all { it.second["Referer"] == "https://video.example/" })
+            assertTrue(backend.sniffed.isEmpty())
+        } finally {
+            MobilePlayResolver.raceGraceMs = 2_000
+        }
+    }
+
+    @Test fun formatHintMakesExtensionlessDirectDefiniteAndParsedKeepsOwnFormat() = runBlocking {
+        val backend = Backend()
+        val direct = resolve(
+            JSONObject("""{"parse":0,"url":"https://cdn.example/stream?id=1","format":"hls"}"""),
+            backend,
+        )
+        assertEquals("https://cdn.example/stream?id=1", direct.url)
+        assertEquals("hls", direct.headers["X-CMVideo-Format"])
+        assertTrue(backend.sniffed.isEmpty())
+
+        val parserBackend = Backend().apply {
+            config = MobilePlayResolver.Configuration(
+                defaultParser = MobilePlayResolver.Parser("json", "https://parse.example/?url=", 1),
+            )
+            jsonResult = { JSONObject("""{"url":"https://cdn.example/movie.mp4","format":"dash"}""") }
+        }
+        val parsed = resolve(
+            JSONObject("""{"jx":1,"url":"https://video.example/watch","format":"hls"}"""),
+            parserBackend,
+        )
+        // parsed 结果不用源 format 覆盖
+        assertEquals("dash", parsed.headers["X-CMVideo-Format"])
+    }
+
+    @Test fun reparseFailureSniffsOriginalPage() = runBlocking {
+        val parser = MobilePlayResolver.Parser("JSON", "https://json.example/?url=", 1)
+        val backend = Backend().apply {
+            config = MobilePlayResolver.Configuration(parsers = listOf(parser), defaultParser = parser)
+            jsonResult = { throw IOException("parser down") }
+        }
+        val result = MobilePlayResolver.reparse(
+            pageUrl = "https://video.example/watch", sourceKey = "site", flag = "vip",
+            headers = emptyMap(), click = "", target = MobilePlayResolver.ParseTarget.Default,
+            timeoutMs = 1_000, backend = backend,
+        )
+        assertEquals("https://cdn.example/movie.m3u8", result.url)
+        assertTrue(result.switchable)
+        assertEquals("https://video.example/watch", backend.sniffed.single().url)
     }
 }

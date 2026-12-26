@@ -175,6 +175,26 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         message = PLAYBACK_ERROR_HINT
     }
 
+    /** 已自动换过内核的请求标识，防 ERROR 换内核循环 */
+    private var engineFallbackKey: String? = null
+
+    private fun engineFallbackKeyOf(req: PlayRequest?): String? =
+        req?.let { "${it.title}\u0000${it.url}" }
+
+    /** 播放 ERROR 自动兜底：换另一个内核一次，保进度；已换过/手动换过不再自动换。 */
+    private fun tryEngineFallback(): Boolean {
+        val current = request ?: return false
+        val key = engineFallbackKeyOf(current) ?: return false
+        if (engineFallbackKey == key) return false
+        val other = if (engine == 1) 2 else 1
+        val available = if (other == 1) ijkAvailable else media3Available
+        if (!available) return false
+        engineFallbackKey = key
+        message = "播放出错，换${if (other == 1) "IJK" else "EXO"}内核重试…"
+        updateEngine(other, persist = false, auto = true)
+        return true
+    }
+
     /** 出错后过一会儿还在错才提示：本地代理冷启动那次失败通常会被播放器自己重试掉 */
     private val errorWatchdog = Runnable {
         if (videoView.currentPlayState == VideoView.STATE_ERROR) {
@@ -183,6 +203,7 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
                 liveRecoveryAttempted = true
                 if (refreshLivePlayback()) return@Runnable
             }
+            if (tryEngineFallback()) return@Runnable
             showPlaybackError()
         }
     }
@@ -350,8 +371,15 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
 
     private fun progressKey(request: PlayRequest): String {
         val entry = request.historyEntry
+        // 不带 playFlag：切线路同集共用一份进度；集名归一成集号，
+        // 不同线路集名写法不同（第01集 / 01）也对得上。
+        val episodeKey = entry?.let {
+            com.github.tvbox.osc.mobile.data.EpisodeNumber.parse(it.watchedEpisodeName)
+                ?.let { number -> "ep:$number" }
+                ?: it.watchedEpisodeName.orEmpty().trim().ifBlank { "idx:${it.playIndex}" }
+        }
         val identity = if (entry == null) request.url else listOf(
-            entry.sourceKey, entry.id, entry.playFlag, entry.watchedEpisodeName, entry.playIndex
+            entry.sourceKey, entry.id, episodeKey
         ).joinToString("\u0000")
         return "vod-progress:" + "${request.historyApi}\u0000$identity".encodeUtf8().sha256().hex()
     }
@@ -541,6 +569,9 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         discChapters = emptyList()
         discEditions = emptyList()
         val previous = this.request
+        if (engineFallbackKey != null && engineFallbackKey != engineFallbackKeyOf(request)) {
+            engineFallbackKey = null
+        }
         val continuingLiveRecovery = pendingLiveRefresh?.title == request.title
         pendingLiveRefresh = null
         if (!continuingLiveRecovery) liveRecoveryAttempted = false
@@ -850,13 +881,19 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
      * 换播放内核：core 的 updateCfg 只能在新起播时生效，
      * 所以记下进度，换完回到原位置。
      */
-    fun updateEngine(type: Int) {
+    fun updateEngine(type: Int, persist: Boolean = true, auto: Boolean = false) {
         val safeType = if (type == 1) 1 else 2
         if (safeType == engine) return
         engine = safeType
-        Hawk.put(HawkConfig.PLAY_TYPE, safeType)
+        if (persist) Hawk.put(HawkConfig.PLAY_TYPE, safeType)
         val current = request ?: return
-        val position = videoView.currentPosition.coerceAtLeast(0L)
+        // 手动换内核后不再自动换回去，防来回循环
+        if (!auto) engineFallbackKey = engineFallbackKeyOf(current)
+        val position = maxOf(
+            videoView.currentPosition.coerceAtLeast(0L),
+            this.position.coerceAtLeast(0L),
+            current.startPositionMs.coerceAtLeast(0L),
+        )
         liveRecoveryAttempted = false
         if (refreshLivePlayback()) return
         releasePlayer()
@@ -1831,6 +1868,7 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
     /** 重载当前视频，进度归零 */
     fun reload() {
         val current = request ?: return
+        engineFallbackKey = null
         liveRecoveryAttempted = false
         if (refreshLivePlayback()) return
         releasePlayer()

@@ -259,15 +259,16 @@ public class AbsJson implements Serializable {
                         target.flag = flag;
                         video.urlBean.infoList.add(target);
                     }
-                    target.beanList = new ArrayList<>();
+                    java.util.List<Movie.Video.UrlBean.UrlInfo.InfoBean> parsed =
+                            new ArrayList<>();
                     for (JsonElement episodeElement : episodes) {
                         if (!episodeElement.isJsonObject()) continue;
                         JsonObject episode = episodeElement.getAsJsonObject();
                         String name = firstString(episode, "name", "title");
                         String url = firstString(episode, "url", "play", "play_url");
                         if (url.isEmpty()) continue;
-                        if (name.isEmpty()) name = String.valueOf(target.beanList.size() + 1);
-                        target.beanList.add(new Movie.Video.UrlBean.UrlInfo.InfoBean(
+                        if (name.isEmpty()) name = String.valueOf(parsed.size() + 1);
+                        parsed.add(new Movie.Video.UrlBean.UrlInfo.InfoBean(
                                 name,
                                 url,
                                 firstString(episode, "subtitle"),
@@ -275,6 +276,8 @@ public class AbsJson implements Serializable {
                                 firstString(episode, "pic", "image"),
                                 firstString(episode, "cover")));
                     }
+                    // 结构化集全是空 url 时不覆盖传统 vod_play_url 的集表
+                    if (!parsed.isEmpty()) target.beanList = parsed;
                     sourceIndex++;
                 }
             } catch (Throwable ignored) {

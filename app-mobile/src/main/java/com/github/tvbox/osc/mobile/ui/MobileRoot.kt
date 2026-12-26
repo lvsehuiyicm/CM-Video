@@ -1132,7 +1132,10 @@ fun MobileRoot() {
                         detailOrigin = Page.Tabs
                     },
                     onRetry = detailVm::retry,
-                    onSelectSource = detailVm::selectSource,
+                    onSelectSource = { index -> detailVm.selectSource(index) },
+                    onSelectSourceWithProgress = { index, position ->
+                        detailVm.selectSource(index, position)
+                    },
                     onSelectQuality = detailVm::selectQuality,
                     onSelectEpisode = detailVm::selectEpisode,
                     onPlay = detailVm::play,

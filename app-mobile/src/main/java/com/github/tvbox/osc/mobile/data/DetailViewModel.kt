@@ -177,7 +177,9 @@ class DetailViewModel : ViewModel() {
             try {
                 android.util.Log.i("MobileVodClick", "detail-request=start source=$sourceKey id=$vodId")
                 val source = SourceViewModel().apply { setResolvePushDetails(false) }
-                val xml = source.detailResult.request { withContext(Dispatchers.IO) { source.getDetail(sourceKey, vodId) } }
+                val xml = source.detailResult.request(sourceTimeoutMs(sourceKey, 5_000L)) {
+                    withContext(Dispatchers.IO) { source.getDetail(sourceKey, vodId) }
+                }
                 if (requestId != detailRequestId) return@launch
                 val video = xml?.movie?.videoList?.firstOrNull()
                 android.util.Log.i("MobileVodClick", "detail-request=result source=$sourceKey id=$vodId hasVideo=${video != null}")
@@ -428,6 +430,14 @@ class DetailViewModel : ViewModel() {
         return source.listResult.request { withContext(Dispatchers.IO) { source.getList(sourceKey, categoryId) } }
     }
 
+    /** 请求超时按源 playTimeout + 解析预算，至少 30 秒，不砍源配置。 */
+    private fun sourceTimeoutMs(sourceKey: String, parseBudgetMs: Long): Long {
+        val playTimeoutMs = runCatching {
+            ApiConfig.get().getSource(sourceKey)?.playTimeoutSeconds?.times(1_000L)
+        }.getOrNull() ?: 30_000L
+        return maxOf(30_000L, playTimeoutMs + parseBudgetMs)
+    }
+
     /** 先注册观察者再发请求，避免同步结果/缓存回调丢失；每个请求实例隔离旧回包。 */
     private suspend fun <T> LiveData<T>.request(timeoutMillis: Long = 30_000L, start: suspend () -> Unit): T? =
         withTimeoutOrNull(timeoutMillis) {
@@ -438,7 +448,11 @@ class DetailViewModel : ViewModel() {
             }
         }
 
-    fun selectSource(index: Int) {
+    /**
+     * 切线路：有正在播的集时按集名归一优先、下标兜底定位同集直接播，
+     * 并把当前进度带过去；没在播时只切换线路列表。
+     */
+    fun selectSource(index: Int, currentPositionMs: Long = 0L) {
         if (index !in _state.value.sources.indices) return
         if (index == _state.value.sourceIndex) return
         val previous = _state.value
@@ -446,29 +460,57 @@ class DetailViewModel : ViewModel() {
         playJob?.cancel()
         resolvingTarget = null
         preloader.cancelPending(appContextOrNull(), evictReady = true)
+        val playingEpisode = previous.sources.getOrNull(previous.playingSourceIndex)
+            ?.episodes?.getOrNull(previous.playingEpisodeIndex)
+        val hasPlaying = playingEpisode != null &&
+            (previous.inlinePlay != null || previous.resolving)
+        val targetEpisodes = previous.sources[index].episodes
+        val sameEpisodeIndex = if (hasPlaying) {
+            locateSameEpisode(playingEpisode!!, previous.playingEpisodeIndex, targetEpisodes)
+        } else -1
         _state.update {
-            val selectedEpisode = if (index == it.playingSourceIndex) {
-                it.playingEpisodeIndex
-            } else {
-                -1
-            }
             it.copy(
                 sourceIndex = index,
                 resolving = false,
-                episodeIndex = selectedEpisode.takeIf { episode ->
-                    episode >= 0 && episode < it.sources[index].episodes.size
-                } ?: -1,
+                episodeIndex = sameEpisodeIndex.takeIf { episode -> episode >= 0 } ?: -1,
                 qualities = emptyList(),
                 qualityIndex = 0,
                 displayInfo = null,
             )
         }
         loadLinkedDisplayDetail(index)
-        // 内置推送的两条线路只是同一地址的播放方式，切换时直接重试当前集。
-        if (previous.info?.sourceKey == "push_fallback" && previous.episodeIndex >= 0 &&
-            (previous.inlinePlay != null || previous.resolving)) {
-            play(previous.episodeIndex, previous.inlinePlay?.autoplay ?: true)
+        if (sameEpisodeIndex >= 0) {
+            resolveEpisode(
+                episodeIndex = sameEpisodeIndex,
+                autoplay = previous.inlinePlay?.autoplay ?: true,
+                bypassPreload = false,
+                resumeAtOverride = currentPositionMs.coerceAtLeast(0L),
+            )
         }
+    }
+
+    /** 同集定位：集名精确 > 集号归一 > 集名归一文本 > 下标兜底。 */
+    private fun locateSameEpisode(
+        playing: Episode,
+        playingIndex: Int,
+        targets: List<Episode>,
+    ): Int {
+        if (targets.isEmpty()) return -1
+        val exact = targets.indexOfFirst { it.name.trim() == playing.name.trim() && playing.name.isNotBlank() }
+        if (exact >= 0) return exact
+        val number = EpisodeNumber.parse(playing.name)
+        if (number != null) {
+            val byNumber = targets.indexOfFirst { EpisodeNumber.parse(it.name) == number }
+            if (byNumber >= 0) return byNumber
+        }
+        fun normalized(name: String) = name.trim().lowercase()
+            .replace(Regex("[\\s\\-_.·:：/\\[\\]【】()（）]+"), "")
+        val key = normalized(playing.name)
+        if (key.isNotEmpty()) {
+            val byText = targets.indexOfFirst { normalized(it.name) == key }
+            if (byText >= 0) return byText
+        }
+        return playingIndex.takeIf { it in targets.indices } ?: -1
     }
 
     /** vod_play_detail 为每条线路关联另一条详情时，简介区动态切换。 */
@@ -687,19 +729,71 @@ class DetailViewModel : ViewModel() {
     ): ResolveOutcome {
         val createHistory = historyFactory
         val source = SourceViewModel().apply { setResolvePushDetails(false) }
-        val result = source.playResult.request {
+        val result = source.playResult.request(sourceTimeoutMs(sourceInfo.sourceKey, 20_000L)) {
             withContext(Dispatchers.IO) { source.getPlay(sourceInfo.sourceKey, playSource.flag, "", episode.url, "") }
         } ?: return ResolveOutcome.Failure("解析播放地址失败")
 
-        val rawUrl = result.optString("url", "")
-        if (rawUrl.isEmpty()) return ResolveOutcome.Failure("没有拿到播放地址")
+        // 归一：data/extra 嵌套 url、playUrl 兜底、msg 透出、trim；
+        // 嵌套字段只补顶层缺的，显式顶层优先。
+        val nested = listOfNotNull(
+            result.optJSONObject("data")
+                ?: result.optString("data").trim().takeIf { it.startsWith("{") }
+                    ?.let { runCatching { JSONObject(it) }.getOrNull() },
+            result.optJSONObject("extra")
+                ?: result.optString("extra").trim().takeIf { it.startsWith("{") }
+                    ?.let { runCatching { JSONObject(it) }.getOrNull() },
+        )
+        for (item in nested) {
+            val keys = item.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                if (!result.has(key) && item.opt(key) != JSONObject.NULL) {
+                    result.put(key, item.opt(key))
+                }
+            }
+        }
+        // 嵌套请求头与顶层逐键合并，顶层覆盖
+        val mergedHeaders = LinkedHashMap<String, String>()
+        nested.forEach { mergedHeaders.putAll(playHeaders(it)) }
+        mergedHeaders.putAll(playHeaders(result))
+        if (mergedHeaders.isNotEmpty()) {
+            result.put("header", JSONObject(mergedHeaders as Map<*, *>))
+        }
+        var rawUrl = result.optString("url", "").trim()
+        if (rawUrl.isEmpty()) {
+            rawUrl = nested.firstNotNullOfOrNull {
+                it.optString("url", "").trim().takeIf(String::isNotEmpty)
+            }.orEmpty()
+        }
+        if (rawUrl.isEmpty()) {
+            // playUrl 兜底：只认像地址的 playUrl，解析前缀（…?url= / json: / parse:）不算
+            val candidate = result.optString("playUrl", "").trim()
+            val looksLikeUrl = candidate.isNotEmpty() &&
+                !candidate.startsWith("json:", true) && !candidate.startsWith("parse:", true) &&
+                !candidate.endsWith("=") && "url=" !in candidate.substringAfter('?', "") &&
+                (candidate.contains("://") || candidate.startsWith("//"))
+            if (looksLikeUrl) {
+                rawUrl = candidate
+                result.put("playUrl", "")
+            }
+        }
+        if (rawUrl.isEmpty()) {
+            val msg = result.optString("msg", "").trim().ifBlank {
+                nested.firstNotNullOfOrNull {
+                    it.optString("msg", "").trim().takeIf(String::isNotEmpty)
+                }.orEmpty()
+            }
+            return ResolveOutcome.Failure(msg.ifBlank { "没有拿到播放地址" })
+        }
+        result.put("url", rawUrl)
 
         var (playUrl, qualities) = parsePlayUrlAndQualities(rawUrl)
+        playUrl = playUrl.trim()
         val qualityIndex = refreshedQualityIndex(
             qualities.map { it.name }, preferredQualityName, preferredQualityIndex,
         )
-        playUrl = qualities.getOrNull(qualityIndex)?.url ?: playUrl
-        if (playUrl.startsWith("push://")) {
+        playUrl = qualities.getOrNull(qualityIndex)?.url?.trim() ?: playUrl
+        if (playUrl.startsWith("push://", true)) {
             return ResolveOutcome.PushRedirect(playUrl)
         }
         val resolved = com.github.tvbox.osc.mobile.data.push.MobilePlayResolver.resolve(
@@ -710,11 +804,17 @@ class DetailViewModel : ViewModel() {
             parseHeaders(result),
             allowInteractiveChallenge = allowInteractiveChallenge,
         )
-        val pageUrl = playUrl
+        // origin 原始页：相对地址拼 playUrl 基址，绝对地址不拼
+        val basePlayUrl = result.optString("playUrl", "").trim()
+        val pageUrl = if (basePlayUrl.isNotEmpty() &&
+            !basePlayUrl.startsWith("json:", true) && !basePlayUrl.startsWith("parse:", true) &&
+            !Regex("^[A-Za-z][A-Za-z0-9+.-]*:").containsMatchIn(playUrl) &&
+            !playUrl.startsWith("//")
+        ) basePlayUrl + playUrl else playUrl
         playUrl = resolved.url
         val headers = resolved.headers
         qualities = if (resolved.parsed) emptyList() else qualities.map {
-            it.copy(url = result.optString("playUrl") + it.url)
+            it.copy(url = normalizeQualityUrl(joinQualityUrl(basePlayUrl, it.url)))
         }
         val extra = result.optJSONObject("extra")
         val responseLrc = result.optString("lrc").ifBlank {
@@ -757,7 +857,8 @@ class DetailViewModel : ViewModel() {
             startPositionMs = resumeAt,
             requestId = requestId,
             parseFrom = resolved.from,
-            origin = if (resolved.switchable) PlayOrigin(
+            // 所有非直连结果都保留 origin，播放器才能换解析
+            origin = if (resolved.parsed || resolved.switchable) PlayOrigin(
                 sourceKey = sourceInfo.sourceKey,
                 flag = playSource.flag,
                 pageUrl = pageUrl,
@@ -811,6 +912,7 @@ class DetailViewModel : ViewModel() {
         preferredQualityName: String? = null,
         preferredQualityIndex: Int = 0,
         bypassPreload: Boolean = false,
+        resumeAtOverride: Long? = null,
     ) {
         val current = _state.value
         val sourceInfo = current.info ?: return
@@ -837,11 +939,12 @@ class DetailViewModel : ViewModel() {
             try {
                 // 续播：只有要起的这一集正好是进页面时从 Room 恢复的那一集，才带起播定位，
                 // 用一次即清，手动切集不会带着旧进度。
-                val resumeAt = if (pendingResumeSource == current.sourceIndex && pendingResumeEpisode == episodeIndex) {
-                    pendingResumePosition
-                } else {
-                    0L
-                }
+                val resumeAt = resumeAtOverride?.coerceAtLeast(0L)
+                    ?: if (pendingResumeSource == current.sourceIndex && pendingResumeEpisode == episodeIndex) {
+                        pendingResumePosition
+                    } else {
+                        0L
+                    }
 
                 // 优先消费 L1/L2 预加载结果（或合并在途解析请求）
                 val preloaded = if (!bypassPreload && appCtx != null) {
@@ -948,41 +1051,80 @@ class DetailViewModel : ViewModel() {
         if (index == current.qualityIndex && request.url == quality.url) return
         preloader.cancelPending(appContextOrNull(), evictReady = true)
         _state.update { it.copy(qualityIndex = index) }
-        // 同集同弹幕同字幕，只换地址；PlayerSession 切址会自动带进度
+        // 同集同弹幕同字幕，只换地址；画质地址走 normalize，PlayerSession 切址会自动带进度
         _state.update {
-            it.copy(inlinePlay = request.copy(url = quality.url, startPositionMs = 0L))
+            it.copy(inlinePlay = request.copy(url = normalizeQualityUrl(quality.url), startPositionMs = 0L))
         }
     }
 
     /**
-     * playerContent 的 url 数组解析：偶数长度 ≥4 的 ["画质名","url",...] 成对数组为多画质，返回画质列表并播第一个；
-     * 其余数组形态（含不成对/单项）取第一个含 http 的项直接播。
+     * playerContent 的 url 数组解析：
+     * 成对 ["画质名","url",...] 为多画质；纯地址数组所有 http 候选都保留为画质；
+     * 单地址直接播。地址 trim，空项丢弃。
      */
     private fun parsePlayUrlAndQualities(rawUrl: String): Pair<String, List<QualityItem>> {
-        if (!rawUrl.startsWith("[") || !rawUrl.endsWith("]")) return rawUrl to emptyList()
+        val text = rawUrl.trim()
+        if (!text.startsWith("[") || !text.endsWith("]")) return text to emptyList()
         return try {
-            val array = JSONArray(rawUrl)
-            val items = ArrayList<QualityItem>()
+            val array = JSONArray(text)
+            val values = (0 until array.length()).map { array.optString(it).trim() }
+            fun urlLike(value: String) = value.contains("://") || value.startsWith("//") ||
+                Regex("^[A-Za-z][A-Za-z0-9+.-]*:").containsMatchIn(value)
+            // 成对形态：偶数位是名字（非地址）、奇数位是地址
+            val paired = ArrayList<QualityItem>()
             var i = 0
-            while (i + 1 < array.length()) {
-                val name = array.optString(i).trim()
-                val url = array.optString(i + 1).trim()
-                if (name.isNotEmpty() && url.isNotEmpty()) items.add(QualityItem(name, url))
+            while (i + 1 < values.size) {
+                val name = values[i]
+                val url = values[i + 1]
+                if (name.isNotEmpty() && url.isNotEmpty() && !urlLike(name)) {
+                    paired.add(QualityItem(name, url))
+                }
                 i += 2
             }
-            if (array.length() >= 4 && array.length() % 2 == 0 && items.size > 1) {
-                items.first().url to items
-            } else {
-                // 不成对的单数组：找第一个像播放地址的项（TV firstUrlByArray 找含 http 的）
-                val fallback = (0 until array.length())
-                    .map { array.optString(it).trim() }
-                    .firstOrNull { it.contains("http") }
-                    ?: array.optString(0).trim()
-                fallback to emptyList()
+            val pairedShape = values.size >= 4 && values.size % 2 == 0 &&
+                (1 until values.size step 2).all { values[it].isNotEmpty() } &&
+                (0 until values.size step 2).all { !urlLike(values[it]) }
+            if (pairedShape && paired.size > 1) {
+                return paired.first().url to paired
+            }
+            // 纯地址数组：所有 http/带 scheme 候选保留，不只取第一个
+            val candidates = values.filter { it.isNotEmpty() && urlLike(it) }
+            when {
+                candidates.size > 1 -> candidates.first() to candidates.mapIndexed { index, url ->
+                    QualityItem("画质${index + 1}", url)
+                }
+                candidates.size == 1 -> candidates.first() to emptyList()
+                paired.isNotEmpty() -> paired.first().url to
+                    if (paired.size > 1) paired else emptyList()
+                else -> values.firstOrNull { it.isNotEmpty() }.orEmpty() to emptyList()
             }
         } catch (_: Throwable) {
-            rawUrl to emptyList()
+            text to emptyList()
         }
+    }
+
+    /** 画质地址拼基址：只拼相对地址，绝对地址不拼 playUrl。 */
+    private fun joinQualityUrl(playUrl: String, url: String): String {
+        val base = playUrl.trim()
+        val target = url.trim()
+        if (base.isEmpty() || base.startsWith("json:", true) || base.startsWith("parse:", true)) return target
+        if (target.startsWith("//") ||
+            Regex("^[A-Za-z][A-Za-z0-9+.-]*:").containsMatchIn(target)
+        ) return target
+        return base + target
+    }
+
+    /** 画质地址 normalize：trim、剥 video://、// 补 https、proxy:// 换本机代理。 */
+    private fun normalizeQualityUrl(raw: String): String {
+        var url = raw.trim()
+        if (url.startsWith("video://", true)) url = url.substring(8).trim()
+        if (url.startsWith("//")) url = "https:$url"
+        if (url.startsWith("proxy://", true)) {
+            url = runCatching {
+                com.github.tvbox.osc.util.DefaultConfig.checkReplaceProxy("proxy://" + url.substring(8))
+            }.getOrDefault(url)
+        }
+        return url.trim()
     }
 
     /** 解析结果里的外挂字幕地址，字段在不同源里叫法不一 */
