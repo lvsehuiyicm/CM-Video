@@ -214,8 +214,7 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging true
-            // MPV 的 FFmpeg 已改名隔离（libmv*/libmw*，见 player/build.gradle），
-            // libav*/libsw* 只剩 Media3 一套，不再 pickFirst 共用
+            // libav*/libsw* 是 Media3 FFmpeg 一套，不 pickFirst 共用
             pickFirsts += ['lib/*/libmobile_guard.so', 'lib/*/libc++_shared.so']
             excludes += ['lib/*/libp2p.so', 'lib/*/libxl_thunder_sdk.so', 'lib/*/libxl_stat.so']
         }

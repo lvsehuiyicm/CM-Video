@@ -153,7 +153,7 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         private set
     var scale by mutableIntStateOf(Hawk.get<Int>(HawkConfig.PLAY_SCALE, 0))
         private set
-    var engine by mutableIntStateOf(Hawk.get<Int>(HawkConfig.PLAY_TYPE, 2))
+    var engine by mutableIntStateOf(PlaybackPrefs.engine)
         private set
     /** 当前地址的解析器名，空 = 直连 */
     var parseFrom by mutableStateOf("")
@@ -190,7 +190,6 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
     private var pendingLiveRefresh: PlayRequest? = null
     private var preloadRecoveryAttempted = false
     private var preloadPreparedOnce = false
-    private var mpvFallbackAttempted = false
     private var lastPreloadHitSummary = ""
     private var episodeWatchedMs = 0L
     private var lastWatchTickElapsedMs = 0L
@@ -468,20 +467,6 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
                         resumePosition = 0
                     }
                     VideoView.STATE_ERROR -> {
-                        // MPV 起不来（初始化失败或还没起播就错）自动回落 EXO，不闪退、不卡死
-                        val activeReq0 = request
-                        if (engine == 3 && activeReq0 != null && !mpvFallbackAttempted && !preloadPreparedOnce) {
-                            mpvFallbackAttempted = true
-                            main.removeCallbacks(errorWatchdog)
-                            android.util.Log.w("CMVideo-MPV", "MPV 起播失败，自动回落 EXO")
-                            toast("MPV 起不来，已自动切到 EXO")
-                            engine = 2
-                            Hawk.put(HawkConfig.PLAY_TYPE, 2)
-                            val pos = videoView.currentPosition.coerceAtLeast(0L)
-                            releasePlayer()
-                            play(activeReq0.copy(startPositionMs = if (activeReq0.isLive) 0L else pos))
-                            return
-                        }
                         val activeReq = request
                         if (activeReq != null && activeReq.fromPreload && !preloadPreparedOnce && !preloadRecoveryAttempted) {
                             preloadRecoveryAttempted = true
@@ -545,9 +530,9 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
 
     /** 起播：同一个 videoView 反复换地址，不新建实例 */
     fun play(request: PlayRequest) {
-        val capability = when (engine) { 1 -> "ijk"; 3 -> "ijk"; else -> "media3" } // MPV 类与库封包归 ijk 插件，没有单独的 mpv capability
+        val capability = if (engine == 1) "ijk" else "media3"
         if (!com.github.tvbox.osc.mobile.bootstrap.CapabilityBootstrap.hasCapability(capability)) {
-            message = "${when (engine) { 1 -> "IJK"; 3 -> "MPV"; else -> "Exo" }} 播放内核未就绪，请重启应用。"
+            message = "${if (engine == 1) "IJK" else "Exo"} 播放内核未就绪，请重启应用。"
             Toast.makeText(appContext, message, Toast.LENGTH_LONG).show()
             return
         }
@@ -561,7 +546,6 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         if (!continuingLiveRecovery) liveRecoveryAttempted = false
         preloadRecoveryAttempted = false
         preloadPreparedOnce = false
-        if (engine == 3) mpvFallbackAttempted = false
         lastPreloadHitSummary = request.preloadHitSummary
         episodeWatchedMs = 0L
         lastWatchTickElapsedMs = 0L
@@ -867,9 +851,10 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
      * 所以记下进度，换完回到原位置。
      */
     fun updateEngine(type: Int) {
-        if (type == engine) return
-        engine = type
-        Hawk.put(HawkConfig.PLAY_TYPE, type)
+        val safeType = if (type == 1) 1 else 2
+        if (safeType == engine) return
+        engine = safeType
+        Hawk.put(HawkConfig.PLAY_TYPE, safeType)
         val current = request ?: return
         val position = videoView.currentPosition.coerceAtLeast(0L)
         liveRecoveryAttempted = false
@@ -2030,7 +2015,7 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         val size = videoView.videoSize
         val videoLabel = tracks(TrackKind.Video).firstOrNull { it.selected }?.label().orEmpty()
         return listOf(
-            "内核" to when (engine) { 1 -> "IJK"; 3 -> "MPV"; else -> "EXO" },
+            "内核" to if (engine == 1) "IJK" else "EXO",
             "分辨率" to if (size != null && size.size >= 2) "${size[0]}x${size[1]}" else "未知",
             "视轨" to videoLabel.ifBlank { "默认" },
             "音轨" to (tracks(TrackKind.Audio).size.toString() + " 条"),
@@ -2059,7 +2044,7 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
                 pm.getPackageInfo(pkg, 0).let { "${it.versionName} (${it.longVersionCode})" }
             } catch (e: Exception) { "未知" })
             .append('\n')
-        builder.append("【播放内核】").append(when (engine) { 1 -> "IJK"; 3 -> "MPV"; else -> "EXO" })
+        builder.append("【播放内核】").append(if (engine == 1) "IJK" else "EXO")
         when {
             media3Available && player is ExoPlayer -> builder
                 .append("，音频解码 ").append(player.describeAudioDecodeMode())

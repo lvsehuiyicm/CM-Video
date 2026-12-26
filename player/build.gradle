@@ -38,92 +38,6 @@ android {
         sourceCompatibility JavaVersion.VERSION_11
         targetCompatibility JavaVersion.VERSION_11
     }
-    sourceSets {
-        main.jniLibs.srcDir layout.buildDirectory.dir('generated/mpv/jniLibs')
-    }
-}
-
-// MPV 内核：io.github.midasvo:libmpv:1.5.1（GPL-3.0-or-later，Maven Central）。
-// 不能直接把 AAR 当依赖：它自带的 FFmpeg 与 Media3 FFmpeg 解码库同名
-// （libavcodec.so 等），pickFirst 共用一套会让 MPV 链接到 Media3 那套
-// （或反过来），真机 MPV 起不来。构建时下载 AAR，把 MPV 那套 FFmpeg
-// 改名隔离（libav*→libmv*、libsw*→libmw*，等长替换 DT_NEEDED/SONAME），
-// Media3 的 libav*/libsw* 原样保留，两套互不干扰。
-def mpvVersion = '1.5.1'
-def mpvAarSha256 = '2f95b27f170ed73d443872d5227f77b33e752df9bafe3fd306db1790d5a7f2da'
-def mpvOutDir = layout.buildDirectory.dir('generated/mpv')
-tasks.register('prepareMpv') {
-    inputs.property('mpvVersion', mpvVersion)
-    // 改名规则变了必须重跑，否则增量构建会沿用旧库（run41 教训）
-    inputs.property('mpvRenameScheme', 'v2-libcxx-shared')
-    outputs.dir(mpvOutDir)
-    doLast {
-        def outDir = mpvOutDir.get().asFile
-        def aarFile = new File(outDir, 'libmpv.aar')
-        outDir.mkdirs()
-        def sha256Of = { File f ->
-            def digest = java.security.MessageDigest.getInstance('SHA-256')
-            f.withInputStream { input ->
-                byte[] buf = new byte[65536]
-                int n
-                while ((n = input.read(buf)) > 0) digest.update(buf, 0, n)
-            }
-            return digest.digest().encodeHex().toString()
-        }
-        // 坏包（下载中断等）删掉重下，不能留着让每次构建都卡在校验
-        if (aarFile.isFile() && sha256Of(aarFile) != mpvAarSha256) aarFile.delete()
-        if (!aarFile.isFile()) {
-            def url = "https://repo1.maven.org/maven2/io/github/midasvo/libmpv/${mpvVersion}/libmpv-${mpvVersion}.aar"
-            logger.lifecycle('下载 MPV 内核 ' + url)
-            def tmpFile = new File(outDir, 'libmpv.aar.tmp')
-            tmpFile.delete()
-            new URL(url).withInputStream { input -> tmpFile.withOutputStream { it << input } }
-            if (sha256Of(tmpFile) != mpvAarSha256) {
-                tmpFile.delete()
-                throw new GradleException('libmpv AAR sha256 不符')
-            }
-            if (!tmpFile.renameTo(aarFile)) throw new GradleException('libmpv AAR 落盘失败')
-        }
-        // 清掉上次解出的库再解，改名规则变化不残留旧库
-        new File(outDir, 'jniLibs').deleteDir()
-        new File(outDir, 'classes.jar').delete()
-        def rename = { byte[] data ->
-            // 等长替换：libav→libmv、libsw→libmw，只动库名字符串
-            def text = new String(data, 'ISO-8859-1')
-            text = text.replace('libav', 'libmv').replace('libsw', 'libmw')
-            // MPV 自带 libc++ 也改名隔离：不改名会和应用其它 libc++_shared
-            // pickFirst 撞名，谁赢不确定，版本对不上 libmpv 加载就失败
-            text = text.replace('libc++_shared', 'libcxx_shared')
-            return text.getBytes('ISO-8859-1')
-        }
-        new java.util.zip.ZipInputStream(new FileInputStream(aarFile)).withCloseable { zip ->
-            java.util.zip.ZipEntry entry
-            while ((entry = zip.nextEntry) != null) {
-                if (entry.directory) continue
-                if (entry.name == 'classes.jar') {
-                    new File(outDir, 'classes.jar').withOutputStream { it << zip }
-                } else if (entry.name ==~ /jni\/(arm64-v8a|armeabi-v7a)\/[^\/]+\.so/) {
-                    def abi = entry.name.split('/')[1]
-                    def name = entry.name.split('/')[2].replace('libav', 'libmv').replace('libsw', 'libmw')
-                            .replace('libc++_shared', 'libcxx_shared')
-                    def target = new File(outDir, "jniLibs/${abi}/${name}")
-                    target.parentFile.mkdirs()
-                    target.bytes = rename(zip.readAllBytes())
-                }
-            }
-        }
-        if (!new File(outDir, 'classes.jar').isFile()
-                || !new File(outDir, 'jniLibs/arm64-v8a/libmpv.so').isFile()
-                || !new File(outDir, 'jniLibs/arm64-v8a/libmvcodec.so').isFile()
-                || !new File(outDir, 'jniLibs/arm64-v8a/libcxx_shared.so').isFile()
-                || !new File(outDir, 'jniLibs/armeabi-v7a/libmpv.so').isFile()
-                || !new File(outDir, 'jniLibs/armeabi-v7a/libcxx_shared.so').isFile()) {
-            throw new GradleException('libmpv AAR 解包不完整')
-        }
-    }
-}
-tasks.configureEach { task ->
-    if (task.name == 'preBuild') task.dependsOn 'prepareMpv'
 }
 
 dependencies {
@@ -135,8 +49,4 @@ dependencies {
     }
     media3Api project(':mobile-media3-decoder-ffmpeg')
     api 'xyz.doikki.android.dkplayer:dkplayer-ui:3.3.5'
-    // MPV 内核 classes（prepareMpv 从 AAR 解出，FFmpeg 库改名隔离，见上）
-    api files(layout.buildDirectory.file('generated/mpv/classes.jar')).builtBy('prepareMpv')
-    // libmpv AAR 原本的传递依赖，改成手动解包后要自己带上
-    api 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0'
 }

@@ -65,10 +65,17 @@ object PlaybackPrefs {
         get() = Hawk.get(HawkConfig.PLAY_RENDER, 1)
         set(value) { Hawk.put(HawkConfig.PLAY_RENDER, value) }
 
-    /** 1 IJK，2 EXO，3 MPV */
+    /** 1 IJK，2 EXO；旧版选过 MPV(3) 自动回 EXO */
     var engine: Int
-        get() = Hawk.get(HawkConfig.PLAY_TYPE, 2)
-        set(value) { Hawk.put(HawkConfig.PLAY_TYPE, value) }
+        get() {
+            val v = Hawk.get(HawkConfig.PLAY_TYPE, 2)
+            if (v != 1 && v != 2) {
+                Hawk.put(HawkConfig.PLAY_TYPE, 2)
+                return 2
+            }
+            return v
+        }
+        set(value) { Hawk.put(HawkConfig.PLAY_TYPE, if (value == 1) 1 else 2) }
 
     var ijkCodec: String
         get() = Hawk.get(HawkConfig.IJK_CODEC, "硬解码")

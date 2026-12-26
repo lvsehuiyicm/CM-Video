@@ -100,7 +100,7 @@ public class TextureRenderView extends TextureView implements IRenderView, Textu
 
     @Override
     public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) {
-        // 默认渲染就是 TextureView，尺寸变化不通知的话 MPV 一直按旧尺寸出图
+        // 尺寸变化通知播放器，避免按旧尺寸出图
         if (mMediaPlayer != null) {
             mMediaPlayer.onSurfaceSizeChanged(width, height);
         }

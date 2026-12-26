@@ -276,8 +276,7 @@ abstract class SealMobileApk extends DefaultTask {
         if (path.startsWith('assets/js/')) return 'quickjs'
         if (path ==~ /lib\/[^\/]+\/.*quickjs.*\.so/) return 'quickjs'
         if (path ==~ /lib\/[^\/]+\/(libav[^\/]*|libsw[^\/]*|libffmpegJNI|librtmp-jni|libcmDovi)\.so/) return 'media3'
-        // MPV 内核跟 IJK 同属播放器插件：libmpv/libplayer + 改名隔离的 FFmpeg(libmv*/libmw*)
-        if (path ==~ /lib\/[^\/]+\/(libijk[^\/]*|libplayer|libmpv|libmv[^\/]*|libmw[^\/]*|libcxx_shared)\.so/) return 'ijk'
+        if (path ==~ /lib\/[^\/]+\/libijk[^\/]*\.so/) return 'ijk'
         if (path == 'assets/cmvideo/core.cmpg') return 'host'
         if (path.startsWith('assets/')) return 'ui'
         return 'host'
@@ -325,7 +324,6 @@ abstract class SealMobileApk extends DefaultTask {
         if (name.startsWith('androidx.media3.') || name.startsWith('xyz.doikki.videoplayer.exo.') ||
             name.startsWith('com.github.tvbox.osc.player.Exo')) return 'media3'
         if (name.startsWith('tv.danmaku.ijk.') || name.startsWith('xyz.doikki.videoplayer.ijk.') || name.startsWith('com.github.tvbox.osc.player.Ijk')) return 'ijk'
-        if (name.startsWith('xyz.doikki.videoplayer.mpv.') || name.startsWith('dev.jdtech.mpv.')) return 'ijk'
         return 'host'
     }
 
