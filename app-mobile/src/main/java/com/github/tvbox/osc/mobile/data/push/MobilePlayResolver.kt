@@ -171,7 +171,42 @@ object MobilePlayResolver {
         }
         val format = mergeHeaders(resultHeaders(response), headers).filterKeys { isFormatHeader(it) }
             .mapKeys { "X-CMVideo-Format" }
-        return resolved.copy(headers = mergeHeaders(format, resolved.headers))
+        return applyProxyPlay(resolved.copy(headers = mergeHeaders(format, resolved.headers)))
+    }
+
+    /**
+     * 旧壳子的代理播放（unified-proxy 中转）：直链经源服务端代理，
+     * 防盗链、统一 headers。默认关，设置 → 代理里开；需源侧支持，
+     * 本机地址和已经是代理地址的不改写。
+     */
+    internal fun applyProxyPlay(result: Result): Result {
+        if (!com.github.tvbox.osc.util.AppProxy.isProxyPlayEnabled()) return result
+        val url = result.url
+        if (!url.startsWith("http") || "unified-proxy" in url) return result
+        val host = runCatching { java.net.URI(url).host }.getOrNull() ?: return result
+        if (host == "127.0.0.1" || host.equals("localhost", true)) return result
+        val apiUrl = runCatching {
+            com.orhanobut.hawk.Hawk.get(com.github.tvbox.osc.util.HawkConfig.API_URL, "")
+        }.getOrDefault("")
+        val origin = runCatching {
+            val uri = java.net.URI(apiUrl)
+            if (uri.scheme != "http" && uri.scheme != "https") null
+            else "${uri.scheme}://${uri.authority}"
+        }.getOrNull() ?: return result
+        fun b64(text: String) = Base64.getUrlEncoder().encodeToString(text.toByteArray(Charsets.UTF_8))
+        val headersJson = JSONObject(result.headers).toString()
+        val type = when {
+            url.substringBefore('?').endsWith(".m3u8", true) -> "m3u8"
+            url.substringBefore('?').endsWith(".mp4", true) -> "mp4"
+            else -> "other"
+        }
+        val proxied = com.github.tvbox.osc.util.AppProxy.proxyPlayTemplate()
+            .replace("{host}", origin)
+            .replace("{url_b64}", b64(url))
+            .replace("{headers_b64}", b64(headersJson))
+            .replace("{type}", type)
+        if (!proxied.startsWith("http")) return result
+        return result.copy(url = proxied, headers = emptyMap())
     }
 
     /** 换解析：拿解析前的页面地址按指定去向重跑一遍；直连时只还原原始地址 */

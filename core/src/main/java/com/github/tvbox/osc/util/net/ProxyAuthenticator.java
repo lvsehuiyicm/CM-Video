@@ -38,6 +38,8 @@ public class ProxyAuthenticator implements okhttp3.Authenticator {
                 if (userInfo != null) return userInfo;
             }
         }
+        ProxyRule global = selector.getAppProxy();
+        if (global != null) return global.getUserInfo(proxyHost);
         return null;
     }
 

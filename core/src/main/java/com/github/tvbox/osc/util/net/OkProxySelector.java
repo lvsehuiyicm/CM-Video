@@ -15,6 +15,8 @@ public class OkProxySelector extends ProxySelector {
 
     private final List<ProxyRule> proxy;
     private final ProxySelector system;
+    /** 用户填的应用代理（全局）；接口自带规则先命中，没命中才走它。 */
+    private volatile ProxyRule appProxy;
 
     public OkProxySelector() {
         proxy = new CopyOnWriteArrayList<>();
@@ -38,6 +40,14 @@ public class OkProxySelector extends ProxySelector {
         return proxy;
     }
 
+    public void setAppProxy(ProxyRule rule) {
+        appProxy = rule;
+    }
+
+    public ProxyRule getAppProxy() {
+        return appProxy;
+    }
+
     private List<java.net.Proxy> fallback(URI uri) {
         if (system != null && uri != null) return system.select(uri);
         List<java.net.Proxy> result = new ArrayList<>();
@@ -47,8 +57,9 @@ public class OkProxySelector extends ProxySelector {
 
     @Override
     public List<java.net.Proxy> select(URI uri) {
-        if (proxy.isEmpty() || uri == null || uri.getHost() == null) return fallback(uri);
+        if (uri == null || uri.getHost() == null) return fallback(uri);
         String host = uri.getHost();
+        // 本机服务（源 proxy 钩子、本地配置）永不走代理
         if ("127.0.0.1".equals(host) || "localhost".equalsIgnoreCase(host)) return fallback(uri);
         for (ProxyRule item : proxy) {
             for (String rule : item.getHosts()) {
@@ -59,6 +70,8 @@ public class OkProxySelector extends ProxySelector {
                 }
             }
         }
+        ProxyRule global = appProxy;
+        if (global != null && !global.getProxies().isEmpty()) return global.getProxies();
         return fallback(uri);
     }
 

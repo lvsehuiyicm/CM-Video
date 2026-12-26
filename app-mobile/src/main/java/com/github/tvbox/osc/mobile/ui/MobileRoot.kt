@@ -187,7 +187,7 @@ private class Tab private constructor(
     }
 }
 
-private enum class Page { Tabs, Detail, ApiList, LiveConfig, Extension, ThemeSetting, NavigationSetting, DanmakuStyleSetting, PlaybackSetting, ParseManage, EpisodeRuleSetting, WallpaperSetting, CacheManage, LogSettings, BackupSync, WallpaperLibrary, NodeWebview, Search, Favorite, History, SourceFolder }
+private enum class Page { Tabs, Detail, ApiList, LiveConfig, Extension, ThemeSetting, NavigationSetting, DanmakuStyleSetting, PlaybackSetting, ParseManage, ProxySetting, EpisodeRuleSetting, WallpaperSetting, CacheManage, LogSettings, BackupSync, WallpaperLibrary, NodeWebview, Search, Favorite, History, SourceFolder }
 
 @Composable
 fun MobileRoot() {
@@ -726,7 +726,7 @@ fun MobileRoot() {
                 page == Page.Extension ||
                 page == Page.WallpaperSetting || page == Page.ThemeSetting || page == Page.DanmakuStyleSetting || page == Page.PlaybackSetting ||
                 page == Page.CacheManage || page == Page.LogSettings || page == Page.BackupSync ||
-                page == Page.ParseManage ||
+                page == Page.ParseManage || page == Page.ProxySetting ||
                 page == Page.Search || page == Page.Favorite || page == Page.History -> {
                 navForward = false
                 page = Page.Tabs
@@ -986,6 +986,10 @@ fun MobileRoot() {
                                 onParseManage = {
                                     navForward = true
                                     page = Page.ParseManage
+                                },
+                                onProxySetting = {
+                                    navForward = true
+                                    page = Page.ProxySetting
                                 },
                                 onCacheManage = {
                                     navForward = true
@@ -1262,6 +1266,14 @@ fun MobileRoot() {
             Page.ParseManage -> WallpaperBackground(Modifier.fillMaxSize()) {
                 com.github.tvbox.osc.mobile.ui.settings.ParseManageScreen(onBack = {
                     // 解析管理只从设置进，返回必须回设置页
+                    navForward = false
+                    tab = Tab.Settings
+                    page = Page.Tabs
+                })
+            }
+
+            Page.ProxySetting -> WallpaperBackground(Modifier.fillMaxSize()) {
+                com.github.tvbox.osc.mobile.ui.settings.ProxySettingScreen(onBack = {
                     navForward = false
                     tab = Tab.Settings
                     page = Page.Tabs

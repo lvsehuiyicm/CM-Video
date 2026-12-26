@@ -37,6 +37,20 @@ public class ProxyRule implements Comparable<ProxyRule> {
         }
     }
 
+    /** 用户填的应用代理：全部主机都走（选择器里排在接口自带规则之后）。 */
+    public static ProxyRule global(String url) {
+        ProxyRule rule = new ProxyRule();
+        rule.name = "应用代理";
+        rule.hosts = Collections.singletonList("*");
+        rule.urls = Collections.singletonList(url);
+        rule.init();
+        return rule.getProxies().isEmpty() ? null : rule;
+    }
+
+    public boolean isGlobal() {
+        return getHosts().contains("*");
+    }
+
     public void init() {
         wildcard = false;
         for (String host : getHosts()) {

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.SmartDisplay
@@ -67,6 +68,7 @@ fun SettingsScreen(
     onDanmakuStyleSetting: () -> Unit = {},
     onPlaybackSetting: () -> Unit = {},
     onParseManage: () -> Unit = {},
+    onProxySetting: () -> Unit = {},
     onCacheCleared: () -> Unit = {},
     onCacheManage: () -> Unit = {},
     onLogSettings: () -> Unit = {},
@@ -158,6 +160,10 @@ fun SettingsScreen(
                 SettingsRow(icon = Icons.Rounded.LiveTv, iconColor = SettingsTint.Red, title = "直播配置", onClick = onLiveConfig)
                 SettingsRow(icon = Icons.Rounded.Link, iconColor = SettingsTint.Orange, title = "解析管理",
                     onClick = onParseManage,
+                )
+                SettingsRow(icon = Icons.Rounded.Language, iconColor = SettingsTint.Teal, title = "代理",
+                    value = if (com.github.tvbox.osc.util.AppProxy.isEnabled()) "已开启" else "已关闭",
+                    onClick = onProxySetting,
                     divider = hasTrailing("内容源"),
                 )
                 ExtensionRows("内容源", before = false)

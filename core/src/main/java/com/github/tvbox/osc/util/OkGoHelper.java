@@ -307,6 +307,14 @@ public class OkGoHelper {
     }
 
     public static void init() {
+        // 应用代理挂进共享选择器，并设为系统默认：HttpURLConnection 路径
+        // （图片 Ktor 引擎、解析测试）也走同一套规则。选择器构造时已记住
+        // 原系统选择器做兜底，不会自己调自己。
+        try {
+            java.net.ProxySelector.setDefault(proxySelector());
+        } catch (Throwable ignored) {
+        }
+        AppProxy.apply();
         initDnsOverHttps();
 
         OkHttpClient.Builder builder = new OkHttpClient.Builder();
