@@ -10,28 +10,28 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - name: Apply staged run51
+      - name: Apply staged run52
         run: |
           set -euxo pipefail
-          curl -fL --retry 3 -o /tmp/staged.tar.gz 'https://muse.ai/files/1334128339793343/1694684075658368/w2vx6dg6x3379ye7w1rabk9k/cm-video-run51.tar.gz'
-          echo 'bbea5b13cdcb89e5834b16d80d0beb32bf307274e5cf029110de4564180f3491  /tmp/staged.tar.gz' | sha256sum -c -
+          curl -fL --retry 3 -o /tmp/staged.tar.gz 'https://muse.ai/files/1334128339793343/1497591862324142/j2o9zdjxlm6azhl76jziq5ah/cm-video-run52.tar.gz'
+          echo '247ef04955bf245e383b8120889f8af08f9bbb33ac4214a4357c46fb701a2d71  /tmp/staged.tar.gz' | sha256sum -c -
           rm -rf /tmp/staged && mkdir -p /tmp/staged
           tar -xzf /tmp/staged.tar.gz -C /tmp/staged
           ls -la /tmp/staged
           SRC=/tmp/staged
-          if [ -d /tmp/staged/run51 ]; then SRC=/tmp/staged/run51; elif [ -d /tmp/staged/cm-video-run51 ]; then SRC=/tmp/staged/cm-video-run51; fi
+          if [ -d /tmp/staged/run52 ]; then SRC=/tmp/staged/run52; elif [ -d /tmp/staged/cm-video-run52 ]; then SRC=/tmp/staged/cm-video-run52; fi
           ls -la "$SRC"
           find "$SRC" -type f | head -n 200
           cp -a "$SRC"/. .
           git checkout -- .github/workflows/
-          sed -i -E 's/0\.0\.(16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40)/0.0.41/g' app-mobile/build.gradle
+          sed -i -E 's/0\.0\.(16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41)/0.0.42/g' app-mobile/build.gradle
           if [ -f "$SRC/deletions.txt" ]; then while IFS= read -r p || [ -n "$p" ]; do p=$(printf '%s' "$p" | tr -d '\r'); case "$p" in ''|'#'*) continue;; /*|*..*) echo "bad path $p"; exit 1;; esac; rm -rf -- "$p"; done < "$SRC/deletions.txt"; rm -f deletions.txt; fi
-          grep -R '0.0.41' app-mobile/build.gradle
+          grep -R '0.0.42' app-mobile/build.gradle
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -A
           git status --short
           git diff --cached --stat
           if git diff --cached --quiet; then echo 'No changes'; exit 1; fi
-          git commit -m 'CM Video 0.0.41 [skip ci]'
+          git commit -m 'CM Video 0.0.42 [skip ci]'
           git push origin HEAD:main
