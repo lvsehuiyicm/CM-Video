@@ -46,7 +46,7 @@ android {
         missingDimensionStrategy 'playbackEngine', 'media3'
         applicationId 'com.cmvideo.app'
         targetSdk 28
-        versionName '0.0.32'
+        versionName '0.0.33'
         versionCode productPackageVersionCode(versionName)
         buildConfigField 'String', 'HOST_COMPONENT_VERSION', '"' + hostComponentVersion + '"'
         buildConfigField 'int', 'HOST_COMPONENT_VERSION_CODE', hostComponentVersionCode.toString()
@@ -214,11 +214,9 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging true
-            pickFirsts += ['lib/*/libmobile_guard.so', 'lib/*/libc++_shared.so',
-                // MPV(libmpv AAR)与 Media3 FFmpeg 解码同为 FFmpeg 9.1、同名库共用一套
-                'lib/*/libavcodec.so', 'lib/*/libavformat.so', 'lib/*/libavutil.so',
-                'lib/*/libavfilter.so', 'lib/*/libavdevice.so',
-                'lib/*/libswresample.so', 'lib/*/libswscale.so']
+            // MPV 的 FFmpeg 已改名隔离（libmv*/libmw*，见 player/build.gradle），
+            // libav*/libsw* 只剩 Media3 一套，不再 pickFirst 共用
+            pickFirsts += ['lib/*/libmobile_guard.so', 'lib/*/libc++_shared.so']
             excludes += ['lib/*/libp2p.so', 'lib/*/libxl_thunder_sdk.so', 'lib/*/libxl_stat.so']
         }
     }

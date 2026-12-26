@@ -82,11 +82,20 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver, M
             setOptions();
             mMpv.addObserver(this);
             mMpv.addLogObserver(this);
-            mMpv.init();
+            int initRc = mMpv.init();
+            if (initRc != 0) {
+                PlaybackEventLog.log("MPV init 失败 rc=" + initRc);
+                try { mMpv.destroy(); } catch (Throwable ignored) {}
+                mMpv = null;
+                failInit("MPV init 失败 rc=" + initRc);
+                return;
+            }
             mInitialized = true;
             mMpv.requestLogMessages("warn");
             observeProperties();
-            PlaybackEventLog.log("MPV 初始化完成");
+            String version = null;
+            try { version = mMpv.getPropertyString("mpv-version"); } catch (Throwable ignored) {}
+            PlaybackEventLog.log("MPV 初始化完成 initRc=" + initRc + " version=" + version);
             if (mSurface != null && mSurface.isValid()) attachSurface(mSurface);
         } catch (Throwable e) {
             failInit("MPV 初始化失败 " + e);
@@ -136,11 +145,11 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver, M
         mMpv.setOptionString("input-default-bindings", "no");
         mMpv.setOptionString("ytdl", "no");
         mMpv.setOptionString("idle", "yes");
-        // Surface 还没来之前不能开窗口/VO（参考实现明确警告会弄坏 VO 初始化、真机闪退）：
-        // 先关着，attachSurface 后再开
+        // 照官方示例：init 前只设 gpu-context/hwdec，不设 vo。
+        // 之前 vo=null 后再 setPropertyString("vo","gpu") 与示例不一致，
+        // VO 可能一直没真正打开。vo 在 attachSurface 后用 setOptionString 开。
         mMpv.setOptionString("force-window", "no");
         mMpv.setOptionString("gpu-context", "android");
-        mMpv.setOptionString("vo", "null");
         // mediacodec-copy 兼容面最广，硬解失败 mpv 自己回落软解
         mMpv.setOptionString("hwdec", "mediacodec-copy");
         mMpv.setOptionString("hwdec-codecs", "all");
@@ -150,6 +159,9 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver, M
         mMpv.setOptionString("audio-display", "no");
         // 这个构建没有自带 CA 包，tls-verify 默认开会让 https 全挂
         mMpv.setOptionString("tls-verify", "no");
+        // mpv 0.42 默认 http 走 libcurl；关掉走 FFmpeg 自己的网络，
+        // http-header-fields/user-agent/referrer 的口径和老版本一致
+        mMpv.setOptionString("curl-enabled", "no");
         mMpv.setOptionString("cache", "yes");
         mMpv.setOptionString("demuxer-max-bytes", "64MiB");
         mMpv.setOptionString("demuxer-max-back-bytes", "32MiB");
@@ -207,20 +219,28 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver, M
 
     private void doLoad() {
         mPendingLoad = false;
-        safe("loadfile", () -> {
+        try {
             applyHeaders();
             mMpv.setPropertyBoolean("pause", false);
             mMpv.setPropertyString("loop-file", mLooping ? "inf" : "no");
             long start = getStartPosition();
             PlaybackEventLog.log("MPV loadfile live=" + isLive() + " start=" + start);
+            int rc;
             if (start > 0 && !isLive()) {
-                mMpv.command(new String[]{"loadfile", mPath, "replace", "-1",
+                rc = mMpv.commandWithResult(new String[]{"loadfile", mPath, "replace", "-1",
                         "start=" + String.format(Locale.US, "%.3f", start / 1000.0)});
                 markStartPositionApplied();
             } else {
-                mMpv.command(new String[]{"loadfile", mPath, "replace"});
+                rc = mMpv.commandWithResult(new String[]{"loadfile", mPath, "replace"});
             }
-        });
+            PlaybackEventLog.log("MPV loadfile rc=" + rc);
+            if (rc != 0) notifyErrorOnce();
+        } catch (Throwable e) {
+            // loadfile 前任何一步抛错都要报 onError 走回落，不能静默卡住
+            PlaybackEventLog.log("MPV loadfile 失败 " + e);
+            Log.e(TAG, "loadfile failed", e);
+            notifyErrorOnce();
+        }
     }
 
     private void applyHeaders() {
@@ -276,6 +296,8 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver, M
     @Override
     public void reset() {
         mPrepared = false;
+        mPendingLoad = false;
+        mErrorNotified = false;
         mPositionMs = 0;
         mDurationMs = 0;
         safe("reset", () -> mMpv.command(new String[]{"stop"}));
@@ -293,7 +315,8 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver, M
 
     @Override
     public void seekTo(long time) {
-        if (mMpv == null || !isSeekable()) return;
+        // seekable 属性可能比 FILE_LOADED 晚到，续播 seek 不能因此被丢掉
+        if (mMpv == null || !(isSeekable() || (mPrepared && !isLive()))) return;
         mPositionMs = Math.max(0, time);
         safe("seek", () -> mMpv.command(new String[]{"seek",
                 String.format(Locale.US, "%.3f", time / 1000.0), "absolute"}));
@@ -310,11 +333,15 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver, M
         mPendingLoad = false;
         mInitialized = false;
         if (mpv == null) return;
+        // detach 必须同步：调用方紧接着会释放 Surface，异步 detach 会用到已释放的面
+        try {
+            mpv.removeObserver(this);
+            mpv.removeLogObserver(this);
+            mpv.detachSurface();
+        } catch (Throwable ignored) {
+        }
         new Thread(() -> {
             try {
-                mpv.removeObserver(this);
-                mpv.removeLogObserver(this);
-                mpv.detachSurface();
                 mpv.destroy();
             } catch (Throwable ignored) {
             }
@@ -345,9 +372,14 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver, M
             PlaybackEventLog.log("MPV attachSurface");
             mMpv.attachSurface(surface);
             mAttachedSurface = surface;
-            // 参考实现顺序：attach 后才开 force-window 和 vo
-            mMpv.setOptionString("force-window", "yes");
-            mMpv.setPropertyString("vo", "gpu");
+            // 官方示例顺序：attach 后 setOptionString 开 force-window 和 vo
+            int fwRc = mMpv.setOptionString("force-window", "yes");
+            int voRc = mMpv.setOptionString("vo", "gpu");
+            PlaybackEventLog.log("MPV attach 完成 forceWindowRc=" + fwRc + " voRc=" + voRc);
+            if (voRc != 0 && !mPrepared) {
+                initFailed = true;
+                notifyErrorOnce();
+            }
         });
         if (mPendingLoad && mAttachedSurface != null) doLoad();
     }
@@ -360,13 +392,20 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver, M
             mAttachedSurface = null;
             safe("detachSurface", () -> {
                 PlaybackEventLog.log("MPV detachSurface");
-                mMpv.setPropertyString("vo", "null");
+                mMpv.setOptionString("vo", "null");
                 mMpv.setOptionString("force-window", "no");
                 mMpv.detachSurface();
             });
         } else {
             attachSurface(surface);
         }
+    }
+
+    @Override
+    public void onSurfaceSizeChanged(int width, int height) {
+        if (mMpv == null || width <= 0 || height <= 0) return;
+        safe("android-surface-size",
+                () -> mMpv.setPropertyString("android-surface-size", width + "x" + height));
     }
 
     @Override

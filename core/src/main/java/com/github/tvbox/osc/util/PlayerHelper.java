@@ -72,6 +72,7 @@ public class PlayerHelper {
                 th.printStackTrace();
             }
         } else if (playerType == 3) {
+            com.github.tvbox.osc.security.ExecutionGuard.require("ijk");
             playerFactory = new PlayerFactory<MpvPlayer>() {
                 @Override
                 public MpvPlayer createPlayer(Context context) {
@@ -128,6 +129,7 @@ public class PlayerHelper {
                 th.printStackTrace();
             }
         } else if (playType == 3) {
+            com.github.tvbox.osc.security.ExecutionGuard.require("ijk");
             playerFactory = new PlayerFactory<MpvPlayer>() {
                 @Override
                 public MpvPlayer createPlayer(Context context) {

@@ -169,6 +169,10 @@ public abstract class AbstractPlayer {
      */
     public abstract void setDisplay(SurfaceHolder holder);
 
+    /** 渲染面尺寸变化（旋转/全屏/TextureView resize），需要知道尺寸的内核重写 */
+    public void onSurfaceSizeChanged(int width, int height) {
+    }
+
     /**
      * 设置音量
      */

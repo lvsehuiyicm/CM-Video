@@ -93,13 +93,17 @@ public class TextureRenderView extends TextureView implements IRenderView, Textu
             mSurface = new Surface(surfaceTexture);
             if (mMediaPlayer != null) {
                 mMediaPlayer.setSurface(mSurface);
+                mMediaPlayer.onSurfaceSizeChanged(width, height);
             }
         }
     }
 
     @Override
     public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) {
-
+        // 默认渲染就是 TextureView，尺寸变化不通知的话 MPV 一直按旧尺寸出图
+        if (mMediaPlayer != null) {
+            mMediaPlayer.onSurfaceSizeChanged(width, height);
+        }
     }
 
     @Override

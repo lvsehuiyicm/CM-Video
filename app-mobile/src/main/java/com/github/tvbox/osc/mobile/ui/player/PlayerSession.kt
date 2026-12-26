@@ -545,7 +545,7 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
 
     /** 起播：同一个 videoView 反复换地址，不新建实例 */
     fun play(request: PlayRequest) {
-        val capability = when (engine) { 1 -> "ijk"; 3 -> "mpv"; else -> "media3" }
+        val capability = when (engine) { 1 -> "ijk"; 3 -> "ijk"; else -> "media3" } // MPV 类与库封包归 ijk 插件，没有单独的 mpv capability
         if (!com.github.tvbox.osc.mobile.bootstrap.CapabilityBootstrap.hasCapability(capability)) {
             message = "${when (engine) { 1 -> "IJK"; 3 -> "MPV"; else -> "Exo" }} 播放内核未就绪，请重启应用。"
             Toast.makeText(appContext, message, Toast.LENGTH_LONG).show()
