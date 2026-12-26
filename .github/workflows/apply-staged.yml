@@ -10,27 +10,28 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - name: Apply staged run39
+      - name: Apply staged run41
         run: |
           set -euxo pipefail
-          curl -fL --retry 3 -o /tmp/staged.tar.gz 'https://muse.ai/files/1334128339793343/1725462799368563/yd39splcj9hfil6se4y4y365/cm-video-run39.tar.gz'
-          echo 'd58dd940e6eae8c82b5683166825abe8c385c4001114dceaefa92f0283b784bd  /tmp/staged.tar.gz' | sha256sum -c -
+          curl -fL --retry 3 -o /tmp/staged.tar.gz 'https://muse.ai/files/1334128339793343/4641415422763040/dkbjotvfz09n9r433zfrsb98/cm-video-run41.tar.gz'
+          echo 'c1f9ddd407cf8122c098b21d9eb9100df1ccd52fe481f30b749f4bf3c0524dd6  /tmp/staged.tar.gz' | sha256sum -c -
           rm -rf /tmp/staged && mkdir -p /tmp/staged
           tar -xzf /tmp/staged.tar.gz -C /tmp/staged
           ls -la /tmp/staged
-          if [ -d /tmp/staged/run39 ]; then SRC=/tmp/staged/run39; elif [ -d /tmp/staged/cm-video-run39 ]; then SRC=/tmp/staged/cm-video-run39; else SRC=/tmp/staged; fi
+          SRC=/tmp/staged
+          if [ -d /tmp/staged/run41 ]; then SRC=/tmp/staged/run41; elif [ -d /tmp/staged/cm-video-run41 ]; then SRC=/tmp/staged/cm-video-run41; fi
           ls -la "$SRC"
           find "$SRC" -type f | head -n 200
           cp -a "$SRC"/. .
           git checkout -- .github/workflows/
-          sed -i -E 's/0\.0\.(16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31)/0.0.32/g' app-mobile/build.gradle
-          if [ -f "$SRC/deletions.txt" ]; then while IFS= read -r p || [ -n "$p" ]; do p=$(printf '%s' "$p" | tr -d '\r'); case "$p" in ''|'#'*) continue;; /*|*..*) echo "bad deletion $p"; exit 1;; esac; rm -rf -- "$p"; done < "$SRC/deletions.txt"; fi
-          grep -R '0.0.32' app-mobile/build.gradle
+          sed -i -E 's/0\.0\.(16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32)/0.0.33/g' app-mobile/build.gradle
+          if [ -f "$SRC/deletions.txt" ]; then while IFS= read -r p || [ -n "$p" ]; do p=$(printf '%s' "$p" | tr -d '\r'); case "$p" in ''|'#'*) continue;; esac; rm -rf -- "$p"; done < "$SRC/deletions.txt"; fi
+          grep -R '0.0.33' app-mobile/build.gradle
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -A
           git status --short
           git diff --cached --stat
           if git diff --cached --quiet; then echo 'No changes'; exit 1; fi
-          git commit -m 'CM Video 0.0.32 [skip ci]'
+          git commit -m 'CM Video 0.0.33 [skip ci]'
           git push origin HEAD:main
