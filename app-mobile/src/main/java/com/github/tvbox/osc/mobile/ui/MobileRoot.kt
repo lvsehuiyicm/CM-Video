@@ -187,7 +187,7 @@ private class Tab private constructor(
     }
 }
 
-private enum class Page { Tabs, Detail, ApiList, LiveConfig, Extension, ThemeSetting, NavigationSetting, DanmakuStyleSetting, PlaybackSetting, EpisodeRuleSetting, WallpaperSetting, CacheManage, LogSettings, BackupSync, WallpaperLibrary, NodeWebview, Search, Favorite, History, SourceFolder }
+private enum class Page { Tabs, Detail, ApiList, LiveConfig, Extension, ThemeSetting, NavigationSetting, DanmakuStyleSetting, PlaybackSetting, ParseManage, EpisodeRuleSetting, WallpaperSetting, CacheManage, LogSettings, BackupSync, WallpaperLibrary, NodeWebview, Search, Favorite, History, SourceFolder }
 
 @Composable
 fun MobileRoot() {
@@ -980,6 +980,10 @@ fun MobileRoot() {
                                     navForward = true
                                     page = Page.PlaybackSetting
                                 },
+                                onParseManage = {
+                                    navForward = true
+                                    page = Page.ParseManage
+                                },
                                 onCacheManage = {
                                     navForward = true
                                     page = Page.CacheManage
@@ -1247,6 +1251,13 @@ fun MobileRoot() {
 
             Page.LogSettings -> WallpaperBackground(Modifier.fillMaxSize()) {
                 com.github.tvbox.osc.mobile.ui.settings.LogSettingScreen(onBack = {
+                    navForward = false
+                    page = Page.Tabs
+                })
+            }
+
+            Page.ParseManage -> WallpaperBackground(Modifier.fillMaxSize()) {
+                com.github.tvbox.osc.mobile.ui.settings.ParseManageScreen(onBack = {
                     navForward = false
                     page = Page.Tabs
                 })

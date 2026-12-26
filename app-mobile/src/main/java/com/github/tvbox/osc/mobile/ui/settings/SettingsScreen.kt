@@ -66,6 +66,7 @@ fun SettingsScreen(
     onNavigationSetting: () -> Unit = {},
     onDanmakuStyleSetting: () -> Unit = {},
     onPlaybackSetting: () -> Unit = {},
+    onParseManage: () -> Unit = {},
     onCacheCleared: () -> Unit = {},
     onCacheManage: () -> Unit = {},
     onLogSettings: () -> Unit = {},
@@ -154,7 +155,9 @@ fun SettingsScreen(
             SettingsGroup("内容源") {
                 ExtensionRows("内容源", before = true)
                 SettingsRow(icon = Icons.Rounded.Link, iconColor = SettingsTint.Blue, title = "接口配置", onClick = onEditApi)
-                SettingsRow(icon = Icons.Rounded.LiveTv, iconColor = SettingsTint.Red, title = "直播配置", onClick = onLiveConfig,
+                SettingsRow(icon = Icons.Rounded.LiveTv, iconColor = SettingsTint.Red, title = "直播配置", onClick = onLiveConfig)
+                SettingsRow(icon = Icons.Rounded.Link, iconColor = SettingsTint.Orange, title = "解析管理",
+                    subtitle = "导入自己的解析，一起竞速", onClick = onParseManage,
                     divider = hasTrailing("内容源"),
                 )
                 ExtensionRows("内容源", before = false)

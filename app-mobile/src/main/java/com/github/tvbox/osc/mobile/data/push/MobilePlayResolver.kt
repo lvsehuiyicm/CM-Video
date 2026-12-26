@@ -396,7 +396,24 @@ object MobilePlayResolver {
         override fun configuration(): Configuration {
             fun com.github.tvbox.osc.bean.ParseBean.snapshot() = Parser(name.orEmpty(), url.orEmpty(), type, ext.orEmpty(), click.orEmpty())
             val api = ApiConfig.get()
-            return Configuration(api.parseBeanList.orEmpty().map { it.snapshot() }, api.defaultParse?.snapshot(), api.vipParseFlags.orEmpty().toList())
+            // 解析管理：内置/接口解析按停用名单过滤，自己导入的（启用中）并进竞速池
+            val disabled = com.github.tvbox.osc.mobile.ui.settings.UserParsers.disabledKeys()
+            val configParsers = api.parseBeanList.orEmpty().map { it.snapshot() }
+                .filter { parser ->
+                    parser.type == 4 ||
+                        com.github.tvbox.osc.mobile.ui.settings.UserParsers.keyOf(parser.name, parser.url) !in disabled
+                }
+            val userParsers = com.github.tvbox.osc.mobile.ui.settings.UserParsers.load()
+                .filter { it.enabled }
+                .map {
+                    Parser(
+                        name = it.name,
+                        url = it.url,
+                        type = it.type,
+                        ext = com.github.tvbox.osc.mobile.ui.settings.UserParsers.EXT_FLAGS,
+                    )
+                }
+            return Configuration(configParsers + userParsers, api.defaultParse?.snapshot(), api.vipParseFlags.orEmpty().toList())
         }
 
         override fun proxyUrl(url: String): String = DefaultConfig.checkReplaceProxy(url)
