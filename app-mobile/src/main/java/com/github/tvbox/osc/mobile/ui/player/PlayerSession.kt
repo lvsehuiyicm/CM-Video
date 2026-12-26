@@ -1098,6 +1098,15 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         val on = danmuController?.toggle() ?: !DanmuHelper.isOpen()
         danmakuOn = on
         DanmuHelper.setOpen(on)
+        if (on) {
+            // 关着时没自动匹配/没装载推送弹幕，打开时补上
+            val req = request
+            if (req != null && req.danmaku.isNotBlank()) {
+                loadDanmaku(req.danmaku, req.title.substringBefore(" · ").trim(), req.title.substringAfter(" · ", "").trim())
+            } else if (req != null) {
+                autoMatchDanmaku(req)
+            }
+        }
         return on
     }
 
@@ -1196,6 +1205,11 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         val request = this.request ?: return false
         request.danmaku = url
         Hawk.put("t4_danmaku_url", url)
+        if (!DanmuHelper.isOpen()) {
+            // 弹幕关着：只存下地址，不硬开、不显示；打开开关时再装载
+            danmakuOn = false
+            return true
+        }
         danmakuOn = true
         DanmuHelper.setOpen(true)
         DanmakuToast.show(appContext, "正在加载弹幕...")
@@ -1254,6 +1268,8 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
      * 全部落空提示「未找到匹配的弹幕」，同一集的相同提示去重。
      */
     private fun autoMatchDanmaku(request: PlayRequest, fromFallback: Boolean = false) {
+        // 弹幕总开关关着就不自动匹配（不记 matchKey，打开后还能补匹配）
+        if (!DanmuHelper.isOpen()) return
         if (!fromFallback && request.danmaku.isNotBlank()) return
         val showName = request.title.substringBefore(" · ").trim()
         val episodeName = request.title.substringAfter(" · ", "").trim()

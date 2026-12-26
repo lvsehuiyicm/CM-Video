@@ -32,10 +32,13 @@ import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.ViewWeek
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +79,18 @@ fun SettingsScreen(
     val wallpaperState by com.github.tvbox.osc.mobile.ui.wallpaper.WallpaperStore.state
         .collectAsStateWithLifecycle()
     var cacheSize by remember { mutableStateOf<String?>(null) }
+    // 弹幕总开关：与播放页气泡图标共用 DanmuHelper 同一份状态，回来时刷新同步
+    var danmakuOn by remember { mutableStateOf(com.github.tvbox.osc.util.DanmuHelper.isOpen()) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                danmakuOn = com.github.tvbox.osc.util.DanmuHelper.isOpen()
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(Unit) {
         // 和「存储与缓存」页同一份统计（同样的目录归类、同样的单位换算），两边数字对得上
@@ -148,10 +163,34 @@ fun SettingsScreen(
             SettingsGroup("播放") {
                 ExtensionRows("播放", before = true)
                 SettingsRow(icon = Icons.Rounded.SmartDisplay, iconColor = SettingsTint.Green, title = "播放设置", value = playbackSubtitle(), onClick = onPlaybackSetting)
-                SettingsRow(icon = Icons.Rounded.Subtitles, iconColor = SettingsTint.Pink, title = "弹幕外观",
-                    value = remember(danmakuStyleVersion) { com.github.tvbox.osc.mobile.ui.danmaku.danmakuStyleSubtitle() },
+                // 弹幕一行：右边开关与播放页同一状态；开着点行进弹幕外观，关着置灰点不进
+                SettingsRow(icon = Icons.Rounded.Subtitles, iconColor = SettingsTint.Pink, title = "弹幕",
+                    subtitle = if (danmakuOn) {
+                        remember(danmakuStyleVersion) { com.github.tvbox.osc.mobile.ui.danmaku.danmakuStyleSubtitle() }
+                    } else {
+                        "已关闭"
+                    },
+                    enabled = danmakuOn,
                     onClick = onDanmakuStyleSetting,
                     divider = hasTrailing("播放"),
+                    trailing = {
+                        Switch(
+                            checked = danmakuOn,
+                            onCheckedChange = { on ->
+                                danmakuOn = on
+                                com.github.tvbox.osc.util.DanmuHelper.setOpen(on)
+                            },
+                            colors = settingsSwitchColors(),
+                        )
+                        if (danmakuOn) {
+                            Icon(
+                                Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = scheme.onSurfaceVariant.copy(alpha = 0.45f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    },
                 )
                 ExtensionRows("播放", before = false)
             }

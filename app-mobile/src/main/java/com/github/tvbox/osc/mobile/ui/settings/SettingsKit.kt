@@ -556,11 +556,11 @@ fun SettingsRow(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .alpha(if (enabled) 1f else 0.45f)
                     .padding(end = 12.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                // 置灰只灰文字和值，trailing（如开关）保持可拨
+                Column(Modifier.weight(1f).alpha(if (enabled) 1f else 0.45f).padding(end = 10.dp)) {
                     Text(
                         title,
                         fontSize = 15.sp,
@@ -588,7 +588,7 @@ fun SettingsRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.End,
-                        modifier = Modifier.widthIn(max = valueMaxWidth),
+                        modifier = Modifier.alpha(if (enabled) 1f else 0.45f).widthIn(max = valueMaxWidth),
                     )
                     Spacer(Modifier.width(4.dp))
                 }
