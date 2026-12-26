@@ -1905,7 +1905,7 @@ private fun ProSlider(
                                 onDrag = { change, _ ->
                                     val dx = change.position.x - lastDragX
                                     lastDragX = change.position.x
-                                    val fine = scrubFineFactor(abs(change.position.y - dragStartY) / density)
+                                    val fine = scrubFineFactor(abs(change.position.y - dragStartY) / density.density)
                                     dragAccum = (dragAccum + dx / size.width * fine).coerceIn(0f, 1f)
                                     localFraction = dragAccum
                                     onDrag(total * dragAccum)
@@ -1983,7 +1983,7 @@ private fun ProSlider(
                             onDrag = { change, _ ->
                                 val dx = change.position.x - lastDragX
                                 lastDragX = change.position.x
-                                val fine = scrubFineFactor(abs(change.position.y - dragStartY) / density)
+                                val fine = scrubFineFactor(abs(change.position.y - dragStartY) / density.density)
                                 dragAccum = (dragAccum + dx / size.width * fine).coerceIn(0f, 1f)
                                 localFraction = dragAccum
                                 onDrag(total * dragAccum)
