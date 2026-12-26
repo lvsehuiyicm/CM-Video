@@ -377,12 +377,16 @@ public class FileUtils {
         if (LocalConfigSources.isManaged(App.getInstance(), name)) return loadManagedModule(name);
         String rel = null;
         try {
-            if (name.contains("gbk.js")) {
-                name = "gbk.js";
-            } else if (name.contains("模板.js")) {
-                name = "模板.js";
-            } else if (name.contains("cat.js")) {
-                name = "cat.js";
+            // 内置运行时库一律用包内版本：drpy/cat 引擎 import 的裸文件名
+            // 被解析成相对 URL 时也不能去网上拉同名文件。
+            String[] bundledLibs = {"gbk.js", "模板.js", "cat.js", "drpy2.min.js",
+                    "cheerio.min.js", "crypto-js.js", "node-rsa.js", "pako.min.js",
+                    "json5.js", "jinja.js"};
+            for (String lib : bundledLibs) {
+                if (name.contains(lib)) {
+                    name = lib;
+                    break;
+                }
             }
             LOG.i("echo-loadModule "+AuthHttpUrl.redact(name));
             Matcher m = URL_JOIN.matcher(name);

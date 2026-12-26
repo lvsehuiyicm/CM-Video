@@ -67,6 +67,8 @@ public class JsSpider extends Spider {
     private final String api;
     private Global global;
     private boolean cat;
+    private boolean drpy;
+    private String ruleContent;
     private volatile boolean loaded;
     private byte[] emptyModuleBytecode;
     private final AtomicBoolean destroyed = new AtomicBoolean(false);
@@ -193,7 +195,15 @@ public class JsSpider extends Spider {
     @Override
     public void init(Context context, String extend) {
         try {
-            if (cat) call("init", submit(() -> cfg(extend)).get());
+            if (drpy) {
+                // drpy 引擎 init 吃规则代码/规则地址；单文件规则源用自己的规则，
+                // 配置 ext 给了规则地址时以 ext 为准。
+                String ext = extend;
+                boolean extIsRule = ext != null && (ext.contains("var rule")
+                        || ext.startsWith("http") || ext.startsWith("file://"));
+                call("init", extIsRule ? ext : ruleContent);
+            }
+            else if (cat) call("init", submit(() -> cfg(extend)).get());
             else call("init", Json.valid(extend) ? ctx.parse(extend) : extend);
         }catch (Exception e){
 
@@ -374,6 +384,18 @@ public class JsSpider extends Spider {
                 }
                 //ctx.execute(byteFF(b), key + ".js","__jsEvalReturn");
                 //ctx.evaluate("globalThis." + key + " = __JS_SPIDER__;");
+            } else if (isDrpyRule(content)) {
+                // drpy 写法单文件源（var rule = {...}，不导出爬虫对象）：
+                // 用包内 drpy2 引擎跑，规则在 init 时喂给引擎。
+                drpy = true;
+                ruleContent = content;
+                try {
+                    ctx.evaluateModule("import drpy from 'drpy2.min.js';\n"
+                            + "globalThis." + key + " = drpy;", "tv_box_drpy.js");
+                } catch (Throwable th) {
+                    JsSpiderDiag.report(api, "load drpy", th);
+                    return null;
+                }
             } else {
                 if (content.contains("__JS_SPIDER__")) {
                     content = content.replaceAll("__JS_SPIDER__\\s*=", "export default ");
@@ -402,6 +424,13 @@ public class JsSpider extends Spider {
             }
             return null;
         }).get();
+    }
+
+    /** drpy 规则源：声明 var rule 且不导出爬虫对象（cat/普通 js 源都有导出） */
+    private static boolean isDrpyRule(String content) {
+        if (content.contains("__JS_SPIDER__") || content.contains("__jsEvalReturn")
+                || content.contains("export default")) return false;
+        return java.util.regex.Pattern.compile("(?m)^\\s*var\\s+rule\\s*=").matcher(content).find();
     }
 
     public static byte[] byteFF(byte[] bytes) {
@@ -484,6 +513,19 @@ public class JsSpider extends Spider {
             } catch (Throwable th) {
                 JsSpiderDiag.report(api, "polyfill", th);
             }
+        }
+        // drpy 引擎要的宿主函数：print/log 打日志，fetch 同步取正文
+        // （req/http/pdfh/pdfa/pd/local 已由 net.js 与 Global/local 提供）。
+        try {
+            ctx.getGlobalObject().getContext().evaluate(
+                    "globalThis.print = function() { console.log.apply(console, arguments); };\n"
+                    + "globalThis.log = globalThis.print;\n"
+                    + "globalThis.fetch = function(url, options) {\n"
+                    + "    var res = req(url, options || {});\n"
+                    + "    return res && res.content ? res.content : '';\n"
+                    + "};");
+        } catch (Throwable th) {
+            JsSpiderDiag.report(api, "drpy shim", th);
         }
         preloadTemplate();
     }
