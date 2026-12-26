@@ -167,10 +167,10 @@ private suspend fun testProxy(): String = withContext(Dispatchers.IO) {
             .header("User-Agent", "Mozilla/5.0")
             .build()
         client.newCall(request).execute().use { response ->
-            if (response.isSuccessful || response.code in 300..499) {
+            if (response.isSuccessful || response.code() in 300..499) {
                 "测试：代理能通"
             } else {
-                "测试：代理不通（HTTP ${response.code}）"
+                "测试：代理不通（HTTP ${response.code()}）"
             }
         }
     }.getOrElse { "测试：代理不通（${it.javaClass.simpleName}）" }
