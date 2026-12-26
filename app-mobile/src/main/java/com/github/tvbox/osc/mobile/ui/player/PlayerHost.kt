@@ -402,7 +402,7 @@ fun PlayerHost(
 
         // 控件样式：经典 / 影院，状态和回调两套共用，只换外观
         val cinema = PlaybackPrefs.cinema
-        val density = androidx.compose.ui.platform.LocalDensity.current
+        val localDensity = androidx.compose.ui.platform.LocalDensity.current
         val chrome = remember { androidx.compose.animation.core.MutableTransitionState(false) }
         chrome.targetState = controls && !locked && !pip
         hud?.let { if (cinema) CinemaHud(it) else GestureHudView(it) }
@@ -1844,10 +1844,10 @@ private fun ProSlider(
         // matchParentSize 撑满外层盒，标签区在顶、轨道贴底，互不重叠
         if (showSkip) {
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.matchParentSize()) {
-                val density = androidx.compose.ui.platform.LocalDensity.current
+                val localDensity = androidx.compose.ui.platform.LocalDensity.current
                 if (introSec > 0) {
-                    val labelWidth = with(density) { 54.dp.toPx() }
-                    val offsetDp = with(density) {
+                    val labelWidth = with(localDensity) { 54.dp.toPx() }
+                    val offsetDp = with(localDensity) {
                         val maxOffset = (maxWidth.toPx() - labelWidth).coerceAtLeast(0f)
                         ((maxWidth.toPx() * introFraction - labelWidth / 2f)
                             .coerceIn(0f, maxOffset)).toDp()
@@ -1860,8 +1860,8 @@ private fun ProSlider(
                     )
                 }
                 if (outroSec > 0) {
-                    val labelWidth = with(density) { 54.dp.toPx() }
-                    val offsetDp = with(density) {
+                    val labelWidth = with(localDensity) { 54.dp.toPx() }
+                    val offsetDp = with(localDensity) {
                         val maxOffset = (maxWidth.toPx() - labelWidth).coerceAtLeast(0f)
                         ((maxWidth.toPx() * outroStart - labelWidth / 2f)
                             .coerceIn(0f, maxOffset)).toDp()
@@ -1905,7 +1905,7 @@ private fun ProSlider(
                                 onDrag = { change, _ ->
                                     val dx = change.position.x - lastDragX
                                     lastDragX = change.position.x
-                                    val fine = scrubFineFactor(abs(change.position.y - dragStartY) / density.density)
+                                    val fine = scrubFineFactor(abs(change.position.y - dragStartY) / density)
                                     dragAccum = (dragAccum + dx / size.width * fine).coerceIn(0f, 1f)
                                     localFraction = dragAccum
                                     onDrag(total * dragAccum)
@@ -1983,7 +1983,7 @@ private fun ProSlider(
                             onDrag = { change, _ ->
                                 val dx = change.position.x - lastDragX
                                 lastDragX = change.position.x
-                                val fine = scrubFineFactor(abs(change.position.y - dragStartY) / density.density)
+                                val fine = scrubFineFactor(abs(change.position.y - dragStartY) / density)
                                 dragAccum = (dragAccum + dx / size.width * fine).coerceIn(0f, 1f)
                                 localFraction = dragAccum
                                 onDrag(total * dragAccum)
