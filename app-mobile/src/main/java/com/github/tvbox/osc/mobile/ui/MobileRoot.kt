@@ -726,6 +726,7 @@ fun MobileRoot() {
                 page == Page.Extension ||
                 page == Page.WallpaperSetting || page == Page.ThemeSetting || page == Page.DanmakuStyleSetting || page == Page.PlaybackSetting ||
                 page == Page.CacheManage || page == Page.LogSettings || page == Page.BackupSync ||
+                page == Page.ParseManage ||
                 page == Page.Search || page == Page.Favorite || page == Page.History -> {
                 navForward = false
                 page = Page.Tabs
@@ -745,7 +746,9 @@ fun MobileRoot() {
                 }
             }
             homeState.canGoBack -> homeVm.closeFolder()
-            else -> tab = Tab.Home
+            // 只在 tab 页才回首页；内页漏登记时也不能把底下 tab 改掉，
+            // 否则内页点返回箭头会落到首页而不是进来的那一页（解析管理实测）
+            else -> if (page == Page.Tabs) tab = Tab.Home
         }
     }
 
@@ -1258,7 +1261,9 @@ fun MobileRoot() {
 
             Page.ParseManage -> WallpaperBackground(Modifier.fillMaxSize()) {
                 com.github.tvbox.osc.mobile.ui.settings.ParseManageScreen(onBack = {
+                    // 解析管理只从设置进，返回必须回设置页
                     navForward = false
+                    tab = Tab.Settings
                     page = Page.Tabs
                 })
             }
