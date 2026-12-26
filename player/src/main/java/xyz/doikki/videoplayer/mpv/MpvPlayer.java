@@ -3,6 +3,7 @@ package xyz.doikki.videoplayer.mpv;
 import android.content.Context;
 import android.content.res.AssetFileDescriptor;
 import android.text.TextUtils;
+import android.util.Log;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 
@@ -19,7 +20,9 @@ import xyz.doikki.videoplayer.player.PlaybackEventLog;
  * MPV 内核：libmpv（io.github.midasvo:libmpv，Maven Central，GPL-3.0-or-later）。
  * 照 IJK/EXO 的 AbstractPlayer 口径接入，VideoView/PlayerSession 不用改播放流程。
  */
-public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
+public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver, MPVLib.LogObserver {
+
+    private static final String TAG = "CMVideo-MPV";
 
     // mpv 事件号（MPVLib.MpvEvent / MpvEndFileReason 常量值）
     private static final int EVENT_END_FILE = 7;
@@ -51,6 +54,12 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
     private volatile int mVideoWidth;
     private volatile int mVideoHeight;
     private boolean mLooping;
+    private Surface mAttachedSurface;
+    private boolean mPendingLoad;
+    private boolean mErrorNotified;
+    private boolean mInitialized;
+    /** 初始化/加载 native 库失败（区别于片源本身播不了），上层据此自动回落 EXO */
+    public volatile boolean initFailed;
 
     public MpvPlayer(Context context) {
         mAppContext = context.getApplicationContext();
@@ -59,21 +68,67 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
     @Override
     public void initPlayer() {
         mReleased = false;
-        mMpv = MPVLib.create(mAppContext);
-        if (mMpv == null) {
-            if (mPlayerEventListener != null) mPlayerEventListener.onError();
-            return;
+        mErrorNotified = false;
+        initFailed = false;
+        // native 库加载失败（UnsatisfiedLinkError 等）不能让整个应用闪退：
+        // 记日志、报 onError，上层自动回落 EXO。
+        try {
+            PlaybackEventLog.log("MPV 初始化开始");
+            mMpv = MPVLib.create(mAppContext);
+            if (mMpv == null) {
+                failInit("MPVLib.create 返回空");
+                return;
+            }
+            setOptions();
+            mMpv.addObserver(this);
+            mMpv.addLogObserver(this);
+            mMpv.init();
+            mInitialized = true;
+            mMpv.requestLogMessages("warn");
+            observeProperties();
+            PlaybackEventLog.log("MPV 初始化完成");
+            if (mSurface != null && mSurface.isValid()) attachSurface(mSurface);
+        } catch (Throwable e) {
+            failInit("MPV 初始化失败 " + e);
+            Log.e(TAG, "init failed", e);
+            mMpv = null;
         }
-        setOptions();
-        mMpv.addObserver(this);
-        mMpv.init();
-        observeProperties();
-        if (mSurface != null && mSurface.isValid()) attachSurface(mSurface);
+    }
+
+    private void failInit(String why) {
+        initFailed = true;
+        PlaybackEventLog.log(why);
+        notifyErrorOnce();
+    }
+
+    private void notifyErrorOnce() {
+        if (mReleased || mErrorNotified) return;
+        mErrorNotified = true;
+        if (mPlayerEventListener != null) mPlayerEventListener.onError();
+    }
+
+    /** 所有 native 调用统一兜底：抛错只记日志，不闪退 */
+    private void safe(String what, Runnable r) {
+        if (mMpv == null) return;
+        try {
+            r.run();
+        } catch (Throwable e) {
+            PlaybackEventLog.log("MPV " + what + " 失败 " + e);
+            Log.e(TAG, what + " failed", e);
+        }
+    }
+
+    @Override
+    public void logMessage(String prefix, int level, String text) {
+        String line = "MPV[" + prefix + "] " + (text == null ? "" : text.trim());
+        PlaybackEventLog.log(line);
+        Log.w(TAG, line);
     }
 
     @Override
     public void setOptions() {
-        if (mMpv == null) return;
+        // 这些是 init 前选项；replay 时 VideoView 会再调一次，init 后重设会把 vo 关掉
+        if (mMpv == null || mInitialized) return;
         // init 前的选项
         mMpv.setOptionString("config", "no");
         mMpv.setOptionString("load-scripts", "no");
@@ -81,9 +136,11 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
         mMpv.setOptionString("input-default-bindings", "no");
         mMpv.setOptionString("ytdl", "no");
         mMpv.setOptionString("idle", "yes");
-        mMpv.setOptionString("force-window", "yes");
+        // Surface 还没来之前不能开窗口/VO（参考实现明确警告会弄坏 VO 初始化、真机闪退）：
+        // 先关着，attachSurface 后再开
+        mMpv.setOptionString("force-window", "no");
         mMpv.setOptionString("gpu-context", "android");
-        mMpv.setOptionString("vo", "gpu");
+        mMpv.setOptionString("vo", "null");
         // mediacodec-copy 兼容面最广，硬解失败 mpv 自己回落软解
         mMpv.setOptionString("hwdec", "mediacodec-copy");
         mMpv.setOptionString("hwdec-codecs", "all");
@@ -130,24 +187,40 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
     @Override
     public void prepareAsync() {
         if (mMpv == null || TextUtils.isEmpty(mPath)) {
-            if (mPlayerEventListener != null) mPlayerEventListener.onError();
+            PlaybackEventLog.log("MPV prepare 无实例或无地址");
+            notifyErrorOnce();
             return;
         }
         mPrepared = false;
+        mErrorNotified = false;
         mPositionMs = 0;
         mDurationMs = 0;
-        applyHeaders();
-        mMpv.setPropertyBoolean("pause", false);
-        mMpv.setPropertyString("loop-file", mLooping ? "inf" : "no");
-        long start = getStartPosition();
-        if (start > 0 && !isLive()) {
-            // loadfile 的 start 选项直接从续播位置起播，不用等就绪再 seek
-            mMpv.command(new String[]{"loadfile", mPath, "replace", "-1",
-                    "start=" + String.format(Locale.US, "%.3f", start / 1000.0)});
-            markStartPositionApplied();
-        } else {
-            mMpv.command(new String[]{"loadfile", mPath, "replace"});
+        if (mAttachedSurface == null || !mAttachedSurface.isValid()) {
+            // Surface 还没就绪就 loadfile，VO 会在无窗口状态初始化（真机闪退嫌疑）：
+            // 先挂起，attachSurface 后再真正加载
+            mPendingLoad = true;
+            PlaybackEventLog.log("MPV 等 Surface 就绪再加载");
+            return;
         }
+        doLoad();
+    }
+
+    private void doLoad() {
+        mPendingLoad = false;
+        safe("loadfile", () -> {
+            applyHeaders();
+            mMpv.setPropertyBoolean("pause", false);
+            mMpv.setPropertyString("loop-file", mLooping ? "inf" : "no");
+            long start = getStartPosition();
+            PlaybackEventLog.log("MPV loadfile live=" + isLive() + " start=" + start);
+            if (start > 0 && !isLive()) {
+                mMpv.command(new String[]{"loadfile", mPath, "replace", "-1",
+                        "start=" + String.format(Locale.US, "%.3f", start / 1000.0)});
+                markStartPositionApplied();
+            } else {
+                mMpv.command(new String[]{"loadfile", mPath, "replace"});
+            }
+        });
     }
 
     private void applyHeaders() {
@@ -187,17 +260,17 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
 
     @Override
     public void start() {
-        if (mMpv != null) mMpv.setPropertyBoolean("pause", false);
+        safe("start", () -> mMpv.setPropertyBoolean("pause", false));
     }
 
     @Override
     public void pause() {
-        if (mMpv != null) mMpv.setPropertyBoolean("pause", true);
+        safe("pause", () -> mMpv.setPropertyBoolean("pause", true));
     }
 
     @Override
     public void stop() {
-        if (mMpv != null) mMpv.command(new String[]{"stop"});
+        safe("stop", () -> mMpv.command(new String[]{"stop"}));
     }
 
     @Override
@@ -205,7 +278,7 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
         mPrepared = false;
         mPositionMs = 0;
         mDurationMs = 0;
-        if (mMpv != null) mMpv.command(new String[]{"stop"});
+        safe("reset", () -> mMpv.command(new String[]{"stop"}));
     }
 
     @Override
@@ -222,8 +295,8 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
     public void seekTo(long time) {
         if (mMpv == null || !isSeekable()) return;
         mPositionMs = Math.max(0, time);
-        mMpv.command(new String[]{"seek",
-                String.format(Locale.US, "%.3f", time / 1000.0), "absolute"});
+        safe("seek", () -> mMpv.command(new String[]{"seek",
+                String.format(Locale.US, "%.3f", time / 1000.0), "absolute"}));
     }
 
     @Override
@@ -233,10 +306,14 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
         final MPVLib mpv = mMpv;
         mMpv = null;
         mSurface = null;
+        mAttachedSurface = null;
+        mPendingLoad = false;
+        mInitialized = false;
         if (mpv == null) return;
         new Thread(() -> {
             try {
                 mpv.removeObserver(this);
+                mpv.removeLogObserver(this);
                 mpv.detachSurface();
                 mpv.destroy();
             } catch (Throwable ignored) {
@@ -263,8 +340,16 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
 
     private void attachSurface(Surface surface) {
         if (mMpv == null || surface == null || !surface.isValid()) return;
-        mMpv.attachSurface(surface);
-        mMpv.setPropertyString("vo", "gpu");
+        if (surface == mAttachedSurface) return; // 同一个 Surface 重复 attach 会弄坏 VO
+        safe("attachSurface", () -> {
+            PlaybackEventLog.log("MPV attachSurface");
+            mMpv.attachSurface(surface);
+            mAttachedSurface = surface;
+            // 参考实现顺序：attach 后才开 force-window 和 vo
+            mMpv.setOptionString("force-window", "yes");
+            mMpv.setPropertyString("vo", "gpu");
+        });
+        if (mPendingLoad && mAttachedSurface != null) doLoad();
     }
 
     @Override
@@ -272,8 +357,13 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
         mSurface = surface;
         if (mMpv == null) return;
         if (surface == null) {
-            mMpv.setPropertyString("vo", "null");
-            mMpv.detachSurface();
+            mAttachedSurface = null;
+            safe("detachSurface", () -> {
+                PlaybackEventLog.log("MPV detachSurface");
+                mMpv.setPropertyString("vo", "null");
+                mMpv.setOptionString("force-window", "no");
+                mMpv.detachSurface();
+            });
         } else {
             attachSurface(surface);
         }
@@ -281,6 +371,15 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
 
     @Override
     public void setDisplay(SurfaceHolder holder) {
+        if (holder != null && mMpv != null && holder.getSurfaceFrame() != null) {
+            int w = holder.getSurfaceFrame().width();
+            int h = holder.getSurfaceFrame().height();
+            if (w > 0 && h > 0) {
+                // 尺寸变化只告诉 mpv 新尺寸，不要重复 attach 同一个 Surface
+                safe("android-surface-size",
+                        () -> mMpv.setPropertyString("android-surface-size", w + "x" + h));
+            }
+        }
         setSurface(holder != null ? holder.getSurface() : null);
     }
 
@@ -288,20 +387,22 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
     public void setVolume(float v1, float v2) {
         if (mMpv == null) return;
         float volume = Math.max(v1, v2);
-        mMpv.setPropertyBoolean("mute", volume <= 0f);
-        if (volume > 0f) mMpv.setPropertyDouble("volume", volume * 100.0);
+        safe("volume", () -> {
+            mMpv.setPropertyBoolean("mute", volume <= 0f);
+            if (volume > 0f) mMpv.setPropertyDouble("volume", volume * 100.0);
+        });
     }
 
     @Override
     public void setLooping(boolean isLooping) {
         mLooping = isLooping;
-        if (mMpv != null) mMpv.setPropertyString("loop-file", isLooping ? "inf" : "no");
+        safe("loop", () -> mMpv.setPropertyString("loop-file", isLooping ? "inf" : "no"));
     }
 
     @Override
     public void setSpeed(float speed) {
         mSpeed = speed;
-        if (mMpv != null) mMpv.setPropertyDouble("speed", speed);
+        safe("speed", () -> mMpv.setPropertyDouble("speed", speed));
     }
 
     @Override
@@ -343,7 +444,7 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
             mPlayerEventListener.onCompletion();
         } else if (reason == END_REASON_ERROR) {
             PlaybackEventLog.log("MPV 错误 code=" + error);
-            mPlayerEventListener.onError();
+            notifyErrorOnce();
         }
     }
 

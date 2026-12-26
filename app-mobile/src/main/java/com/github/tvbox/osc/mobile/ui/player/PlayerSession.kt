@@ -190,6 +190,7 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
     private var pendingLiveRefresh: PlayRequest? = null
     private var preloadRecoveryAttempted = false
     private var preloadPreparedOnce = false
+    private var mpvFallbackAttempted = false
     private var lastPreloadHitSummary = ""
     private var episodeWatchedMs = 0L
     private var lastWatchTickElapsedMs = 0L
@@ -467,6 +468,20 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
                         resumePosition = 0
                     }
                     VideoView.STATE_ERROR -> {
+                        // MPV 起不来（初始化失败或还没起播就错）自动回落 EXO，不闪退、不卡死
+                        val activeReq0 = request
+                        if (engine == 3 && activeReq0 != null && !mpvFallbackAttempted && !preloadPreparedOnce) {
+                            mpvFallbackAttempted = true
+                            main.removeCallbacks(errorWatchdog)
+                            android.util.Log.w("CMVideo-MPV", "MPV 起播失败，自动回落 EXO")
+                            toast("MPV 起不来，已自动切到 EXO")
+                            engine = 2
+                            Hawk.put(HawkConfig.PLAY_TYPE, 2)
+                            val pos = videoView.currentPosition.coerceAtLeast(0L)
+                            releasePlayer()
+                            play(activeReq0.copy(startPositionMs = if (activeReq0.isLive) 0L else pos))
+                            return
+                        }
                         val activeReq = request
                         if (activeReq != null && activeReq.fromPreload && !preloadPreparedOnce && !preloadRecoveryAttempted) {
                             preloadRecoveryAttempted = true
@@ -546,6 +561,7 @@ class PlayerSession(context: Context) : SeamlessQueueDriver {
         if (!continuingLiveRecovery) liveRecoveryAttempted = false
         preloadRecoveryAttempted = false
         preloadPreparedOnce = false
+        if (engine == 3) mpvFallbackAttempted = false
         lastPreloadHitSummary = request.preloadHitSummary
         episodeWatchedMs = 0L
         lastWatchTickElapsedMs = 0L
