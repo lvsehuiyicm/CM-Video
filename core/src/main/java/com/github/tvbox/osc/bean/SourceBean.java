@@ -149,7 +149,7 @@ public class SourceBean {
     public void setTimeout(int timeout) { this.timeout = timeout; }
 
     public int getPlayTimeoutSeconds() {
-        return timeout > 0 ? Math.max(5, Math.min(60, timeout)) : 15;
+        return timeout > 0 ? Math.max(5, Math.min(60, timeout)) : 30;
     }
 
     public String getClickSelector() { return safeString(clickSelector); }

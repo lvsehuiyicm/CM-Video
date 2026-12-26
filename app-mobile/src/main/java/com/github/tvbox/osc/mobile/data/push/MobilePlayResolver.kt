@@ -156,8 +156,18 @@ object MobilePlayResolver {
                 userJxList -> configuration.defaultParser ?: Parser()
                 else -> Parser(url = playUrl)
             }
-            resolveParser(parser, input, playbackHeaders, sourceKey, effectiveFlag,
-                response.optString("click").ifBlank { parser.click }, timeoutMs, configuration, backend, allowInteractiveChallenge).copy(switchable = userJxList)
+            try {
+                resolveParser(parser, input, playbackHeaders, sourceKey, effectiveFlag,
+                    response.optString("click").ifBlank { parser.click }, timeoutMs, configuration, backend, allowInteractiveChallenge).copy(switchable = userJxList)
+            } catch (error: Exception) {
+                // 解析全失败时嗅探原始页面兜底（旧壳子行为）：哔哩等源只给网页地址，
+                // 解析站解不了时直接在页面里抓流。原始地址已是媒体直链则不嗅探。
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                if (!input.startsWith("http") || MobileWebSniffRules.hasMediaExtension(input)) throw error
+                backend.sniff(input, playbackHeaders, timeoutMs, sourceKey,
+                    response.optString("click"), allowInteractiveChallenge)
+                    .copy(parsed = true, switchable = userJxList)
+            }
         }
         val format = mergeHeaders(resultHeaders(response), headers).filterKeys { isFormatHeader(it) }
             .mapKeys { "X-CMVideo-Format" }
